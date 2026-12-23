@@ -9,7 +9,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Poly Zoo">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- No status bar style on purpose: "black-translucent" makes iOS 26 blur the top of the page and leave a gap below it -->
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/750x1334.png">
@@ -26,6 +26,7 @@
 </head>
 <body>
   <canvas id="board"></canvas>
+  <div id="edge" aria-hidden="true"></div>
   <div id="layer"></div>
   <div id="hud"></div>
   <div id="toast" role="status"></div>
