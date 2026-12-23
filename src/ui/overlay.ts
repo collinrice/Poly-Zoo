@@ -3,7 +3,7 @@ import { SPECIES_BY_ID } from '../data/species.ts'
 import type { Derived } from '../sim/derive.ts'
 import { xOf, yOf } from '../sim/grid.ts'
 import type { Zoo } from '../sim/types.ts'
-import type { Stage } from '../render/stage.ts'
+import { reducedMotion, type Stage } from '../render/stage.ts'
 import { thumb } from '../render/thumbs.ts'
 import { faceIcon, icon } from './icons.ts'
 
@@ -14,15 +14,42 @@ export function exhibitAnchor(tiles: number[]): Anchor {
   const cx = tiles.reduce((n, t) => n + xOf(t) + 0.5, 0) / tiles.length, cz = tiles.reduce((n, t) => n + yOf(t) + 0.5, 0) / tiles.length
   const back = Math.min(...tiles.map((t) => xOf(t) + yOf(t))) + 1
   const push = (cx + cz - back) / 2
-  return [cx - push * 0.75, 0.95, cz - push * 0.75]
+  return [cx - push * 0.8, 1.3, cz - push * 0.8]
 }
 
 export class Overlay {
+  /** The round grip on the front corner of an outline. */
+  private grip = document.createElement('div')
+  private gripAt: [number, number] | null = null
+  private hand = document.createElement('div')
+  private point: (() => [number, number][] | null) | null = null
   private badges = new Map<number, { el: HTMLElement; at: Anchor; html: string }>()
   private pops: Pop[] = []
   private root: HTMLElement
   private stage: Stage
-  constructor(root: HTMLElement, stage: Stage) { this.root = root; this.stage = stage }
+  constructor(root: HTMLElement, stage: Stage) {
+    this.root = root; this.stage = stage
+    this.grip.className = 'grip'; this.grip.innerHTML = icon('stretch'); this.grip.hidden = true
+    this.hand.className = 'hand'; this.hand.innerHTML = icon('hand'); this.hand.hidden = true
+    root.append(this.grip); root.after(this.hand)
+  }
+  setGrip(at: [number, number] | null) { this.gripAt = at; this.grip.hidden = !at; this.place() }
+  /** Screen point of the grip, just outside the corner so a thumb does not hide it. */
+  gripPoint(): [number, number] | null { if (!this.gripAt) return null; const [x, y] = this.stage.screen(this.gripAt[0], 0, this.gripAt[1]); return [x, y + 14] }
+  /** Shows a hand moving along these screen points, or resting on one. */
+  setHand(point: (() => [number, number][] | null) | null) { this.point = point; this.moveHand(performance.now()) }
+  private moveHand(now: number) {
+    const pts = this.point?.() ?? null
+    this.hand.hidden = !pts?.length
+    if (!pts?.length) return
+    // Slides for most of each loop, then lifts and starts again.
+    const loop = 1100 + pts.length * 160, k = (now % loop) / loop, along = Math.min(1, k / 0.8) * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(along))
+    let [x, y] = pts[0]
+    if (pts.length > 1) { const f = reducedMotion() ? 1 : along - i, a = pts[Math.max(0, i)], b = pts[i + 1]; x = a[0] + (b[0] - a[0]) * f; y = a[1] + (b[1] - a[1]) * f }
+    else if (!reducedMotion()) y += Math.abs(Math.sin(now / 260)) * -9
+    this.hand.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`
+    this.hand.style.opacity = pts.length > 1 && !reducedMotion() ? String(k > 0.88 ? 0 : k < 0.08 ? k / 0.08 : 1) : '1'
+  }
 
   sync(z: Zoo, d: Derived, selected: number) {
     const live = new Set<number>()
@@ -63,6 +90,9 @@ export class Overlay {
   }
 
   place() {
+    const grip = this.gripPoint()
+    if (grip) this.grip.style.transform = `translate(${grip[0].toFixed(1)}px,${grip[1].toFixed(1)}px)`
+    this.moveHand(performance.now())
     const s = this.stage, now = performance.now(), scale = Math.min(1, Math.max(0.62, s.zoom / 46))
     const far = s.zoom < 34, size = Math.min(1, Math.max(0.6, s.zoom / 34))
     for (const b of this.badges.values()) {

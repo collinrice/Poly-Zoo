@@ -50,7 +50,7 @@ function family(g: Game): string {
   const e = g.z.exhibits.find((x) => x.id === g.ex)
   if (!e?.species) return head('Family')
   const s = SPECIES_BY_ID[e.species], pay = sendPrice(g.z, s.id), i = g.d.byId[e.id]
-  const next = i.canBreed ? `Next baby in ${i.nestDays - e.nest} ${i.nestDays - e.nest === 1 ? 'day' : 'days'}` : i.full ? 'Full house. Reshape for more babies' : i.face === 'green' ? 'Two adults are needed for babies' : 'A green face brings babies'
+  const next = i.canBreed ? `Next baby in ${i.nestDays - e.nest} ${i.nestDays - e.nest === 1 ? 'day' : 'days'}` : i.full ? 'Full house. Resize for more babies' : i.face === 'green' ? 'Two adults are needed for babies' : 'A green face brings babies'
   return `${head(`${s.name} family`)}<div class="nest">${icon('baby')}<p>${next}</p></div><div class="scroll list">${e.animals.map((a) => `<div class="who"><img src="${thumb(s.id)}" class="${a.baby ? 'small' : ''}" alt="">
     <label><input value="${esc(a.name)}" maxlength="14" data-name="${a.id}" aria-label="Name" autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</label>
     ${a.baby ? `<span class="tag">${icon('heart')}${a.baby}d</span>` : ''}<button class="send" data-act="send:${a.id}" aria-label="Send ${esc(a.name)} to a partner zoo">${icon('send')}<span class="price">+${pay}${icon('coin')}</span></button></div>`).join('')}</div><p class="note">The truck takes an animal to a partner zoo.</p>`
@@ -97,12 +97,12 @@ const confirm = (q: string, yes: string) => `<div class="confirm"><p>${q}</p><di
 function settings(g: Game): string {
   return `${head('Settings')}<label class="zooname"><small>Zoo name</small><span><input value="${esc(g.z.name)}" maxlength="24" data-zoo autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</span></label>
     <div class="menu"><button data-act="sheet:zoos">${icon('gate')}<span>Your zoos</span></button><button data-act="sheet:records">${icon('trophy')}<span>Records</span></button>
-    <button data-act="backup">${icon('share')}<span>Save a backup</span></button><button data-act="restore">${icon('undo')}<span>Load a backup</span></button>
+    <button data-act="backup">${icon('share')}<span>Save a backup</span></button><button data-act="restore">${icon('undo')}<span>Load a backup</span></button><button data-act="replayGuide">${icon('hand')}<span>Guide a new zoo</span></button>
     ${isInstalled() ? '' : `<button data-act="sheet:install">${icon('addHome')}<span>Add to Home Screen</span></button>`}</div>
     <h3>How it works</h3><ul class="help">
-      <li>${icon('fence')}Fence tiles, then paint what your animals need.</li><li>${icon('faceGreen')}A green face brings the most guests, and babies.</li>
+      <li>${icon('newFence')}Build an exhibit, pick a herd, then paint what it needs.</li><li>${icon('faceGreen')}A green face brings the most guests, and babies.</li>
       <li>${icon('eye')}Each path tile beside an exhibit is a viewing spot. Bigger stars need more.</li><li>${icon('album')}A second exhibit of the same species draws half.</li>
-      <li>${icon('zoomIn')}Pinch, or double-tap and slide, to zoom.</li></ul>${ui.message ? `<p class="note">${ui.message}</p>` : ''}
+      <li>${icon('zoomIn')}Pinch to zoom, or tap Closer and See all.</li></ul>${ui.message ? `<p class="note">${ui.message}</p>` : ''}
     ${ui.confirm === 'restore' ? confirm('Replace all zoos and records with this backup?', 'Replace') : ''}`
 }
 

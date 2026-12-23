@@ -61,11 +61,11 @@ export class Board {
     this.tops = new Pool(g, cube, this.flat, CELLS, { receive: true })
     this.water = new Pool(g, cube, this.flat, CELLS, { receive: true })
     this.path = new Pool(g, cube, this.flat, CELLS * 2, { receive: true, cast: false })
-    this.dash = new Pool(g, cube, this.bright, 1800)
+    this.dash = new Pool(g, cube, this.bright, 3000)
     this.hint = new Pool(g, cube, this.glass, CELLS)
     this.ghost = new Pool(g, cube, this.bright, 120)
-    this.glint = new Pool(g, cube, this.bright, 160)
-    this.tuft = new Pool(g, tuftGeometry(), this.painted, 260)
+    this.glint = new Pool(g, cube, this.bright, 260)
+    this.tuft = new Pool(g, tuftGeometry(), this.painted, 420)
     this.hint.mesh.renderOrder = 2
     for (const b of Object.keys(BIOMES) as BiomeId[]) {
       this.pools[`tree-${b}`] = new Pool(g, treeGeometry(b), this.painted, 200, { cast: true, receive: true })
@@ -101,7 +101,7 @@ export class Board {
     this.glints = []
     z.plots.forEach((b, slot) => {
       const [px, py] = SLOTS[slot]
-      this.dirt.add(px * PLOT + 4, -0.95, py * PLOT + 4, b === 'arctic' ? 0x8fa9b5 : b === 'outback' ? 0xa5583a : 0x9a6b41, 0, 7.98, 0.75, 7.98)
+      this.dirt.add((px + 0.5) * PLOT, -0.95, (py + 0.5) * PLOT, b === 'arctic' ? 0x8fa9b5 : b === 'outback' ? 0xa5583a : 0x9a6b41, 0, PLOT - 0.02, 0.75, PLOT - 0.02)
       const [gx, gz] = [xOf(GATES[slot]), yOf(GATES[slot])]
       const side = GATE_DIR[slot][0] !== 0
       this.pools.gate.add(gx + (side ? 0.97 : 0.5), 0.02, gz + (side ? 0.5 : 0.97), 0xffffff, side ? Math.PI / 2 : 0)
@@ -188,7 +188,7 @@ export class Board {
     const at = this.ghostSlot
     if (at >= 0 && at < SLOTS.length) {
       const [px, py] = SLOTS[at]
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < PLOT * 2; i++) {
         const o = i * 0.5 + 0.25
         for (const k of [0, 1]) {
           this.ghost.add(px * PLOT + o, -0.2, (py + k) * PLOT, 0x7f9a80, 0, 0.28, 0.05, 0.07)

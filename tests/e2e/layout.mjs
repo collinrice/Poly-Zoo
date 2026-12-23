@@ -6,11 +6,11 @@ const zoo = (n) => JSON.parse(readFileSync(`${SHOTS}zoos/${n}.json`))
 await t.begin(); await t.open(zoo('s3d9'))
 const measure = () => p.evaluate(() => {
   const out = { small: [], high: [], wide: [], clipped: [] }, root = game.sheet ? '#sheet' : '#dock'
-  for (const b of document.querySelectorAll(`${root} button, ${root} input`)) {
+  for (const b of document.querySelectorAll(`${root} button, ${root} input, #coach button`)) {
     const r = b.getBoundingClientRect(), id = b.dataset.act ?? 'input'
     if (!r.width || r.right < 0 || r.left > innerWidth) continue
     if (r.width < 43.5 || r.height < 43.5) out.small.push(`${id} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`)
-    if (!game.sheet && r.top < innerHeight * 0.64) out.high.push(`${id} at ${(r.top / innerHeight).toFixed(2)}`)
+    if (!game.sheet && !b.closest('#coach') && r.top < innerHeight * 0.64) out.high.push(`${id} at ${(r.top / innerHeight).toFixed(2)}`)
   }
   for (const e of document.querySelectorAll(`${root} p, ${root} b, ${root} h2, ${root} .price`)) if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.clipped.push(e.textContent.slice(0, 30))
   const s = document.querySelector(root).getBoundingClientRect(); if (s.top < 0 || s.left < 0 || s.right > innerWidth + 1 || document.querySelector(root).scrollWidth > innerWidth + 1) out.wide.push(root)
@@ -21,6 +21,9 @@ const enter = async (name, f) => { await p.evaluate(f); await t.still(); await t
 await enter('idle', () => {})
 await enter('exhibit', () => game.select(game.z.exhibits.find((e) => e.species === 'dolphin').id))
 await enter('fence', () => game.setMode('fence'))
+await enter('resize', () => { game.select(game.z.exhibits[0].id); game.reshape() })
+await enter('help', () => { game.select(0); const z = structuredClone(game.z); z.exhibits[1].species = null; z.exhibits[1].animals = []; game.z = z; game.refresh(); profile().tips = ['baby', 'land', 'full', 'twin', 'building']; render() })
+await enter('tip', () => { profile().tips = []; render() })
 await enter('path', () => game.setMode('path'))
 await enter('build', () => game.setMode('build'))
 await enter('species', () => { game.setMode('idle'); const e = game.z.exhibits[0]; const z = structuredClone(game.z); const x = z.exhibits[0]; x.species = null; x.animals = []; game.z = z; game.select(e.id) })

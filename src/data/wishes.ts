@@ -15,8 +15,8 @@ const babies = (z: Zoo) => z.exhibits.reduce((n, e) => n + e.animals.filter((a) 
 const greens = (_: Zoo, d: Derived) => d.list.filter((e) => e.face === 'green').length
 
 export const WISHES: Record<string, WishDef> = {
-  fence: { id: 'fence', icon: 'fence', text: () => 'Tap Fence, then slide over 6 or more tiles', progress: (z) => Math.max(0, ...z.exhibits.map((e) => e.tiles.length)) },
-  adopt: { id: 'adopt', icon: 'paw', text: (n) => `Welcome ${n} animals to one exhibit`, progress: (z) => Math.max(0, ...z.exhibits.map((e) => e.animals.length)) },
+  fence: { id: 'fence', icon: 'fence', text: () => 'Build an exhibit', progress: (z) => Math.max(0, ...z.exhibits.map((e) => e.tiles.length)) },
+  adopt: { id: 'adopt', icon: 'paw', text: (n) => `Welcome ${n} animals to an exhibit`, progress: (z) => Math.max(0, ...z.exhibits.map((e) => e.animals.length)) },
   green: { id: 'green', icon: 'faceGreen', text: (n) => (n === 1 ? 'Paint what they need for a green face' : `Have ${n} green exhibits`), progress: greens },
   seen: { id: 'seen', icon: 'path', text: () => 'Lead a path from the gate past an exhibit', progress: (_, d) => Math.max(0, ...d.list.filter((e) => e.adults).map((e) => e.spots)) },
   open: { id: 'open', icon: 'gate', text: () => 'Open the gates and welcome your guests', progress: (z) => (z.day > 1 || z.season > 1 ? 1 : 0) },

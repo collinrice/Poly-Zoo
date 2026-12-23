@@ -1,12 +1,14 @@
 export const BAL = {
-  startCoins: 65,
+  startCoins: 75,
   /** Animal and upgrade prices grow with each plot, so coins keep mattering. */
-  priceByPlots: [1, 1.9, 3.2, 4.8, 6.6, 9],
+  priceByPlots: [1, 1.9, 3.3, 5, 7.2, 10.5],
   daysPerSeason: 15,
   seasons: 6,
-  minFence: 4,
-  maxFence: 16,
+  minFence: 6,
+  maxFence: 25,
   tileCost: 1,
+  /** Space every exhibit saves with the Cozy Homes upgrade. */
+  cozySpace: 6,
   guestsPerSpot: 3,
   babyDays: 4,
   growDays: 3,
@@ -15,6 +17,6 @@ export const BAL = {
   researchFromDay: 3,
   score: { care: 1, baby: 3, species: 6, guestsPerPoint: 12 },
   /** Season score that earns 3 stars. */
-  target: [80, 205, 360, 535, 730, 930],
+  target: [85, 215, 390, 590, 800, 1050],
   starSteps: [0.35, 0.65, 1, 1.22, 1.5],
 }

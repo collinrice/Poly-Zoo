@@ -1,0 +1,44 @@
+/** A brand-new player who only ever does what the coach's hand shows. The walkthrough must never leave them stuck. */
+import { check, phone } from './lib.mjs'
+const size = process.argv[3] ?? 'iphone', pics = process.argv[4] === 'shots', t = await phone(process.argv[2], size), { p } = t
+const cue = () => p.evaluate(() => { const c = game.guide.cue(); return c && { ...c, step: game.guide.step, sheet: game.sheet } })
+for (const seed of [11, 7919, 424242]) {
+  await p.evaluate((s) => { const r = Math.random; Math.random = () => s / 2 ** 31; profile().guideDone = false; game.start(0); Math.random = r }, seed)
+  await t.still()
+  let last = '', same = 0, n = 0, far = -1
+  for (; await p.evaluate(() => game.guide.on); n++) {
+    await p.waitForFunction(() => !game.running); await t.still(); await t.wait(320)
+    if (await p.evaluate(() => !!game.sheet)) { await t.act('close'); await t.wait(350); continue }
+    const c = await cue()
+    if (!c) break
+    const key = JSON.stringify(c)
+    same = key === last ? same + 1 : 0; last = key
+    if (same > 3 || n > 90) throw new Error(`stuck at step ${c.step}: ${key}`)
+    if (pics && seed === 11 && c.step !== far) { far = c.step; await t.shot(`guide-${size}-${String(far).padStart(2, '0')}`) }
+    if (c.next) { await t.act('coach'); continue }
+    if (c.tap) {
+      // The hand must point at a button that is on screen and big enough.
+      const box = await p.locator(`#dock ${c.tap}`).boundingBox(), v = p.viewportSize()
+      if (!box || box.x < 0 || box.x + box.width > v.width + 1 || box.height < 43.5) throw new Error(`step ${c.step} points at a hidden button: ${key}`)
+      await p.locator(`#dock ${c.tap}`).tap(); continue
+    }
+    if (c.drag) {
+      const [g, z] = await p.evaluate(() => [game.over.gripPoint(), game.stage.zoom])
+      const pull = [0, 1, 2, 3, 4, 5].map((i) => [0, (i / 5) * z * 1.0]), from = c.drag === 'stretch' ? g : [g[0], g[1] - 14 - z * 1.4]
+      const slide = c.drag === 'stretch' ? pull : pull.map(([, d]) => [-d * 0.8, -d * 0.5])
+      await t.drag(slide.map(([x, y]) => [from[0] + x, from[1] + y])); continue
+    }
+    if (c.tiles.length > 1) await t.stroke(c.tiles); else { const [x, y] = await t.tile(c.tiles[0]); await t.touch('touchStart', [x, y]); await t.touch('touchEnd') }
+  }
+  const z = await t.z(), d = await p.evaluate(() => game.d.list.map((i) => [i.face, i.spots]))
+  check(z.exhibits.length === 2 && d.every(([f, s]) => f === 'green' && s >= 2), `seed ${seed}: following the hand makes two happy, visible exhibits (${n} moves, day ${z.day}, ${z.coins} coins)`)
+  check(await p.evaluate(() => profile().guideDone && !game.guide.on), `seed ${seed}: the guide finishes`)
+}
+// Removing the first exhibit mid-way must not strand anyone.
+await p.evaluate(() => { profile().guideDone = false; game.start(0) }); await t.still()
+await t.act('coach'); await p.evaluate(() => { game.startFence(); game.confirmFence(); game.adopt('zebra') }); await t.still(); await t.act('reshape'); await t.still(); await t.act('demolish'); await t.still()
+check((await cue()).tap === '[data-act="mode:fence"]', 'removing the exhibit brings the guide back to New exhibit')
+await t.act('quitGuide'); check(!(await p.evaluate(() => game.guide.on)), 'the guide can be skipped')
+check(await p.locator('#dock [data-act="mode:path"]').count() === 1 && await p.locator('#dock .open:not(.off)').count() === 1, 'and every tool is there at once')
+check(!t.errors.length, `no console errors ${t.errors.join('; ')}`)
+await t.browser.close()

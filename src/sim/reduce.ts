@@ -5,7 +5,7 @@ import { RESEARCH_BY_ID, RING_COST, RESEARCH } from '../data/research.ts'
 import { SPECIES_BY_ID, type BiomeId, type Species } from '../data/species.ts'
 import { TUTORIAL, WISHES } from '../data/wishes.ts'
 import { compute, spaceDiscount } from './derive.ts'
-import { CELLS, GATES, N4, connected, slotTiles, startPath } from './grid.ts'
+import { CELLS, GATES, N4, PLOT, SLOTS, connected, slotTiles, startPath, xOf, yOf } from './grid.ts'
 import { BUILDING_CODE, CODE_BUILDING, type Action, type Animal, type Event, type Exhibit, type Score, type Zoo } from './types.ts'
 
 export type Result = { ok: true; state: Zoo; events: Event[] } | { ok: false; why: string }
@@ -35,11 +35,17 @@ function addPlot(z: Zoo, biome: Exclude<BiomeId, 'secret'>) {
   const entry = startPath(slot)
   const own = new Set(tiles)
   const keep = new Set(entry.flatMap((t) => [t, ...N4[t]]))
+  // The first plot always has a clearing near the gate for the first exhibit.
+  if (!slot) {
+    const [px, py] = SLOTS[0], x = px * PLOT + (rand(z) < 0.5 ? 0 : 6)
+    for (const t of tiles) if (xOf(t) >= x && xOf(t) < x + 4 && yOf(t) >= py * PLOT + 2 && yOf(t) < py * PLOT + 6) keep.add(t)
+  }
   for (const t of tiles) z.ground[t] = b.base
   const open = () => tiles.filter((t) => z.ground[t] === b.base && !keep.has(t))
   for (const [terrain, size, count] of b.blobs) {
     for (let c = 0; c < count; c++) {
-      const start = open()
+      // The first lagoon begins up at the back, where it always has room to grow.
+      const start = open().filter((t) => slot || yOf(t) < SLOTS[0][1] * PLOT + 4)
       if (!start.length) break
       const blob = [pick(z, start)]
       z.ground[blob[0]] = terrain
@@ -65,7 +71,7 @@ function addPlot(z: Zoo, biome: Exclude<BiomeId, 'secret'>) {
 
 export function newZoo(seed: number): Zoo {
   const z: Zoo = {
-    v: 1, seed, rng: seed | 0, nextId: 1, name: '', season: 1, day: 1, phase: 'build', coins: BAL.startCoins,
+    v: 2, seed, rng: seed | 0, nextId: 1, name: '', season: 1, day: 1, phase: 'build', coins: BAL.startCoins,
     plots: [], offer: [], ground: Array(CELLS).fill(-1), over: Array(CELLS).fill(0), owner: Array(CELLS).fill(0),
     exhibits: [], research: [], births: 0, usedNames: [], seen: [], secrets: [],
     score: { care: 0, family: 0, crowd: 0 }, results: [], wish: null, wishesDone: 0, lastGuests: 0,

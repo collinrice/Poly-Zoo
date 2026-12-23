@@ -1,6 +1,6 @@
-export const PLOT = 8
-export const GW = 32
-export const GH = 24
+export const PLOT = 10
+export const GW = PLOT * 4
+export const GH = PLOT * 3
 export const CELLS = GW * GH
 
 /** Plot slots step up the screen in a zigzag, so a full zoo fills a portrait phone. */
@@ -12,7 +12,7 @@ export const yOf = (i: number) => Math.floor(i / GW)
 export const inGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < GW && y < GH
 
 /** Every plot has its own gate on an outside edge, so new land can never be walled off. */
-export const GATES: number[] = SLOTS.map(([px, py], i) => (i === 2 || i === 4 ? at(px * PLOT + 7, py * PLOT + 4) : at(px * PLOT + 3, py * PLOT + 7)))
+export const GATES: number[] = SLOTS.map(([px, py], i) => (i === 2 || i === 4 ? at(px * PLOT + PLOT - 1, py * PLOT + 5) : at(px * PLOT + 4, py * PLOT + PLOT - 1)))
 /** Direction a visitor walks in through each gate. */
 export const GATE_DIR: [number, number][] = SLOTS.map((_, i) => (i === 2 || i === 4 ? [-1, 0] : [0, -1]))
 export const startPath = (slot: number) => [0, 1, 2].map((n) => GATES[slot] + GATE_DIR[slot][0] * n + GATE_DIR[slot][1] * n * GW)

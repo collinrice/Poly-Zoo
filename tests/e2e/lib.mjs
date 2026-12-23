@@ -19,10 +19,10 @@ export async function phone(url, size = 'iphone', extra = {}) {
   const t = {
     browser, ctx, p, errors, touch, wait: (ms) => p.waitForTimeout(ms),
     async drag(pts) { await touch('touchStart', pts[0]); for (const q of pts.slice(1)) { await touch('touchMove', q); await p.waitForTimeout(12) } await touch('touchEnd') },
-    tile: (i) => p.evaluate((i) => game.stage.screen((i % 32) + 0.5, 0, Math.floor(i / 32) + 0.5), i),
+    tile: (i) => p.evaluate((i) => game.stage.screen((i % 40) + 0.5, 0, Math.floor(i / 40) + 0.5), i),
     async stroke(tiles) { const pts = []; for (const i of tiles) pts.push(await t.tile(i)); await t.drag(pts) },
     act: (a) => p.locator(`[data-act="${a}"]`).first().tap({ timeout: 5000 }),
-    still: () => p.waitForFunction(() => { const s = game.stage, k = [s.x, s.z, s.zoom].join(); const same = window.__k === k; window.__k = k; return same && !game.running }, null, { polling: 120 }),
+    still: () => p.waitForFunction(() => { const s = game.stage, k = [s.x, s.z, s.zoom, s.midY].join(); const same = window.__k === k; window.__k = k; return same && !game.running }, null, { polling: 120 }),
     z: () => p.evaluate(() => structuredClone(game.z)),
     shot: (n) => p.screenshot({ path: `${SHOTS}${n}.png` }),
     async open(zoo) { await p.evaluate((z) => game.open(z, 0), zoo); await t.still() },
