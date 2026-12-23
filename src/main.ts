@@ -6,11 +6,14 @@ import { load, parseBackup, profile, restore, save, saved, type Profile } from '
 import type { BuildingKind, Terrain } from './sim/types.ts'
 import { reduce } from './sim/reduce.ts'
 import { dock, hud } from './ui/dock.ts'
+import { fillScreen, holdStill } from './ui/screen.ts'
 import { FIXED, isInstalled, sheet, ui } from './ui/sheets.ts'
 
 const $ = (id: string) => document.getElementById(id)!
 const els = { hud: $('hud'), dock: $('dock'), sheet: $('sheet'), shade: $('shade'), toast: $('toast'), file: $('file') as HTMLInputElement }
 
+fillScreen()
+holdStill()
 await load()
 makeThumbs()
 const g = new Game($('board') as HTMLCanvasElement, $('layer'))
@@ -156,7 +159,7 @@ els.sheet.addEventListener('change', (e) => {
   save(); g.refresh()
 })
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (g.sheet) dismiss(); else g.cancelTool() } })
-addEventListener('resize', () => { measure(); g.viewAll(1) })
+addEventListener('resize', () => { fillScreen(); measure(); g.viewAll(1) })
 
 /* ---------- start ---------- */
 const mine = profile.zoos[profile.active] ?? profile.zoos.find(Boolean)
