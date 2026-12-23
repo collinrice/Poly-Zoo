@@ -1,0 +1,34 @@
+/** Checks reach, target sizes and fit for every dock state and panel on one phone size. */
+import { readFileSync } from 'node:fs'
+import { SHOTS, check, phone } from './lib.mjs'
+const size = process.argv[3] ?? 'iphone', t = await phone(process.argv[2], size), { p } = t
+const zoo = (n) => JSON.parse(readFileSync(`${SHOTS}zoos/${n}.json`))
+await t.begin(); await t.open(zoo('s3d9'))
+const measure = () => p.evaluate(() => {
+  const out = { small: [], high: [], wide: [], clipped: [] }, root = game.sheet ? '#sheet' : '#dock'
+  for (const b of document.querySelectorAll(`${root} button, ${root} input`)) {
+    const r = b.getBoundingClientRect(), id = b.dataset.act ?? 'input'
+    if (!r.width || r.right < 0 || r.left > innerWidth) continue
+    if (r.width < 43.5 || r.height < 43.5) out.small.push(`${id} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`)
+    if (!game.sheet && r.top < innerHeight * 0.64) out.high.push(`${id} at ${(r.top / innerHeight).toFixed(2)}`)
+  }
+  for (const e of document.querySelectorAll(`${root} p, ${root} b, ${root} h2, ${root} .price`)) if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.clipped.push(e.textContent.slice(0, 30))
+  const s = document.querySelector(root).getBoundingClientRect(); if (s.top < 0 || s.left < 0 || s.right > innerWidth + 1 || document.querySelector(root).scrollWidth > innerWidth + 1) out.wide.push(root)
+  return out
+})
+const audit = async (name) => { const m = await measure(), bad = Object.entries(m).filter(([, v]) => v.length); check(!bad.length, `${size} ${name} ${bad.map(([k, v]) => `${k}: ${[...new Set(v)].join(', ')}`).join(' | ')}`) }
+const enter = async (name, f) => { await p.evaluate(f); await t.still(); await t.wait(380); await audit(name); await t.shot(`${size}-${name}`) }
+await enter('idle', () => {})
+await enter('exhibit', () => game.select(game.z.exhibits.find((e) => e.species === 'dolphin').id))
+await enter('fence', () => game.setMode('fence'))
+await enter('path', () => game.setMode('path'))
+await enter('build', () => game.setMode('build'))
+await enter('species', () => { game.setMode('idle'); const e = game.z.exhibits[0]; const z = structuredClone(game.z); const x = z.exhibits[0]; x.species = null; x.animals = []; game.z = z; game.select(e.id) })
+for (const s of ['research', 'album', 'settings', 'zoos', 'records']) await enter(s, `game.sheet='${s}';render()`)
+await p.evaluate(() => { game.sheet = null; render() })
+await enter('family', () => { game.select(game.z.exhibits.find((e) => e.animals.length > 3).id); game.sheet = 'family'; render() })
+await t.open(zoo('end3')); await enter('season', () => {}); await enter('plot', () => { game.sheet = 'plot'; render() })
+await t.open(zoo('finale')); await enter('finale', () => { game.sheet = 'finale'; render() })
+await enter('full', () => { game.finish() })
+check(!t.errors.length, `no console errors ${t.errors.join('; ')}`)
+await t.browser.close()
