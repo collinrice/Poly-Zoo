@@ -1,1 +1,33 @@
-# Poly-Zoo
+# Poly Zoo
+
+A one-thumb, low-poly zoo game for phones. Fence homes for your animals, paint what they need, lead paths past them and open the gates. It installs from the browser, works offline and has no ads, accounts or audio.
+
+**A zoo is six seasons of 15 days.** Each season is scored on Care, Family and Crowd, and ends with a choice of new land. After the finale the zoo is yours to keep playing.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+| Command | What it does |
+|---|---|
+| `npm test` | Rules tests and a balance check played by bots |
+| `npm run e2e` | Plays the production build by touch in Chromium (run `npm run build` first, needs Playwright installed globally) |
+| `npm run balance` | Prints how six styles of play score across many zoos |
+| `npm run build` | Type-checks and builds to `dist/` |
+
+## Where things are
+
+- `src/sim`: the rules. Pure and seeded, with no drawing code
+- `src/data`: animals, land, research, wishes, names and every balance number
+- `src/render`: the 3D board, animals and guests
+- `src/ui`, `src/input`, `src/save`: dock and panels, gestures, saves
+- `scripts/art.mjs`: redraws the app icons and splash screens
+
+## Publish it
+
+Pushing to `main` tests, builds and deploys to GitHub Pages. It needs **Settings → Pages → Source: GitHub Actions**, and a public repository unless the account has a paid plan. The game is served from `/Poly-Zoo/`. Set `BASE_PATH` when building for any other address.
+
+Saves live only on the player's phone. Settings can export and import a backup file.

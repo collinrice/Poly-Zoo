@@ -63,6 +63,7 @@ const acts: Record<string, (arg: string) => void> = {
   kind: (k) => { g.kind = k as BuildingKind; render() },
   sheet: (id) => { if (!g.running) show(id as SheetId) },
   close: () => {
+    if (!profile.zoos[profile.active]) return show('title')
     if (g.z.phase === 'finale' && g.sheet !== 'finale') return show('finale')
     if (g.z.phase === 'seasonEnd') return show('season')
     show(null)

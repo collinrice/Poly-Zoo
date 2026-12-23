@@ -12,7 +12,7 @@ const run = (args) => new Promise((done) => {
   c.on('close', (code) => { console.log(`\n${code ? 'FAIL' : 'PASS'} ${args.join(' ')}\n${out}`); done(code) })
 })
 for (let i = 0; i < 50; i++) { try { await fetch(url); break } catch { await new Promise((r) => setTimeout(r, 100)) } }
-const jobs = [['season', 'iphone'], ['season', 'se'], ['layout', 'iphone'], ['layout', 'se'], ['layout', 'max'], ['offline']], codes = []
+const jobs = [['season', 'iphone'], ['season', 'se'], ['layout', 'iphone'], ['layout', 'se'], ['layout', 'max'], ['offline'], ['finale']], codes = []
 await Promise.all([0, 1, 2].map(async () => { while (jobs.length) codes.push(await run(jobs.shift())) }))
 process.kill(-server.pid)
 process.exit(codes.some(Boolean) ? 1 : 0)

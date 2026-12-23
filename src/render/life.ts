@@ -156,7 +156,7 @@ export class Life {
       let y = wet ? -0.2 : 0, pitch = 0
       if (o.species === 'dolphin') {
         const arc = moving ? Math.sin(o.hop * Math.PI) : 0
-        y = -0.17 + arc * 0.5; pitch = moving ? Math.cos(o.hop * Math.PI) * 0.75 : Math.sin(now / 500 + id) * 0.05
+        y = -0.13 + arc * 0.55; pitch = moving ? Math.cos(o.hop * Math.PI) * 0.75 : Math.sin(now / 500 + id) * 0.05
       } else if (moving && !wet) y += Math.abs(Math.sin(o.hop * o.dur * (how === 'hop' ? 6 : 9))) * (how === 'hop' ? 0.24 : 0.07)
       else if (wet) y += Math.sin(now / 600 + id) * 0.02
       if (o.leap > 0) { o.leap = Math.max(0, o.leap - dt * 1.7); if (!calm) y += Math.sin((1 - o.leap) * Math.PI) * 0.32 }

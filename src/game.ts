@@ -7,7 +7,7 @@ import { Life } from './render/life.ts'
 import { Stage, reducedMotion } from './render/stage.ts'
 import { attachGestures } from './input/gestures.ts'
 import { derive, type Derived } from './sim/derive.ts'
-import { GATES, GW, N4, SLOTS, PLOT, slotTiles, xOf, yOf } from './sim/grid.ts'
+import { GW, N4, SLOTS, PLOT, slotTiles, xOf, yOf } from './sim/grid.ts'
 import { fenceProblem, newZoo, reduce } from './sim/reduce.ts'
 import { TERRAIN_NAMES, type Action, type BuildingKind, type Event, type Terrain, type Zoo } from './sim/types.ts'
 import { profile, recordSeason, recordZoo, save } from './save/store.ts'
@@ -49,7 +49,8 @@ export class Game {
     this.z = profile.zoos[profile.active] ?? newZoo((Math.random() * 2 ** 31) | 0)
     this.d = derive(this.z)
     this.stage.frame = (dt, now) => { this.board.tick(now); this.life.tick(dt, now) }
-    this.stage.moved = () => this.over.place()
+    let near = false
+    this.stage.moved = () => { this.over.place(); if (near !== this.zoomedIn) { near = this.zoomedIn; this.onChange() } }
     attachGestures(canvas, {
       drawing: (x, y) => this.drawsAt(x, y), tap: (x, y) => this.tap(x, y),
       drawStart: (x, y) => this.drawStart(x, y), draw: (x, y) => this.draw(x, y), drawEnd: () => this.drawEnd(), drawCancel: () => this.drawCancel(),
@@ -250,7 +251,6 @@ export class Game {
   toggleZoom() {
     if (this.zoomedIn) this.viewAll()
     else { const e = this.z.exhibits.find((x) => x.id === this.ex); if (e) this.look(e.tiles); else this.stage.go(...this.focusPoint(), 58) }
-    setTimeout(() => this.onChange(), 450)
   }
 
   /* ---------- touch ---------- */
@@ -410,6 +410,5 @@ export class Game {
   }
   finish() { const r = reduce(this.z, { type: 'finishFinale' }); if (r.ok) { this.sheet = null; this.commit(r.state, r.events); this.viewAll() } }
   wishProgress() { const w = this.z.wish; return w ? Math.min(w.n, WISHES[w.id].progress(this.z, this.d)) : 0 }
-  gates = GATES
 }
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)

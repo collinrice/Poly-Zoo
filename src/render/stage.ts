@@ -38,14 +38,16 @@ export class Stage {
     this.sun.shadow.bias = -0.0012
     this.sun.shadow.normalBias = 0.02
     this.scene.add(this.sun, this.sun.target, this.sky)
-    addEventListener('resize', () => this.resize())
+    new ResizeObserver(() => this.resize()).observe(canvas)
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.last = 0; this.wake() } })
     this.resize()
     requestAnimationFrame(this.loop)
   }
 
   resize() {
-    this.w = innerWidth; this.h = innerHeight
+    // Measure the canvas itself: an installed iPhone app can report the wrong window height at launch.
+    const box = this.renderer.domElement.getBoundingClientRect()
+    this.w = box.width || innerWidth; this.h = box.height || innerHeight
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.setSize(this.w, this.h, false)
     this.wake()
