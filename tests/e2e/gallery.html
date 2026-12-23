@@ -1,0 +1,8 @@
+<!doctype html><body style="margin:0;background:#e9d9b4;font:600 14px system-ui;display:grid;grid-template-columns:repeat(6,1fr);width:1100px"></body>
+<script type="module">
+import { makeThumbs, thumb } from '/src/render/thumbs.ts'
+import { SPECIES } from '/src/data/species.ts'
+makeThumbs(340)
+for (const id of [...SPECIES.map(s=>s.id),'garden','nursery','snack']) document.body.insertAdjacentHTML('beforeend',`<div style="text-align:center"><img width=170 src="${thumb(id)}"><img width=40 src="${thumb(id)}"><br>${id}</div>`)
+window.done = true
+</script>

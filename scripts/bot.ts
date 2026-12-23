@@ -142,7 +142,7 @@ function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<num
 
 export interface Log { stars: number[]; totals: number[]; share: [number, number, number][]; dolphin: number; researchDone: number; treeSeason: number; guests: number[]; coins: number[]; species: number; seed: number; actions: number[] }
 
-export function play(seed: number, st: Style): Log {
+export function play(seed: number, st: Style, watch?: (z: Zoo) => void): Log {
   const z = newZoo(seed)
   const log: Log = { stars: [], totals: [], share: [], dolphin: 99, researchDone: 0, treeSeason: 99, guests: [], coins: [], species: 0, seed, actions: [] }
   let r = seed * 7 + 13
@@ -151,6 +151,7 @@ export function play(seed: number, st: Style): Log {
   const act = (a: Parameters<typeof applyTo>[1]) => { applyTo(z, a); acts++ }
 
   while (z.phase !== 'finale') {
+    watch?.(z)
     if (z.phase === 'seasonEnd') {
       const res = z.results[z.results.length - 1]
       const crowd = Math.floor(res.score.crowd / BAL.score.guestsPerPoint)
@@ -165,6 +166,7 @@ export function play(seed: number, st: Style): Log {
     act({ type: 'openGates' })
     if (log.treeSeason === 99 && z.research.length === 12) log.treeSeason = z.season
   }
+  watch?.(z)
   const res = z.results[z.results.length - 1]
   const crowd = Math.floor(res.score.crowd / BAL.score.guestsPerPoint)
   log.stars.push(res.stars); log.totals.push(res.total)

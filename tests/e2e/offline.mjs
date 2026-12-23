@@ -1,0 +1,30 @@
+/** Saves survive a reload, and the installed game runs with no network. */
+import { readFileSync } from 'node:fs'
+import { SHOTS, check, phone } from './lib.mjs'
+const t = await phone(process.argv[2]), { p } = t
+await t.begin()
+await t.open(JSON.parse(readFileSync(`${SHOTS}zoos/s2d9.json`)))
+await t.act('open'); await t.wait(200)
+// Close mid-animation: the day must already be saved.
+await p.evaluate(() => saved()); const z = await t.z()
+await p.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise((ok) => (r.active.state === 'activated' ? ok() : r.active.addEventListener('statechange', ok)))))
+await p.reload(); await p.waitForFunction('window.game')
+check(JSON.stringify(await t.z()) === JSON.stringify(z), 'a day in progress survives closing the game')
+await t.ctx.setOffline(true)
+await p.reload(); await p.waitForFunction('window.game')
+check(JSON.stringify(await t.z()) === JSON.stringify(z), 'the game loads offline with the same zoo')
+check(await p.evaluate(() => document.fonts.check('700 20px "Fredoka Variable"')), 'its font works offline')
+await t.act('open'); await p.waitForFunction(() => !game.running); check((await t.z()).day === z.day + 1, 'and plays on')
+// Backup round trip, and rejection of a bad file.
+const backup = await p.evaluate(() => JSON.stringify(profile()))
+await p.evaluate(() => { game.sheet = 'settings'; render() })
+await p.setInputFiles('#file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"v":1,"zoos":[{}]}') })
+await p.waitForFunction(() => document.querySelector('#sheet').innerText.includes('not a Poly Zoo backup')); check(true, 'a broken backup is refused')
+await p.evaluate(() => game.start(0)); await p.evaluate(() => { game.sheet = 'settings'; render() })
+await p.setInputFiles('#file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(backup) })
+await t.act('yes'); await t.wait(200); check((await t.z()).day === z.day + 1 && (await t.z()).name === z.name, 'a good backup restores the zoo')
+await p.evaluate(() => { game.sheet = 'settings'; render() }); await t.wait(350)
+await p.locator('[data-zoo]').fill('<b>Our "Zoo"</b>'); await p.locator('[data-zoo]').press('Enter'); await t.wait(100)
+check((await t.z()).name === '<b>Our "Zoo"</b>' && !(await p.locator('#sheet .zooname b').count()), 'names are stored as typed and shown safely')
+check(!t.errors.filter((e) => !/ERR_INTERNET|Failed to fetch|net::/.test(e)).length, `no console errors ${t.errors.join('; ')}`)
+await t.browser.close()
