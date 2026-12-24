@@ -20,7 +20,7 @@ for (const [name, height, top] of [['old install', H - BAR, BAR], ['new install'
   // The real phone shows the whole page, so make the window that tall to look at it and touch it
   await p.setViewportSize({ width: W, height: end }); await t.still()
   await t.shot(`notch-${top ? 'old' : 'new'}`)
-  await t.act('mode:fence'); check(await p.evaluate(() => game.mode === 'fence'), `${name}: buttons still answer`)
+  await p.evaluate(() => { game.guide.finish(); render() }); await t.act('mode:fence'); check(await p.evaluate(() => game.mode === 'fence'), `${name}: buttons still answer`)
   await p.evaluate(() => { game.setMode('idle'); game.sheet = 'album'; render() }); await t.wait(500)
   check(await p.evaluate(() => document.querySelector('#sheet').getBoundingClientRect().bottom) === end, `${name}: panels reach the bottom`)
   await t.shot(`notch-${top ? 'old' : 'new'}-panel`)

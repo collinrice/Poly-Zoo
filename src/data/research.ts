@@ -13,7 +13,7 @@ export const RING_COST = [0, 15, 45, 160, 450]
 export const RESEARCH: ResearchNode[] = [
   { id: 'garden', arm: 'care', ring: 1, name: 'Garden', text: 'New building. Exhibits around it draw 4 more guests, and it fills in for 2 missing terrain tiles.', icon: 'garden' },
   { id: 'greenthumb', arm: 'care', ring: 2, name: 'Green Thumb', text: 'Painting inside exhibits is free.', icon: 'brush' },
-  { id: 'cozy', arm: 'care', ring: 3, name: 'Cozy Homes', text: 'Every exhibit needs 3 less space, so herds can grow.', icon: 'space' },
+  { id: 'cozy', arm: 'care', ring: 3, name: 'Cozy Homes', text: 'Every exhibit needs 6 less space, so herds can grow.', icon: 'space' },
   { id: 'star', arm: 'care', ring: 4, name: 'Star Care', text: 'Exhibits that stay green for 3 days draw 8 more guests.', icon: 'star' },
   { id: 'nursery', arm: 'family', ring: 1, name: 'Nursery', text: 'New building. Babies arrive a day sooner in exhibits around it.', icon: 'nursery' },
   { id: 'partners', arm: 'family', ring: 2, name: 'Partner Zoos', text: 'Sending an animal to a partner zoo pays double.', icon: 'send' },

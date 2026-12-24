@@ -23,7 +23,8 @@ npm run dev
 - `src/sim`: the rules. Pure and seeded, with no drawing code
 - `src/data`: animals, land, research, wishes, names and every balance number
 - `src/render`: the 3D board, animals and guests
-- `src/ui`, `src/input`, `src/save`: dock and panels, gestures, saves
+- `src/guide.ts`: Pip the penguin, who walks new players through their first two exhibits
+- `src/ui`, `src/input`, `src/save`: dock and panels, gestures, saves (older saves are converted on load)
 - `scripts/art.mjs`: redraws the app icons and splash screens
 
 ## Publish it

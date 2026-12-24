@@ -43,7 +43,7 @@ export function linkedPaths(z: Zoo): Set<number> {
 }
 
 export const perSpot = (z: Zoo) => BAL.guestsPerSpot + (z.research.includes('wide') ? 2 : 0)
-export const spaceDiscount = (z: Zoo) => (z.research.includes('cozy') ? 3 : 0)
+export const spaceDiscount = (z: Zoo) => (z.research.includes('cozy') ? BAL.cozySpace : 0)
 
 export function needsOf(z: Zoo, e: Exhibit, speciesId: string, garden: boolean): Need[] {
   const sp = SPECIES_BY_ID[speciesId]

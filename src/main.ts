@@ -4,13 +4,14 @@ import { Game, type Mode, type SheetId } from './game.ts'
 import { makeThumbs } from './render/thumbs.ts'
 import { load, parseBackup, profile, restore, save, saved, type Profile } from './save/store.ts'
 import type { BuildingKind, Terrain } from './sim/types.ts'
+import { GW } from './sim/grid.ts'
 import { reduce } from './sim/reduce.ts'
-import { dock, hud } from './ui/dock.ts'
+import { coach, dock, hud } from './ui/dock.ts'
 import { fillScreen, holdStill } from './ui/screen.ts'
 import { FIXED, isInstalled, sheet, ui } from './ui/sheets.ts'
 
 const $ = (id: string) => document.getElementById(id)!
-const els = { hud: $('hud'), dock: $('dock'), sheet: $('sheet'), shade: $('shade'), toast: $('toast'), file: $('file') as HTMLInputElement }
+const els = { hud: $('hud'), dock: $('dock'), sheet: $('sheet'), shade: $('shade'), toast: $('toast'), coach: $('coach'), file: $('file') as HTMLInputElement }
 
 fillScreen()
 holdStill()
@@ -19,9 +20,10 @@ makeThumbs()
 const g = new Game($('board') as HTMLCanvasElement, $('layer'))
 
 /* ---------- drawing the interface ---------- */
-const last = { hud: '', dock: '', sheet: '', id: '' as string | null }
+const last = { hud: '', dock: '', sheet: '', coach: '', id: '' as string | null }
 function render() {
-  const h = hud(g), d = dock(g), s = sheet(g)
+  g.guide.tick()
+  const h = hud(g), d = dock(g), s = sheet(g), c = coach(g)
   if (h !== last.hud) els.hud.innerHTML = last.hud = h
   if (d !== last.dock) {
     const scroll = els.dock.querySelector('.cards')?.scrollLeft ?? 0
@@ -29,6 +31,7 @@ function render() {
     const cards = els.dock.querySelector('.cards')
     if (cards) cards.scrollLeft = scroll
   }
+  if (c !== last.coach) els.coach.innerHTML = last.coach = c
   if (g.sheet && s !== last.sheet) {
     const scroll = last.id === g.sheet ? els.sheet.querySelector('.scroll')?.scrollTop ?? 0 : 0
     els.sheet.innerHTML = last.sheet = s
@@ -41,9 +44,30 @@ function render() {
   els.shade.classList.toggle('show', !!g.sheet && g.sheet !== 'title')
   document.body.classList.toggle('fresh', !profile.zoos[profile.active])
   measure()
+  point()
+}
+/** Aims the coach's hand at a button, or along tiles on the board. */
+let aimed: Element | null = null
+function point() {
+  const c = g.guide.cue()
+  const el = c?.tap ? document.querySelector(`#dock ${c.tap}`) : null
+  if (el !== aimed) aimed?.classList.remove('aim')
+  el?.classList.add('aim')
+  aimed = el
+  const mid = (r: DOMRect): [number, number] => [r.left + r.width * 0.5 + Math.min(16, r.width * 0.2), r.top + r.height * 0.74]
+  g.over.setHand(!c || c.next ? null : () => {
+    if (el) return [mid(el.getBoundingClientRect())]
+    if (c.tiles?.length) return c.tiles.map((t) => g.stage.screen((t % GW) + 0.5, 0, Math.floor(t / GW) + 0.5))
+    const grip = g.over.gripPoint(), z = g.stage.zoom
+    if (!c.drag || !grip || g.busyThumb) return null
+    if (c.drag === 'stretch') return [grip, [grip[0], grip[1] + z * 0.9], [grip[0], grip[1] + z * 0.9]]
+    return [[grip[0], grip[1] - z * 1.6], [grip[0] - z * 1.5, grip[1] - z * 1.6], [grip[0] - z * 1.5, grip[1] - z * 1.6]]
+  })
 }
 function measure() {
-  const top = els.hud.getBoundingClientRect().bottom, bottom = els.dock.getBoundingClientRect().height
+  const top = els.hud.getBoundingClientRect().bottom, dockH = els.dock.getBoundingClientRect().height
+  document.documentElement.style.setProperty('--dock', `${dockH}px`)
+  const card = els.coach.querySelector('.say'), bottom = dockH + (card ? card.getBoundingClientRect().height + 8 : 0)
   if (top !== g.stage.top || bottom !== g.stage.bottom) { g.stage.top = top; g.stage.bottom = bottom; g.stage.wake() }
 }
 let toastTimer = 0
@@ -71,10 +95,13 @@ const acts: Record<string, (arg: string) => void> = {
     if (g.z.phase === 'seasonEnd') return show('season')
     show(null)
   },
-  undo: () => g.undo(), zoom: () => g.toggleZoom(), next: () => g.next(), open: () => g.openGates(),
+  undo: () => g.undo(), zoom: () => g.toggleZoom(), size: (id) => g.setSize(id), nudge: (way) => g.nudge(way), watch: () => g.watch(), help: (id) => g.select(Number(id)),
+  coach: () => { g.guide.next(); g.refresh() }, quitGuide: () => { g.guide.finish(); g.toast('You can turn the guide back on in Settings'); g.refresh() },
+  replayGuide: () => { profile.guideDone = false; profile.tips = []; save(); show('zoos') },
+  open: () => g.openGates(),
   cancel: () => g.cancelTool(), confirmFence: () => g.confirmFence(), reshape: () => g.reshape(),
-  demolish: () => { const ex = g.ex; g.act({ type: 'demolish', ex }) },
-  adopt: (s) => g.act({ type: 'adopt', ex: g.ex, species: s }),
+  demolish: () => { const ex = g.ex; g.setMode('idle'); if (g.act({ type: 'demolish', ex })) g.toast('Removed. Tap Undo to bring it back') },
+  adopt: (s) => g.adopt(s),
   paint: (t) => g.setPaint(Number(t) as Terrain),
   node: (id) => { ui.node = id; render() },
   research: (id) => g.act({ type: 'research', id }),

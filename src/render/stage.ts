@@ -14,14 +14,16 @@ export class Stage {
   sun = new THREE.DirectionalLight(0xfff0d2, 2.0)
   sky = new THREE.HemisphereLight(0xfff8e8, 0xa9946f, 1.75)
   /** Ground point in the middle of the open part of the screen. */
-  x = 28; z = 20
+  x = 35; z = 25
   /** Pixels per tile edge. */
   zoom = 40
   minZoom = 14; maxZoom = 130
   w = 1; h = 1
   /** Space covered by the top bar and dock. */
   top = 0; bottom = 0
-  bounds = { x0: 0, x1: 32, z0: 0, z1: 24 }
+  /** Follows `bottom` smoothly, so the board glides when the coach comes and goes. */
+  eased = 0
+  bounds = { x0: 0, x1: 40, z0: 0, z1: 30 }
   private goal: { x: number; z: number; zoom: number; t: number; dur: number; from: [number, number, number] } | null = null
   private vx = 0; private vz = 0
   private last = 0; private busyUntil = 0
@@ -56,7 +58,7 @@ export class Stage {
   wake(ms = 600) { this.busyUntil = Math.max(this.busyUntil, performance.now() + ms) }
 
   get midX() { return this.w / 2 }
-  get midY() { return this.top + (this.h - this.top - this.bottom) / 2 }
+  get midY() { return this.top + (this.h - this.top - this.eased) / 2 }
 
   private place() {
     const c = this.camera, u = this.zoom
@@ -136,6 +138,11 @@ export class Stage {
     if (!busy && now - this.last < 32) return
     const dt = Math.min(0.06, this.last ? (now - this.last) / 1000 : 0.016)
     this.last = now
+    if (this.eased !== this.bottom) {
+      this.eased += (this.bottom - this.eased) * (reducedMotion() ? 1 : Math.min(1, dt * 12))
+      if (Math.abs(this.bottom - this.eased) < 0.5) this.eased = this.bottom
+      this.wake(100)
+    }
     if (this.goal) {
       const g = this.goal
       g.t += dt * 1000

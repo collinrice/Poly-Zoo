@@ -2,14 +2,16 @@
 import { BAL } from './data/balance.ts'
 import { SPECIES_BY_ID } from './data/species.ts'
 import { WISHES } from './data/wishes.ts'
-import { Board, FACE_COLOR } from './render/board.ts'
+import { Board } from './render/board.ts'
 import { Life } from './render/life.ts'
 import { Stage, reducedMotion } from './render/stage.ts'
 import { attachGestures } from './input/gestures.ts'
 import { derive, type Derived } from './sim/derive.ts'
-import { GW, N4, SLOTS, PLOT, slotTiles, xOf, yOf } from './sim/grid.ts'
+import { GH, GW, N4, SLOTS, PLOT, connected, slotTiles, xOf, yOf } from './sim/grid.ts'
+import { SIZES, boxOf, findSite, grow, isOpen, laneFor, paintSpots, shift, shrink, stretch } from './sim/plan.ts'
+import { Guide } from './guide.ts'
 import { fenceProblem, newZoo, reduce } from './sim/reduce.ts'
-import { TERRAIN_NAMES, type Action, type BuildingKind, type Event, type Terrain, type Zoo } from './sim/types.ts'
+import { type Action, type BuildingKind, type Event, type Terrain, type Zoo } from './sim/types.ts'
 import { profile, recordSeason, recordZoo, save } from './save/store.ts'
 import { Overlay, exhibitAnchor, type Anchor } from './ui/overlay.ts'
 import { icon } from './ui/icons.ts'
@@ -25,9 +27,12 @@ export class Game {
   ex = 0
   paint: Terrain | null = null
   kind: BuildingKind = 'garden'
-  /** Outline being drawn by the fence tool. */
+  /** Outline being placed by the fence tool. */
   outline = new Set<number>()
   reshaping = false
+  guide = new Guide(this)
+  /** Exhibit the path tool was opened for. */
+  private watching = 0
   sheet: SheetId | null = null
   running = false
   lastBest = false
@@ -36,10 +41,9 @@ export class Game {
   toastText = ''
   onChange: () => void = () => {}
   onToast: (t: string) => void = () => {}
-  private stroke = { last: -1, tiles: new Set<number>(), base: null as Zoo | null, remove: false, events: [] as Event[], why: '' }
+  private stroke = { last: -1, tiles: new Set<number>(), base: null as Zoo | null, grab: '' as '' | 'move' | 'stretch', from: [0, 0] as [number, number], outline: [] as number[], moved: false, wanted: false, events: [] as Event[], why: '' }
   private timers: number[] = []
   private pending: (() => void)[] = []
-  private nextAt = 0
 
   constructor(canvas: HTMLCanvasElement, layer: HTMLElement) {
     this.stage = new Stage(canvas)
@@ -64,14 +68,14 @@ export class Game {
     profile.zoos[slot] = z
     save()
     this.stopDay()
-    this.z = z; this.history = []; this.mode = 'idle'; this.ex = 0; this.paint = null; this.outline.clear(); this.nextAt = 0
+    this.z = z; this.history = []; this.mode = 'idle'; this.ex = 0; this.paint = null; this.outline.clear();
     this.over.clear()
     this.shownCoins = z.coins
     this.sheet = z.phase === 'seasonEnd' ? 'season' : z.phase === 'finale' ? 'season' : null
     this.refresh(true)
     this.viewAll(1)
   }
-  start(slot: number) { this.open(newZoo((Math.random() * 2 ** 31) | 0), slot) }
+  start(slot: number) { const z = newZoo((Math.random() * 2 ** 31) | 0); this.guide.begin(z); this.open(z, slot) }
 
   /* ---------- drawing the state ---------- */
   refresh(quiet = false) {
@@ -90,29 +94,29 @@ export class Game {
 
   private hints() {
     const h: { tiles: Iterable<number>; color: number }[] = []
-    const z = this.z
+    const z = this.z, e = this.z.exhibits.find((x) => x.id === this.ex)
+    const problem = this.mode === 'fence' ? fenceProblem(z, [...this.outline], this.reshaping ? this.ex : null) : null
     if (this.mode === 'fence') {
-      if (this.outline.size) h.push({ tiles: this.outline, color: 0xffffff })
-      else if (z.wish?.id === 'fence') h.push({ tiles: this.suggestion(), color: 0xffe27a })
+      const bad = [...this.outline].filter((t) => !isOpen(z, t) && !(this.reshaping && z.owner[t] === this.ex))
+      h.push({ tiles: [...this.outline].filter((t) => !bad.includes(t)), color: 0xffffff }, { tiles: bad, color: 0xf0533f })
     } else if (this.mode === 'build') h.push({ tiles: this.buildSpots(), color: 0xffe27a })
-    else if (this.mode === 'exhibit' && this.ex && this.d.byId[this.ex]) h.push({ tiles: this.d.byId[this.ex].spotTiles, color: 0x57c7f0 })
-    this.board.setSelected(this.mode === 'exhibit' ? this.ex : this.reshaping ? this.ex : 0)
+    else if (this.mode === 'path') h.push({ tiles: this.lane(), color: 0xffe27a })
+    else if (this.mode === 'exhibit' && e && this.paint !== null) h.push({ tiles: this.wanted(this.paint), color: 0xffe27a })
+    const lit = new Set(h.flatMap((x) => [...x.tiles]))
+    if (this.mode === 'exhibit') h.push({ tiles: this.guide.glow().filter((t) => !lit.has(t)), color: 0xffe27a })
+    this.board.setSelected(this.mode === 'exhibit' || this.reshaping ? this.ex : 0)
     this.board.setHints(h)
-    const problem = this.outline.size ? fenceProblem(z, [...this.outline], this.reshaping ? this.ex : null) : null
-    if (this.mode === 'fence') this.board.outline(this.outline, problem ? 0xffffff : FACE_COLOR.green)
+    if (this.mode === 'fence') this.board.outline(this.outline, problem ? 0xf0533f : 0xffd84f)
+    const b = this.mode === 'fence' && this.outline.size ? boxOf(this.outline) : null
+    this.over.setGrip(b ? [b.x1 + 1, b.y1 + 1] : null)
   }
-  /** A good first exhibit: six open tiles beside the entry path. */
-  private suggestion(): number[] {
-    let best: number[] = [], score = -1
-    for (const t of slotTiles(0)) for (const [w, h] of [[3, 2], [2, 3]]) {
-      const tiles = Array.from({ length: w * h }, (_, i) => t + (i % w) + Math.floor(i / w) * GW)
-      if (tiles.some((x) => this.z.ground[x] === undefined || this.z.ground[x] < 0 || this.z.over[x] || this.z.owner[x])) continue
-      const touch = new Set(tiles.flatMap((x) => N4[x]).filter((n) => this.z.over[n] === 1)).size
-      if (touch < 2) continue
-      const s = tiles.filter((x) => this.z.ground[x] === 0).length * 2 + tiles.filter((x) => this.z.ground[x] === 4).length + touch - tiles.filter((x) => this.z.ground[x] === 3).length * 2
-      if (s > score) { score = s; best = tiles }
-    }
-    return best
+  /** Tiles worth painting to meet a need of the open exhibit. */
+  wanted(t: Terrain): number[] { const e = this.z.exhibits.find((x) => x.id === this.ex); return e ? paintSpots(this.z, e, t, !!this.d.byId[e.id]?.buildings.includes('garden')) : [] }
+  /** Path tiles that would let guests see the exhibit that needs it most. */
+  lane(): number[] {
+    const short = this.d.list.filter((i) => i.draw && i.spots < i.spotsWanted)
+    const i = short.find((x) => x.id === this.watching) ?? short.sort((a, b) => a.spots - b.spots)[0]
+    return i ? laneFor(this.z, this.d.linked, this.z.exhibits.find((e) => e.id === i.id)!.tiles, i.spotsWanted) ?? [] : []
   }
   private buildSpots() {
     const out: number[] = []
@@ -143,7 +147,6 @@ export class Game {
   }
   undo() {
     if (this.running) return
-    if (this.mode === 'fence' && this.outline.size) { this.outline.clear(); this.refresh(); return }
     const z = this.history.pop()
     if (!z) return
     this.z = z
@@ -153,7 +156,7 @@ export class Game {
     this.refresh()
   }
 
-  anchor(ex: number): Anchor { const e = this.z.exhibits.find((x) => x.id === ex); return e ? exhibitAnchor(e.tiles) : [28, 1, 20] }
+  anchor(ex: number): Anchor { const e = this.z.exhibits.find((x) => x.id === ex); return e ? exhibitAnchor(e.tiles) : [35, 1, 25] }
   tileAnchor = (t: number): Anchor => [xOf(t) + 0.5, 0.6, yOf(t) + 0.5]
 
   private show(events: Event[]) {
@@ -166,7 +169,7 @@ export class Game {
     }
   }
   private announce(e: Event) {
-    if (e.type === 'wish') { this.toast(`${icon('check')} Wish granted <b>+${e.wish.reward}</b>${icon('coin')}`) }
+    if (e.type === 'wish') { this.toast(`${icon('check')} ${this.guide.on ? 'Nice work' : 'Wish granted'} <b>+${e.wish.reward}</b>${icon('coin')}`) }
     if (e.type === 'discover' && !profile.album.includes(e.species)) {
       profile.album.push(e.species); save()
       this.toast(`${icon('album')} New in your album: <b>${SPECIES_BY_ID[e.species].name}</b>`)
@@ -177,12 +180,53 @@ export class Game {
   /* ---------- tools ---------- */
   setMode(m: Mode) {
     if (this.running) return
+    if (m === 'fence') return this.startFence()
     this.mode = m
     this.paint = null
     this.outline.clear()
     this.reshaping = false
+    this.watching = 0
     if (m !== 'exhibit') this.ex = 0
     if (m !== 'idle' && this.stage.zoom < 40) this.stage.go(...this.focusPoint(), 46)
+    this.refresh()
+  }
+  /** Opens the path tool for one exhibit, with its best route glowing. */
+  watch() {
+    const ex = this.ex, e = this.z.exhibits.find((x) => x.id === ex)
+    this.setMode('path')
+    this.watching = ex
+    if (e) this.look([...e.tiles, ...this.lane()])
+    this.refresh()
+  }
+  private size: (typeof SIZES)[number] = SIZES[1]
+  /** Puts a ready-made outline on open land, near a point or the middle of the view. */
+  startFence(near: [number, number] = [this.stage.x, this.stage.z]) {
+    if (this.running) return
+    const kind = this.guide.site()
+    const tries = kind ? [SIZES[1]] : [this.size, SIZES[1], SIZES[0]]
+    let tiles: number[] = []
+    for (const t of tries) if (!tiles.length) tiles = findSite(this.z, t.w, t.h, near, kind ?? 'any')
+    if (!tiles.length) return this.toast('No open land left. Remove or resize something first')
+    this.mode = 'fence'; this.ex = 0; this.paint = null; this.reshaping = false
+    this.outline = new Set(tiles)
+    this.look(tiles, 52)
+    this.refresh()
+  }
+  /** One tap bigger or smaller while resizing. */
+  nudge(way: string) {
+    const now = [...this.outline], next = way === 'bigger' ? grow(this.z, now, this.ex, BAL.maxFence) : shrink(now, BAL.minFence)
+    if (!next) return this.toast(way === 'smaller' ? `Exhibits need at least ${BAL.minFence} tiles` : now.length + 2 > BAL.maxFence ? `Exhibits hold up to ${BAL.maxFence} tiles` : 'No open side. Tap single tiles, or clear a path')
+    this.outline = new Set(next)
+    this.look(next, 56)
+    this.refresh()
+  }
+  setSize(id: string) {
+    const s = SIZES.find((x) => x.id === id)!, b = boxOf(this.outline)
+    const tiles = findSite(this.z, s.w, s.h, [(b.x0 + b.x1 + 1) / 2, (b.y0 + b.y1 + 1) / 2])
+    if (!tiles.length) return this.toast(`No open spot for a ${s.name.toLowerCase()} exhibit`)
+    this.size = s
+    this.outline = new Set(tiles)
+    this.look(tiles, 52)
     this.refresh()
   }
   private focusPoint(): [number, number] {
@@ -190,7 +234,7 @@ export class Game {
     const s = SLOTS[this.z.plots.length - 1]
     const here = [Math.floor(this.stage.x), Math.floor(this.stage.z)]
     const on = this.z.ground[here[1] * GW + here[0]] >= 0
-    return on && this.stage.zoom > 26 ? [this.stage.x, this.stage.z] : [s[0] * PLOT + 4, s[1] * PLOT + 4]
+    return on && this.stage.zoom > 26 ? [this.stage.x, this.stage.z] : [(s[0] + 0.5) * PLOT, (s[1] + 0.5) * PLOT]
   }
   select(ex: number, fly = true) {
     this.ex = ex
@@ -202,14 +246,30 @@ export class Game {
     if (e && fly) this.look(e.tiles)
     if (fly) this.refresh()
   }
-  private look(tiles: number[]) {
+  private look(tiles: number[], max = 70) {
     const pts = tiles.flatMap((t) => [[xOf(t) - 0.6, yOf(t) - 0.6], [xOf(t) + 1.6, yOf(t) + 1.6], [xOf(t) + 1.6, yOf(t) - 0.6], [xOf(t) - 0.6, yOf(t) + 1.6]] as [number, number][])
-    const f = this.stage.fit(pts, 56, 70, 0.9)
+    const f = this.stage.fit(pts, 56, max, 0.9)
     // Rest the exhibit low on the board, near the thumb.
     const drop = Math.max(0, (this.stage.h - this.stage.top - this.stage.bottom) * 0.08) / f.zoom / 0.61 * Math.SQRT1_2
     this.stage.go(f.x - drop, f.z - drop, f.zoom)
   }
-  reshape() { const e = this.z.exhibits.find((x) => x.id === this.ex); if (!e) return; this.mode = 'fence'; this.reshaping = true; this.paint = null; this.outline = new Set(e.tiles); this.refresh() }
+  reshape() { const e = this.z.exhibits.find((x) => x.id === this.ex); if (!e) return; this.mode = 'fence'; this.reshaping = true; this.paint = null; this.outline = new Set(e.tiles); this.look(e.tiles, 56); this.refresh() }
+  /** Welcomes a whole starting herd at once, or one more of the same kind. */
+  adopt(species: string) {
+    const e = this.z.exhibits.find((x) => x.id === this.ex)
+    if (!e || this.running) return
+    let z = this.z
+    const events: Event[] = []
+    for (let n = e.species ? 1 : SPECIES_BY_ID[species].herd; n > 0; n--) {
+      const r = reduce(z, { type: 'adopt', ex: e.id, species })
+      if (!r.ok) return this.toast(r.why === 'Needs a bigger exhibit' && !e.species ? `${cap(SPECIES_BY_ID[species].plural)} need ${SPECIES_BY_ID[species].herd * SPECIES_BY_ID[species].space} tiles. Resize it first` : r.why)
+      z = r.state; events.push(...r.events)
+    }
+    this.remember(this.z)
+    // One popup for the whole herd.
+    const paid = events.reduce((n, x) => n + (x.type === 'coins' && x.amount < 0 ? x.amount : 0), 0)
+    this.commit(z, [{ type: 'coins', amount: paid, ex: e.id }, ...events.filter((x) => x.type !== 'coins')])
+  }
   confirmFence() {
     const ex = this.reshaping ? this.ex : null
     const r = reduce(this.z, { type: 'fence', ex, tiles: [...this.outline] })
@@ -222,11 +282,9 @@ export class Game {
     this.look(r.state.exhibits.find((e) => e.id === id)!.tiles)
   }
   cancelTool() { if (this.reshaping) this.select(this.ex); else this.setMode('idle') }
-  setPaint(t: Terrain) {
-    this.paint = this.paint === t ? null : t
-    if (this.paint !== null && this.z.wish?.id === 'green' && this.z.wish.n === 1) this.toast(`Slide over tiles to paint ${TERRAIN_NAMES[t]}`)
-    this.onChange()
-  }
+  setPaint(t: Terrain) { this.paint = this.paint === t ? null : t; this.hints(); this.stage.wake(); this.onChange() }
+
+  private releasePaint() { if (!this.wanted(this.paint!).length) { this.paint = null; this.hints() } }
 
   /** Exhibits that want attention, worst first. */
   attention(): number[] {
@@ -234,15 +292,8 @@ export class Game {
     return this.d.list.filter((i) => i.face !== 'green' || i.spots < Math.ceil(i.spotsWanted / 2))
       .sort((a, b) => rank[a.face] - rank[b.face] || b.spotsWanted - b.spots - (a.spotsWanted - a.spots)).map((i) => i.id)
   }
-  next() {
-    const todo = this.attention(), list = todo.length ? todo : this.d.list.map((i) => i.id)
-    if (!list.length) return this.toast('Fence your first exhibit to begin')
-    const at = list.indexOf(this.ex)
-    this.nextAt = at >= 0 ? (at + 1) % list.length : this.nextAt % list.length
-    this.select(list[this.nextAt])
-  }
   viewAll(dur = 420) {
-    const pts = this.z.plots.flatMap((_, i) => { const [x, y] = SLOTS[i]; return [[x * PLOT, y * PLOT], [x * PLOT + 8, y * PLOT + 8], [x * PLOT + 8, y * PLOT], [x * PLOT, y * PLOT + 8]] as [number, number][] })
+    const pts = this.z.plots.flatMap((_, i) => { const [x, y] = SLOTS[i]; return [[x * PLOT, y * PLOT], [x * PLOT + PLOT, y * PLOT + PLOT], [x * PLOT + PLOT, y * PLOT], [x * PLOT, y * PLOT + PLOT]] as [number, number][] })
     const f = this.stage.fit(pts, 24, 60, 0.7)
     this.stage.minZoom = f.zoom * 0.85
     this.stage.go(f.x, f.z, f.zoom, dur)
@@ -254,27 +305,57 @@ export class Game {
   }
 
   /* ---------- touch ---------- */
-  private tileAt(x: number, y: number) { const [a, b] = this.stage.tile(x, y); return a < 0 || b < 0 || a >= GW || b >= 24 ? -1 : b * GW + a }
+  /** True while an outline is being dragged, so the coach's hand stays out of the way. */
+  get busyThumb() { return !!this.stroke.grab }
+  private tileAt(x: number, y: number) { const [a, b] = this.stage.tile(x, y); return a < 0 || b < 0 || a >= GW || b >= GH ? -1 : b * GW + a }
   private drawsAt(x: number, y: number) {
     if (this.running || this.sheet) return false
-    if (this.mode === 'fence' || this.mode === 'path' || this.mode === 'erase') return this.z.ground[this.tileAt(x, y)] >= 0
+    if (this.mode === 'fence') return this.onGrip(x, y) || (!this.reshaping && this.outline.has(this.tileAt(x, y)))
+    if (this.mode === 'path' || this.mode === 'erase') return this.z.ground[this.tileAt(x, y)] >= 0
     return this.mode === 'exhibit' && this.paint !== null && this.z.owner[this.tileAt(x, y)] === this.ex
   }
+  private onGrip(x: number, y: number) { const p = this.over.gripPoint(); return !!p && Math.hypot(x - p[0], y - p[1]) < 32 }
   private tap(x: number, y: number) {
     if (this.sheet) return
     if (this.running) return this.skipDay()
     // Animals and trees stand above their tile, so a tap just over an exhibit still counts.
     const t = this.tileAt(x, y), low = this.tileAt(x, y + this.stage.zoom * 0.35)
+    if (this.mode === 'fence') return this.tapOutline(t)
     if (this.mode === 'build') { if (t >= 0) this.act({ type: 'build', tile: t, kind: this.kind }); return }
     const hit = (t >= 0 && this.z.owner[t]) || (low >= 0 && !this.z.over[t] && this.z.owner[low]) || 0
     if (hit) { if (hit !== this.ex) this.select(hit); else this.life.cheer(hit); this.stage.wake() } else if (this.mode === 'exhibit') this.select(0)
+    // Tapping bare land offers a new exhibit right there.
+    else if (this.mode === 'idle' && t >= 0 && isOpen(this.z, t) && this.guide.allows('fence')) { this.startFence([xOf(t) + 0.5, yOf(t) + 0.5]); this.opened = performance.now() }
+  }
+  private opened = 0
+  /** Taps trim or extend an outline by one tile, or bring it over to a new place. */
+  private tapOutline(t: number) {
+    // The second half of a quick double tap is not meant to trim the outline it just opened.
+    if (t < 0 || performance.now() - this.opened < 350) return
+    const next = new Set(this.outline)
+    if (next.delete(t)) { if (!connected([...next])) return this.toast('Tiles must connect') }
+    else if (N4[t].some((n) => next.has(n))) { if (next.size >= BAL.maxFence) return this.toast(`Exhibits hold up to ${BAL.maxFence} tiles`); next.add(t) }
+    else if (!this.reshaping) { const b = boxOf(next); return this.moveOutline([...next], xOf(t) - Math.round((b.x0 + b.x1) / 2), yOf(t) - Math.round((b.y0 + b.y1) / 2)) }
+    else return
+    this.outline = next
+    this.hints(); this.stage.wake(); this.onChange()
+  }
+  private moveOutline(base: number[], dx: number, dy: number) {
+    const b = boxOf(base), s = this.stage.bounds
+    dx = Math.max(s.x0 - b.x0, Math.min(s.x1 - 1 - b.x1, dx)); dy = Math.max(s.z0 - b.y0, Math.min(s.z1 - 1 - b.y1, dy))
+    const next = shift(base, dx, dy)
+    if (this.outline.has(next[0]) && next.every((t) => this.outline.has(t))) return
+    this.outline = new Set(next)
+    this.guide.did('move')
+    this.hints(); this.stage.wake(); this.onChange()
   }
   private drawStart(x: number, y: number) {
     const t = this.tileAt(x, y)
-    this.stroke = { last: t, tiles: new Set(), base: this.z, remove: this.outline.has(t), events: [], why: '' }
-    this.visit(t)
+    this.stroke = { last: t, tiles: new Set(), base: this.z, grab: this.mode !== 'fence' ? '' : this.onGrip(x, y) ? 'stretch' : 'move', from: this.stage.ground(x, y), outline: [...this.outline], moved: false, wanted: this.mode === 'exhibit' && this.wanted(this.paint!).length > 0, events: [], why: '' }
+    if (this.mode !== 'fence') this.visit(t)
   }
   private draw(x: number, y: number) {
+    if (this.stroke.grab) return this.dragOutline(x, y)
     const t = this.tileAt(x, y)
     if (t < 0 || t === this.stroke.last) return
     // Fill in tiles skipped by a fast thumb, moving one edge at a time.
@@ -286,20 +367,21 @@ export class Game {
     }
     this.stroke.last = t
   }
+  private dragOutline(x: number, y: number) {
+    const s = this.stroke, [gx, gy] = this.stage.ground(x, y), dx = Math.round(gx - s.from[0]), dy = Math.round(gy - s.from[1])
+    if (dx || dy) s.moved = true
+    if (!s.moved) return
+    if (s.grab === 'move') return this.moveOutline(s.outline, dx, dy)
+    const b = boxOf(s.outline), k = this.stage.bounds
+    const next = stretch(s.outline, Math.min(k.x1 - 1, b.x1 + dx), Math.min(k.z1 - 1, b.y1 + dy))
+    if (next.length > BAL.maxFence) { if (s.why !== 'max') this.toast(`Exhibits hold up to ${BAL.maxFence} tiles`); s.why = 'max'; return }
+    if (next.length === this.outline.size && next.every((t) => this.outline.has(t))) return
+    this.outline = new Set(next)
+    this.guide.did('stretch')
+    this.hints(); this.stage.wake(); this.onChange()
+  }
   private visit(t: number) {
     const s = this.stroke
-    if (this.mode === 'fence') {
-      if (s.remove) this.outline.delete(t)
-      else {
-        if (this.outline.has(t)) return
-        const mine = this.reshaping && this.z.owner[t] === this.ex
-        if (this.z.ground[t] < 0 || this.z.over[t] || (this.z.owner[t] && !mine)) return
-        if (this.outline.size >= BAL.maxFence) { if (s.why !== 'max') this.toast(`Exhibits hold up to ${BAL.maxFence} tiles`); s.why = 'max'; return }
-        this.outline.add(t)
-      }
-      this.hints(); this.stage.wake(); this.onChange()
-      return
-    }
     if (s.tiles.has(t) || !s.base) return
     if (this.mode === 'exhibit' && this.z.owner[t] !== this.ex) return
     s.tiles.add(t)
@@ -316,8 +398,13 @@ export class Game {
   }
   private drawEnd() {
     const s = this.stroke
-    if (this.mode === 'fence') { this.onChange(); return }
+    if (s.grab) { if (!s.moved && s.grab === 'move') this.tapOutline(s.last); s.grab = ''; this.onChange(); return }
     if (!s.tiles.size || s.base === this.z) { if (s.why && !(s.why === 'Nothing to paint' || s.why === 'Nothing to erase')) this.toast(s.why); return }
+    if (this.mode === 'exhibit') {
+      this.guide.did('paint')
+      // Let go of the paint once it has done its job, so the next drag moves the view.
+      if (this.guide.on || (s.wanted && !this.wanted(this.paint!).length)) this.releasePaint()
+    }
     this.remember(s.base!)
     profile.zoos[profile.active] = this.z
     save()
@@ -326,7 +413,7 @@ export class Game {
     this.onChange()
   }
   private drawCancel() {
-    if (this.mode === 'fence') { this.outline = new Set(this.reshaping ? this.z.exhibits.find((e) => e.id === this.ex)!.tiles : []); this.refresh(); return }
+    if (this.stroke.grab) { this.outline = new Set(this.stroke.outline); this.stroke.grab = ''; this.refresh(); return }
     if (this.stroke.base) { this.z = this.stroke.base; this.shownCoins = this.z.coins; this.refresh() }
   }
 
@@ -340,6 +427,7 @@ export class Game {
 
   openGates() {
     if (this.running) return this.skipDay()
+    if (!this.guide.allows('open')) return this.toast('Let\'s finish this first')
     const before = this.z, d = this.d
     const r = reduce(before, { type: 'openGates' })
     if (!r.ok) return this.toast(r.why)
@@ -411,4 +499,5 @@ export class Game {
   finish() { const r = reduce(this.z, { type: 'finishFinale' }); if (r.ok) { this.sheet = null; this.commit(r.state, r.events); this.viewAll() } }
   wishProgress() { const w = this.z.wish; return w ? Math.min(w.n, WISHES[w.id].progress(this.z, this.d)) : 0 }
 }
+export const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)

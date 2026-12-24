@@ -1,7 +1,7 @@
 /** Animals and guests: everything that moves. */
 import * as THREE from 'three'
 import type { Derived } from '../sim/derive.ts'
-import { GATES, N4, xOf, yOf } from '../sim/grid.ts'
+import { GATES, GW, N4, xOf, yOf } from '../sim/grid.ts'
 import type { Zoo } from '../sim/types.ts'
 import { MOVES, animalGeometry } from './animals.ts'
 import { guestBody, guestHead } from './scenery.ts'
@@ -152,7 +152,7 @@ export class Life {
         else o.face += (Math.random() - 0.5) * 1.6
         if (mood === 'green' && Math.random() < 0.18) o.leap = Math.max(o.leap, 0.7)
       }
-      const moving = o.hop < 1, wet = this.z!.ground[Math.floor(o.z) * 32 + Math.floor(o.x)] === 3
+      const moving = o.hop < 1, wet = this.z!.ground[Math.floor(o.z) * GW + Math.floor(o.x)] === 3
       let y = wet ? -0.2 : 0, pitch = 0
       if (o.species === 'dolphin') {
         const arc = moving ? Math.sin(o.hop * Math.PI) : 0

@@ -4,6 +4,7 @@ import { RESEARCH, RING_COST } from '../src/data/research.ts'
 import { SPECIES, SPECIES_BY_ID, type Species } from '../src/data/species.ts'
 import { compute, spaceDiscount, perSpot } from '../src/sim/derive.ts'
 import { CELLS, GW, N4, N8, slotTiles, xOf, yOf } from '../src/sim/grid.ts'
+import { laneFor } from '../src/sim/plan.ts'
 import { applyTo, available, canResearch, newZoo, priceOf, researchOpen, sendPrice } from '../src/sim/reduce.ts'
 import type { Terrain, Zoo } from '../src/sim/types.ts'
 
@@ -30,7 +31,7 @@ export const STYLES: Style[] = [
 
 interface Plan { tiles: number[]; path: number[]; paints: [number, Terrain][]; sp: Species; cost: number; value: number }
 
-const SHAPES: [number, number][] = [[2, 2], [3, 2], [2, 3], [4, 2], [2, 4], [3, 3], [5, 2], [2, 5], [4, 3], [3, 4], [4, 4]]
+const SHAPES: [number, number][] = [[3, 2], [2, 3], [4, 2], [2, 4], [3, 3], [5, 2], [2, 5], [4, 3], [3, 4], [5, 3], [3, 5], [4, 4], [5, 4], [4, 5], [5, 5]]
 
 function paintsFor(z: Zoo, tiles: number[], sp: Species): [number, Terrain][] | null {
   const left = new Set(tiles)
@@ -59,33 +60,6 @@ function paintsFor(z: Zoo, tiles: number[], sp: Species): [number, Terrain][] | 
   return out
 }
 
-function pathFor(z: Zoo, linked: Set<number>, tiles: number[], spots: number): number[] | null {
-  const rect = new Set(tiles)
-  const edge = new Set(tiles.flatMap((t) => N4[t]).filter((t) => !rect.has(t)))
-  const open = (t: number) => z.ground[t] >= 0 && !z.owner[t] && !rect.has(t) && z.over[t] < 2
-  const out: number[] = []
-  const have = new Set(linked)
-  const count = () => [...edge].filter((t) => have.has(t)).length
-  for (let guard = 0; guard < 8 && count() < spots; guard++) {
-    const from = new Map<number, number>()
-    let front = [...have], hit = -1
-    const seen = new Set(have)
-    while (front.length && hit < 0) {
-      const next: number[] = []
-      for (const t of front) for (const n of N4[t]) {
-        if (seen.has(n) || !open(n)) continue
-        seen.add(n); from.set(n, t)
-        if (edge.has(n)) { hit = n; break }
-        next.push(n)
-      }
-      front = next
-    }
-    if (hit < 0) break
-    for (let t = hit; !have.has(t);) { if (z.over[t] !== 1) out.push(t); const p = from.get(t)!; have.add(t); t = p }
-  }
-  return count() ? out : null
-}
-
 function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<number>): Plan[] {
   const d = compute(z)
   const out: Plan[] = []
@@ -98,7 +72,7 @@ function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<num
     const found: number[][] = []
     for (const c of cells) {
       const x = xOf(c), y = yOf(c)
-      if ((x + y) % 2 || x + w > GW || c + (h - 1) * GW >= CELLS) continue
+      if ((x + y) % 3 || x + w > GW || c + (h - 1) * GW >= CELLS) continue
       const tiles: number[] = []
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (free(c + j * GW + i)) tiles.push(c + j * GW + i)
       if (tiles.length === w * h) found.push(tiles)
@@ -111,10 +85,10 @@ function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<num
     if (animals > budget) continue
     const needN = Object.values(sp.needs).reduce((a, b) => a + b!, 0)
     const spare = st.family > 1 ? 2 : 1
-    const least = Math.max(4, needN, sp.herd * sp.space - spaceDiscount(z))
-    const roomy = Math.min(16, Math.max(least, (sp.herd + spare) * sp.space - spaceDiscount(z)))
+    const least = Math.max(BAL.minFence, needN, sp.herd * sp.space - spaceDiscount(z))
+    const roomy = Math.min(BAL.maxFence, Math.max(least, (sp.herd + spare) * sp.space - spaceDiscount(z)))
     for (const [k, [w, h]] of SHAPES.entries()) {
-      if (w * h < least || w * h > roomy + 3) continue
+      if (w * h < least || w * h > roomy + 4) continue
       for (const tiles of rects[k]) {
         const paints = paintsFor(z, tiles, sp)
         if (!paints) continue
@@ -133,7 +107,7 @@ function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<num
   const good: Plan[] = []
   for (const p of out.slice(0, 40)) {
     const base = p.sp.draw + (p.sp.herd - 1) * p.sp.extra
-    const path = pathFor(z, d.linked, p.tiles, Math.ceil(base / perSpot(z)))
+    const path = laneFor(z, d.linked, p.tiles, Math.ceil(base / perSpot(z)))
     if (!path || p.cost + path.length > budget || path.some((t) => avoid?.has(t))) continue
     good.push({ ...p, path, cost: p.cost + path.length, value: p.value - path.length * 0.5 })
   }

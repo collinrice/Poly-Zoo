@@ -1,4 +1,4 @@
-/** One-thumb gestures: tap, pan, draw, pinch, and double-tap-then-slide to zoom. */
+/** One-thumb gestures: tap, pan and draw. Two fingers pinch to zoom. */
 export interface GestureHost {
   /** Whether a drag starting here should draw instead of pan. */
   drawing: (x: number, y: number) => boolean
@@ -18,9 +18,9 @@ const SLOP = 9, EDGE = 34
 
 export function attachGestures(el: HTMLElement, h: GestureHost, area: () => { top: number; bottom: number }) {
   const pts = new Map<number, { x: number; y: number }>()
-  let mode: 'idle' | 'press' | 'pan' | 'draw' | 'pinch' | 'slide' = 'idle'
+  let mode: 'idle' | 'press' | 'pan' | 'draw' | 'pinch' = 'idle'
   let sx = 0, sy = 0, lx = 0, ly = 0, t0 = 0, vx = 0, vy = 0, lt = 0
-  let lastTap = { t: 0, x: 0, y: 0 }, dist = 0, raf = 0
+  let dist = 0, raf = 0
 
   const pinch = () => {
     const [a, b] = [...pts.values()]
@@ -48,10 +48,8 @@ export function attachGestures(el: HTMLElement, h: GestureHost, area: () => { to
     }
     if (pts.size > 2) return
     sx = lx = e.clientX; sy = ly = e.clientY; t0 = lt = e.timeStamp; vx = vy = 0
-    const again = e.timeStamp - lastTap.t < 300 && Math.hypot(sx - lastTap.x, sy - lastTap.y) < 40
-    const draws = h.drawing(sx, sy)
-    mode = again && !draws ? 'slide' : 'press'
-    if (draws) { mode = 'draw'; h.drawStart(sx, sy); raf ||= requestAnimationFrame(edge) }
+    mode = 'press'
+    if (h.drawing(sx, sy)) { mode = 'draw'; h.drawStart(sx, sy); raf ||= requestAnimationFrame(edge) }
   })
   el.addEventListener('pointermove', (e) => {
     const p = pts.get(e.pointerId)
@@ -70,8 +68,7 @@ export function attachGestures(el: HTMLElement, h: GestureHost, area: () => { to
       h.pan(dx, dy)
       const dt = Math.max(1, e.timeStamp - lt) / 1000
       vx = vx * 0.6 + (dx / dt) * 0.4; vy = vy * 0.6 + (dy / dt) * 0.4
-    } else if (mode === 'slide') h.zoom(sx, sy, Math.exp(dy * 0.011))
-    else if (mode === 'draw') h.draw(e.clientX, e.clientY)
+    } else if (mode === 'draw') h.draw(e.clientX, e.clientY)
     lx = e.clientX; ly = e.clientY; lt = e.timeStamp
   })
   const up = (e: PointerEvent) => {
@@ -82,10 +79,7 @@ export function attachGestures(el: HTMLElement, h: GestureHost, area: () => { to
     if (e.type === 'pointercancel') { if (was === 'draw') h.drawCancel(); return }
     if (was === 'draw') h.drawEnd()
     else if (was === 'pan' && e.timeStamp - lt < 60) h.fling(Math.max(-2600, Math.min(2600, vx)), Math.max(-2600, Math.min(2600, vy)))
-    else if ((was === 'press' || was === 'slide') && e.timeStamp - t0 < 450 && Math.hypot(lx - sx, ly - sy) < SLOP) {
-      lastTap = { t: was === 'slide' ? 0 : e.timeStamp, x: e.clientX, y: e.clientY }
-      h.tap(e.clientX, e.clientY)
-    }
+    else if (was === 'press' && e.timeStamp - t0 < 450 && Math.hypot(lx - sx, ly - sy) < SLOP) h.tap(e.clientX, e.clientY)
   }
   el.addEventListener('pointerup', up)
   el.addEventListener('pointercancel', up)
