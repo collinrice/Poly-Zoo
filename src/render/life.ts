@@ -2,10 +2,11 @@
 import * as THREE from 'three'
 import type { Derived } from '../sim/derive.ts'
 import { GATES, GW, N4, xOf, yOf } from '../sim/grid.ts'
-import type { Zoo } from '../sim/types.ts'
+import type { Event, Zoo } from '../sim/types.ts'
 import { MOVES, animalGeometry } from './animals.ts'
-import { People, makeLook, type Look } from './people.ts'
-import { noise } from './board.ts'
+import { People, keeperLook, makeLook, type Look } from './people.ts'
+import { FORECOURT, noise } from './board.ts'
+import { busGeometry } from './scenery.ts'
 import { reducedMotion } from './stage.ts'
 
 interface Actor {
@@ -18,7 +19,9 @@ interface Actor {
 /** `joy` is how much cheering is left, `view` the way they face at the fence. */
 interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; view: number; look: Look; ex: number; leaving: number; joy: number }
 
-const MAX_GUESTS = 90
+interface Keeper { ex: number; x: number; z: number; face: number; look: Look; feeding: boolean }
+
+const MAX_GUESTS = 90, MAX_KEEPERS = 24
 const HERD_MAX = 200
 
 export class Life {
@@ -29,12 +32,22 @@ export class Life {
   private herds = new Map<string, THREE.InstancedMesh>()
   private people: People
   private guests: Guest[] = []
+  private keepers: Keeper[] = []
+  /** Exhibits with a feeding time today. */
+  private fed = new Set<number>()
+  private bus: THREE.Mesh
+  /** 0 while the bus is away, 1 when it is parked. */
+  private parked = 0
+  private busHere = false
   private z: Zoo | null = null
   private d: Derived | null = null
   private dummy = new THREE.Object3D()
 
   constructor(scene: THREE.Scene) {
-    this.people = new People(this.group, this.mat, MAX_GUESTS)
+    this.people = new People(this.group, this.mat, MAX_GUESTS + MAX_KEEPERS)
+    this.bus = new THREE.Mesh(busGeometry(), this.mat)
+    this.bus.castShadow = true; this.bus.visible = false
+    this.group.add(this.bus)
     scene.add(this.group)
   }
 
@@ -73,6 +86,28 @@ export class Life {
       if (!spots.includes(o.tile)) this.send(o, id, spots[Math.floor(Math.random() * spots.length)])
     }
     this.guests = this.guests.filter((g) => g.leaving || g.route.every((t) => d.linked.has(t)))
+    if (quiet) { this.fed.clear(); this.busHere = false }
+    this.staff()
+  }
+  /** What luck brought today: exhibits being fed, and the bus. */
+  lucky(luck: Extract<Event, { type: 'luck' }>[]) {
+    this.fed = new Set(luck.flatMap((e) => (e.kind === 'feeding' && e.ex ? [e.ex] : [])))
+    this.busHere = luck.some((e) => e.kind === 'bus'); this.parked = 0
+    this.staff()
+  }
+  /** Keepers look in on a third of the exhibits each day, and on every one being fed. They stand just inside the fence. */
+  private staff() {
+    const z = this.z!, d = this.d!
+    this.keepers = []
+    if (!z.research.includes('keepers')) return
+    const rounds = z.exhibits.map((e, n) => ({ e, feeding: this.fed.has(e.id), due: (n + z.day) % 3 === 0 })).filter((r) => r.e.species && (r.feeding || r.due)).sort((a, b) => Number(b.feeding) - Number(a.feeding))
+    for (const { e, feeding } of rounds.slice(0, MAX_KEEPERS)) {
+      const dry = e.tiles.filter((t) => z.ground[t] <= 2), out = (t: number) => N4[t].filter((n) => z.owner[n] !== e.id)
+      const seen = dry.flatMap((t) => out(t).filter((n) => d.linked.has(n)).map((n) => [t, n])), edge = seen.length ? seen : dry.flatMap((t) => out(t).map((n) => [t, n]))
+      if (!edge.length) continue
+      const [t, n] = edge[Math.floor(noise(e.id, 40) * edge.length)], dx = xOf(n) - xOf(t), dz = yOf(n) - yOf(t)
+      this.keepers.push({ ex: e.id, x: xOf(t) + 0.5 + dx * 0.3 + (dz ? 0.22 : 0), z: yOf(t) + 0.5 + dz * 0.3 + (dx ? 0.22 : 0), face: Math.atan2(dz, -dx), look: keeperLook((c) => noise(e.id, 50 + c)), feeding })
+    }
   }
   private home(t: number, id: number): [number, number] { return [xOf(t) + 0.5 + (noise(id, 23) - 0.5) * 0.3, yOf(t) + 0.5 + (noise(id, 24) - 0.5) * 0.3] }
   private send(o: Actor, id: number, t: number) {
@@ -121,11 +156,13 @@ export class Life {
         this.guests.push({
           route, at: 0, delay: parent ? parent.delay + 0.03 : r(2) * 0.75, speed: Math.max(3.2, route.length / 1.15), ex: e.id,
           ox: dx * deep + (parent && !dx ? parent.ox + (parent.ox > 0 ? -along : along) : dz ? along : 0), oz: dz * deep + (parent && !dz ? parent.oz + (parent.oz > 0 ? -along : along) : dx ? along : 0),
-          view: Math.atan2(-dz, dx) + (r(3) - 0.5) * 0.5, look: makeLook((c) => r(4 + c), !!parent), leaving: 0, joy: 0,
+          view: Math.atan2(-dz, dx) + (r(3) - 0.5) * 0.5, look: this.dressed(makeLook((c) => r(4 + c), !!parent), r(20), z.research.includes('toys')), leaving: 0, joy: 0,
         })
       }
     }
   }
+  /** Balloons are for sale once they are researched, and grown-ups like them too. */
+  private dressed(l: Look, chance: number, toys: boolean): Look { return { ...l, balloon: !toys ? 0 : l.balloon || (chance < 0.12 ? 0xe9584f : 0) } }
   skip() { for (const g of this.guests) { g.delay = 0; g.at = g.route.length } }
 
   tick(dt: number, now: number) {
@@ -141,7 +178,7 @@ export class Life {
         turn = Math.atan2(Math.sin(turn), Math.cos(turn))
         o.face += turn * Math.min(1, dt * 9)
       } else if ((o.wait -= dt) <= 0) {
-        o.wait = (how === 'swim' ? 0.4 : 1.6) + Math.random() * (mood === 'red' ? 7 : 3.4)
+        o.wait = (how === 'swim' ? 0.4 : 1.6) + Math.random() * 3.4
         const spots = this.spots(o.ex, o.species)
         const busy = new Set([...this.actors.values()].filter((x) => x !== o && x.ex === o.ex).map((x) => x.tile))
         const near = N4[o.tile].filter((t) => spots.includes(t) && !busy.has(t))
@@ -177,6 +214,13 @@ export class Life {
 
   private drawGuests(dt: number, now: number, calm: boolean) {
     this.people.begin()
+    for (const k of this.keepers) this.people.add(k.look, { x: k.x, y: 0.02, z: k.z, face: k.face, scale: 1.16, stride: 0, arms: k.feeding && !calm ? 0.45 + Math.sin(now / 260) * 0.3 : 0, sway: 0 })
+    this.parked = Math.max(0, Math.min(1, this.parked + (this.busHere ? dt * 1.6 : -dt * 3)))
+    this.bus.visible = this.parked > 0
+    if (this.bus.visible) {
+      const k = this.parked < 1 && !calm ? this.parked * (1 + Math.sin(this.parked * Math.PI) * 0.18) : 1
+      this.bus.position.set(FORECOURT.x - 1.9 - (1 - this.parked) * 0.8, 0.02, FORECOURT.z + 0.12); this.bus.scale.setScalar(Math.max(0.01, k * 1.1))
+    }
     for (const g of this.guests) {
       if (g.leaving) g.leaving += dt * 2
       else if (g.delay > 0) { g.delay -= dt; continue }

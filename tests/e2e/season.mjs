@@ -16,8 +16,16 @@ await t.stroke([start[4], start[4] + way, start[4] + 2 * way]); await t.wait(80)
 check((await outline())[0] === start[0] + 2 * way, 'dragging moves the outline')
 const grip = await p.evaluate(() => [game.over.gripPoint(), game.stage.zoom]); await t.drag([0, .3, .6, .9, 1.2].map((k) => [grip[0][0], grip[0][1] + k * grip[1]])); await t.wait(80)
 check((await outline()).length === 16, 'pulling the grip makes it bigger')
-const corner = (await outline())[0], [cx, cy] = await t.tile(corner); await t.touch('touchStart', [cx, cy]); await t.touch('touchEnd'); await t.wait(80)
-check((await outline()).length === 15, 'a tap trims a tile')
+// Any shape: draw tiles on, trim them off, or start over somewhere else.
+await act('pen:trim'); const whole = await outline(), sw = Math.max(...whole.map((i) => i % 40)) - Math.min(...whole.map((i) => i % 40)) + 1
+await t.stroke(whole.slice(0, sw - 1)); await t.wait(80)
+const cut = await outline(); check(cut.length === 16 - sw + 1, 'Trim takes away the tiles under the thumb')
+await act('pen:draw'); await t.stroke(whole.slice(0, sw - 1).reverse()); await t.wait(80); check((await outline()).length === 16, 'Draw puts them back')
+await act('pen:trim'); const xs = [...new Set(whole.map((i) => i % 40))].sort((a, b) => a - b), col = whole.filter((i) => i % 40 === xs[1]).sort((a, b) => a - b)
+await t.stroke(col); await t.wait(80); check((await outline()).length === 8, 'cutting it in two keeps the bigger part')
+await act('pen:draw')
+const line = await p.evaluate(() => { const z = game.z, at = (x, y) => y * 40 + x, ok = (i) => z.ground[i] >= 0 && !z.over[i] && !z.owner[i], far = (i) => [...game.outline].every((o) => Math.abs(o % 40 - i % 40) + Math.abs((o / 40 | 0) - (i / 40 | 0)) > 1); for (let y = 20; y < 27; y++) for (let x = 30; x < 37; x++) { const ell = [at(x, y), at(x, y + 1), at(x, y + 2), at(x, y + 3), at(x + 1, y + 3), at(x + 2, y + 3)]; if (ell.every(ok) && ell.every(far)) return ell } })
+if (line) { await t.stroke(line); await t.wait(80); check(JSON.stringify((await outline()).sort()) === JSON.stringify([...line].sort()), 'drawing somewhere else makes a brand-new L shape') }
 await act('size:small'); await t.still(); check((await outline()).length === 6, 'a size button sets the size')
 await act('cancel'); check((await t.z()).exhibits.length === 0 && await p.evaluate(() => game.mode === 'idle'), 'Cancel leaves without building')
 await act('mode:fence'); await t.still(); await act('size:medium'); await t.still()
@@ -35,16 +43,23 @@ for (const [terrain, want] of [[0, 3], [4, 1]]) {
 check((await p.evaluate(() => game.d.list[0].face)) === 'green', 'painting turns the face green')
 
 const before = await t.z()
+// Carry the finished home somewhere else. Paint, animals and guests follow the thumb.
 await act('reshape'); await t.still()
-const n0 = (await outline()).length; await act('nudge:bigger'); await t.wait(80); const n1 = (await outline()).length; await act('nudge:smaller'); await t.wait(80)
-check(n1 === n0 + 3 && (await outline()).length < n1, 'Bigger and Smaller resize by a row')
+const homeAt = await outline(), step = await p.evaluate((o) => { const z = game.z, id = z.exhibits[0].id, own = new Set(o); for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [0, 1], [2, 0], [-2, 0], [0, -2]]) if (o.every((i) => { const n = i + dx + dy * 40; return z.ground[n] >= 0 && !z.over[n] && (!z.owner[n] || z.owner[n] === id) })) return [dx, dy] ; return null }, homeAt)
+check(!!step, 'there is room to move the home'); const mid = homeAt[4], [ax, ay] = await t.tile(mid), [zx, zy] = await t.tile(mid + step[0] + step[1] * 40)
+await t.drag([0, .25, .5, .75, 1].map((k) => [ax + (zx - ax) * k, ay + (zy - ay) * k])); await t.wait(80)
+check(await p.evaluate(() => game.board.zoo !== game.z && game.d.list[0].face === 'green'), 'the board shows the move before it is saved')
+await act('cancel'); await t.still(); check(JSON.stringify(await t.z()) === JSON.stringify(before) && await p.evaluate(() => game.board.zoo === game.z), 'Cancel puts it back')
+await act('reshape'); await t.still(); await t.drag([0, .25, .5, .75, 1].map((k) => [ax + (zx - ax) * k, ay + (zy - ay) * k])); await t.wait(80); await act('confirmFence'); await t.still()
+const now = await t.z(); check(now.coins === before.coins && now.exhibits[0].animals.length === 2 && homeAt.every((i) => now.owner[i + step[0] + step[1] * 40] === now.exhibits[0].id && now.ground[i + step[0] + step[1] * 40] === before.ground[i]), 'Save moves the home, its paint and its animals for free')
+await act('undo'); check(JSON.stringify(await t.z()) === JSON.stringify(before), 'and one Undo brings it all back'); await t.still()
+await p.evaluate(() => game.select(game.z.exhibits[0].id)); await t.still(); await act('reshape'); await t.still()
  await act('demolish'); check((await t.z()).exhibits.length === 0, 'an exhibit can be removed')
 await act('undo'); check(JSON.stringify(await t.z()) === JSON.stringify(before), 'undo restores it exactly')
 // The way to a second exhibit is always one Done away.
 await p.evaluate(() => game.select(game.z.exhibits[0].id)); await t.still(); check(await p.locator('#dock .done').count() === 1, 'an open exhibit offers Done')
 await act('cancel'); check(await p.locator('#dock [data-act="mode:fence"]').count() === 1, 'and New exhibit is right there after it')
-for (const m of ['path', 'erase', 'build', 'fence']) { await p.evaluate((m) => { if (m === 'build') game.z.research.push('snack'); game.setMode(m) }, m); await t.still(); await act('cancel'); check(await p.locator('#dock [data-act="mode:fence"]').count() === 1, `one tap leads from ${m} back to New exhibit`) }
-await p.evaluate(() => { game.z.research = []; game.refresh() })
+for (const m of ['path', 'erase', 'fence']) { await p.evaluate((m) => game.setMode(m), m); await t.still(); await act('cancel'); check(await p.locator('#dock [data-act="mode:fence"]').count() === 1, `one tap leads from ${m} back to New exhibit`) }
 
 await act('mode:path'); await t.still()
 const lane = await p.evaluate(() => { const at = (x, y) => y * 40 + x, out = []; for (let y = 26; y > 23; y--) { const i = at(34, y); if (game.z.owner[i] || game.z.over[i]) break; out.push(i) } return out })
@@ -76,7 +91,7 @@ await act('sheet:plot'); await t.wait(350); await act(`plot:${end.offer[0]}`); a
 check((await t.z()).season === 2 && (await t.z()).plots.length === 2, 'new land opens season 2')
 await act('sheet:research'); await t.wait(350)
 check((await p.evaluate(() => game.sheet)) === 'research', 'a tap opens a panel and it stays open')
- await act('node:nursery'); await act('research:nursery')
-check((await t.z()).research.includes('nursery') || (await t.z()).coins < 15, 'research can be bought')
+ await act('node:nests'); await act('research:nests')
+check((await t.z()).research.includes('nests') || (await t.z()).coins < 15, 'research can be bought')
 check(!t.errors.length, `no console errors ${t.errors.join('; ')}`)
 await t.browser.close()

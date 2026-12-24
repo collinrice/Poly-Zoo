@@ -5,12 +5,6 @@ export type Terrain = 0 | 1 | 2 | 3 | 4 | 5
 export const TERRAINS: Terrain[] = [0, 1, 2, 3, 4, 5]
 export const TERRAIN_NAMES = ['grass', 'sand', 'snow', 'water', 'tree', 'rock'] as const
 
-/** 0 nothing, 1 path, 2 garden, 3 nursery, 4 snack stand */
-export type Over = 0 | 1 | 2 | 3 | 4
-export type BuildingKind = 'garden' | 'nursery' | 'snack'
-export const BUILDING_CODE: Record<BuildingKind, Over> = { garden: 2, nursery: 3, snack: 4 }
-export const CODE_BUILDING: Record<number, BuildingKind> = { 2: 'garden', 3: 'nursery', 4: 'snack' }
-
 export interface Animal {
   id: number
   name: string
@@ -23,7 +17,7 @@ export interface Exhibit {
   species: string | null
   tiles: number[]
   animals: Animal[]
-  /** Days of progress toward the next baby. */
+  /** Days since the family settled in or last had a baby. */
   nest: number
   greenDays: number
 }
@@ -37,8 +31,8 @@ export type Phase = 'build' | 'seasonEnd' | 'finale' | 'sandbox'
 export interface SeasonResult { season: number; score: Score; total: number; stars: number }
 
 export interface Zoo {
-  /** Save format. 1 had 8 x 8 plots, 2 has 10 x 10. */
-  v: 2
+  /** Save format. 1 had 8 x 8 plots, 2 had buildings, 3 has neither. */
+  v: 3
   seed: number
   rng: number
   nextId: number
@@ -52,6 +46,7 @@ export interface Zoo {
   offer: BiomeId[]
   /** Terrain per tile, or -1 outside the zoo. */
   ground: number[]
+  /** 1 where there is a path. */
   over: number[]
   /** Exhibit id per tile, 0 for none. */
   owner: number[]
@@ -65,18 +60,19 @@ export interface Zoo {
   results: SeasonResult[]
   wish: Wish | null
   wishesDone: number
+  /** Guests on the last day, not counting luck. */
   lastGuests: number
 }
 
 export type Action =
-  | { type: 'fence'; ex: number | null; tiles: number[] }
+  /** Builds or changes an exhibit. `shift` says how far the home was carried, so its ground comes along. */
+  | { type: 'fence'; ex: number | null; tiles: number[]; shift?: [number, number] }
   | { type: 'demolish'; ex: number }
   | { type: 'adopt'; ex: number; species: string }
   | { type: 'send'; ex: number; animal: number }
   | { type: 'paint'; tiles: number[]; terrain: Terrain }
   | { type: 'path'; tiles: number[] }
   | { type: 'erase'; tiles: number[] }
-  | { type: 'build'; tile: number; kind: BuildingKind }
   | { type: 'research'; id: string }
   | { type: 'renameAnimal'; ex: number; animal: number; name: string }
   | { type: 'renameZoo'; name: string }
@@ -84,11 +80,13 @@ export type Action =
   | { type: 'choosePlot'; biome: BiomeId }
   | { type: 'finishFinale' }
 
+export type Luck = 'feeding' | 'friends' | 'bus' | 'snack' | 'toy'
 export type Event =
   | { type: 'coins'; amount: number; tile?: number; ex?: number }
   | { type: 'guests'; ex: number; amount: number }
-  | { type: 'snack'; tile: number; amount: number }
-  | { type: 'birth'; ex: number; names: string[]; species: string }
+  /** A stroke of luck. Feeding, friends and bus count guests, snack and toy count coins. */
+  | { type: 'luck'; kind: Luck; amount: number; ex?: number }
+  | { type: 'birth'; ex: number; names: string[]; species: string; gifts: number }
   | { type: 'grown'; ex: number; name: string }
   | { type: 'discover'; species: string }
   | { type: 'secret'; species: string }

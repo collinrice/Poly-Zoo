@@ -1,17 +1,23 @@
-/** Draws the land, paths, fences and buildings from the zoo state. */
+/** Draws the land, paths and fences from the zoo state. */
 import * as THREE from 'three'
 import { BIOMES } from '../data/biomes.ts'
 import type { BiomeId } from '../data/species.ts'
 import type { Derived } from '../sim/derive.ts'
 import { CELLS, GATES, GATE_DIR, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
-import { CODE_BUILDING, type Zoo } from '../sim/types.ts'
-import { buildingGeometry, gateGeometry, rockGeometry, treeGeometry, tuftGeometry } from './scenery.ts'
+import type { Zoo } from '../sim/types.ts'
+import { cartGeometry, gateGeometry, rockGeometry, treeGeometry, tuftGeometry } from './scenery.ts'
 
-export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, red: 0xf0533f, none: 0xfff3d2 } as const
+export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, none: 0xfff3d2 } as const
 
 const TOPS: Record<number, [number, number]> = { 0: [0x7fae4e, 0x77a647], 1: [0xe3c583, 0xdcbc77], 2: [0xf1f5f4, 0xe6eeef], 3: [0x3fa3c9, 0x3b9cc3], 4: [0x6a9b43, 0x64943e], 5: [0xa9a48e, 0xa29d87] }
 const GRASS: Partial<Record<BiomeId, [number, number]>> = { rainforest: [0x5f9c4a, 0x589444], savanna: [0xaeb552, 0xa7ae4b], bamboo: [0x86b066, 0x7ea95e], wetlands: [0x7a9c50, 0x739549], outback: [0xa3a95a, 0x9ca253], arctic: [0xa9c08a, 0xa2b983] }
 const SAND: Partial<Record<BiomeId, [number, number]>> = { outback: [0xd98a55, 0xd2824d] }
+
+/** Paved strip outside the first gate. */
+export const FORECOURT = { x: xOf(GATES[0]) + 0.5, z: yOf(GATES[0]) + 1.92, d: 1.8 }
+/** How far the strip reaches to either side of the gate. It grows when the bus needs a stop. */
+export const forecourtSides = (z: Zoo) => [z.research.includes('bus') ? 3.4 : 0.7, 2.3]
+export const hasForecourt = (z: Zoo) => z.research.includes('snacks') || z.research.includes('bus')
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color()
 const UP = new THREE.Vector3(0, 1, 0)
@@ -71,7 +77,7 @@ export class Board {
       this.pools[`tree-${b}`] = new Pool(g, treeGeometry(b), this.painted, 200, { cast: true, receive: true })
       this.pools[`rock-${b}`] = new Pool(g, rockGeometry(b), this.painted, 120, { cast: true, receive: true })
     }
-    for (const k of ['garden', 'nursery', 'snack'] as const) this.pools[k] = new Pool(g, buildingGeometry(k), this.painted, 80, { cast: true, receive: true })
+    this.pools.cart = new Pool(g, cartGeometry(), this.painted, 1, { cast: true, receive: true })
     this.pools.gate = new Pool(g, gateGeometry(), this.painted, 6, { cast: true })
     scene.add(g)
   }
@@ -106,6 +112,14 @@ export class Board {
       const side = GATE_DIR[slot][0] !== 0
       this.pools.gate.add(gx + (side ? 0.97 : 0.5), 0.02, gz + (side ? 0.5 : 0.97), 0xffffff, side ? Math.PI / 2 : 0)
     })
+    // The snack cart and the bus stop sit just outside the first gate, where they never take up land.
+    const wide = z.research.includes('wide') ? 0.94 : 0.78, lip = (1 - wide) / 2
+    if (hasForecourt(z)) {
+      const [left, right] = forecourtSides(z), mid = FORECOURT.x + (right - left) / 2
+      this.dirt.add(mid, -0.95, FORECOURT.z, 0x9a6b41, 0, left + right, 0.75, FORECOURT.d)
+      this.path.add(mid, -0.2, FORECOURT.z, 0xd9bd8c, 0, left + right, 0.2, FORECOURT.d)
+      if (z.research.includes('snacks')) this.pools.cart.add(FORECOURT.x + 1.55, 0, FORECOURT.z - 0.1, 0xffffff, 0.25, 1.15)
+    }
     for (let i = 0; i < CELLS; i++) {
       const t = z.ground[i]
       if (t < 0) continue
@@ -130,15 +144,14 @@ export class Board {
         } else {
           this.path.add(x, 0, y, base, 0, 1, 0.03, 1)
           // The pale middle joins up with neighboring path tiles.
-          this.path.add(x, 0.025, y, top, 0, 0.78, 0.03, 0.78)
+          this.path.add(x, 0.025, y, top, 0, wide, 0.03, wide)
           for (const n of N4[i]) if (z.over[n] === 1) {
             const dx = xOf(n) - xOf(i), dy = yOf(n) - yOf(i)
-            this.path.add(x + dx * 0.445, 0.025, y + dy * 0.445, top, 0, dx ? 0.11 : 0.78, 0.03, dy ? 0.11 : 0.78)
+            this.path.add(x + dx * (0.5 - lip / 2), 0.025, y + dy * (0.5 - lip / 2), top, 0, dx ? lip : wide, 0.03, dy ? lip : wide)
           }
         }
         continue
       }
-      if (over) { this.pools[CODE_BUILDING[over]].add(x, 0, y, 0xffffff, 0); continue }
       const jx = (noise(i, 2) - 0.5) * 0.16, jz = (noise(i, 3) - 0.5) * 0.16, size = (0.88 + noise(i, 4) * 0.24) * grow
       if (t === 4) this.pools[`tree-${b}`].add(x + jx, lift, y + jz, 0xffffff, noise(i, 5) * 6.28, size)
       else if (t === 5) this.pools[`rock-${b}`].add(x + jx * 0.5, lift, y + jz * 0.5, 0xffffff, noise(i, 5) * 6.28, size * 1.05)

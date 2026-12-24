@@ -2,8 +2,8 @@
 import { BAL } from '../src/data/balance.ts'
 import { RESEARCH } from '../src/data/research.ts'
 import { SPECIES, SPECIES_BY_ID, type Species } from '../src/data/species.ts'
-import { compute, spaceDiscount, perSpot } from '../src/sim/derive.ts'
-import { CELLS, GW, N4, N8, slotTiles, xOf, yOf } from '../src/sim/grid.ts'
+import { compute, hasRoom, perSpot, spaceOf } from '../src/sim/derive.ts'
+import { CELLS, GW, slotTiles, xOf, yOf } from '../src/sim/grid.ts'
 import { laneFor } from '../src/sim/plan.ts'
 import { applyTo, available, canResearch, newZoo, priceOf, researchOpen, sendPrice } from '../src/sim/reduce.ts'
 import type { Terrain, Zoo } from '../src/sim/types.ts'
@@ -65,7 +65,7 @@ function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<num
   const out: Plan[] = []
   const owned = new Set(z.exhibits.map((e) => e.species))
   const cells = z.plots.flatMap((_, i) => slotTiles(i))
-  const cheapest = Math.min(...SPECIES.filter((s) => available(z, s) && (!only || s.id === only)).map((s) => priceOf(z, s.id) * s.herd))
+  const cheapest = Math.min(...SPECIES.filter((s) => available(z, s) && (!only || s.id === only)).map((s) => priceOf(z, s.id, null) * s.herd))
   if (cheapest > budget) return []
   const free = (t: number) => z.ground[t] >= 0 && !z.owner[t] && !z.over[t] && !avoid?.has(t)
   const rects = SHAPES.map(([w, h]) => {
@@ -81,12 +81,12 @@ function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<num
   })
   for (const sp of SPECIES) {
     if (!available(z, sp) || (only && sp.id !== only)) continue
-    const animals = priceOf(z, sp.id) * sp.herd
+    const animals = priceOf(z, sp.id, null) * sp.herd
     if (animals > budget) continue
     const needN = Object.values(sp.needs).reduce((a, b) => a + b!, 0)
     const spare = st.family > 1 ? 2 : 1
-    const least = Math.max(BAL.minFence, needN, sp.herd * sp.space - spaceDiscount(z))
-    const roomy = Math.min(BAL.maxFence, Math.max(least, (sp.herd + spare) * sp.space - spaceDiscount(z)))
+    const least = Math.max(BAL.minFence, needN, sp.herd * spaceOf(z, sp))
+    const roomy = Math.min(BAL.maxFence, Math.max(least, (sp.herd + spare) * spaceOf(z, sp)))
     for (const [k, [w, h]] of SHAPES.entries()) {
       if (w * h < least || w * h > roomy + 4) continue
       for (const tiles of rects[k]) {
@@ -95,8 +95,7 @@ function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<num
         const rough = animals + tiles.length + paints.length
         if (rough > budget) continue
         const base = sp.draw + (sp.herd - 1) * sp.extra
-        const draw = owned.has(sp.id) ? base / 2 : base
-        const value = draw * (0.5 + st.crowd * 0.5) + st.care * 2 + st.family * (owned.has(sp.id) ? 1 : 3) + (w * h >= roomy ? st.family * 2 : 0)
+        const value = base * (0.5 + st.crowd * 0.5) + st.care * 2 + st.family * (owned.has(sp.id) ? 1 : 3) + (w * h >= roomy ? st.family * 2 : 0)
         out.push({ tiles, path: [], paints, sp, cost: rough, value: value - tiles.length * 0.25 - paints.length * 0.3 })
       }
     }
@@ -158,7 +157,7 @@ function turn(z: Zoo, st: Style, act: (a: Parameters<typeof applyTo>[1]) => void
     const i = d.byId[e.id], sp = e.species ? SPECIES_BY_ID[e.species] : null
     if (sp && i.full && i.adults > sp.herd) {
       const a = e.animals.find((x) => !x.baby)!
-      if (sendPrice(z, sp.id) > 0) act({ type: 'send', ex: e.id, animal: a.id })
+      if (sendPrice(sp.id) > 0) act({ type: 'send', ex: e.id, animal: a.id })
     }
   }
   d = compute(z)
@@ -168,19 +167,7 @@ function turn(z: Zoo, st: Style, act: (a: Parameters<typeof applyTo>[1]) => void
     const dear = (n: (typeof open)[0]) => n.cost * (1 + st.arms.indexOf(n.arm) * 0.7)
     open.sort((a, b) => dear(a) - dear(b))
     const n = open[0]
-    if (n && z.coins >= n.cost && n.cost <= Math.max(16, d.income * 1.3)) act({ type: 'research', id: n.id })
-  }
-  // Buildings: the open tile beside a path that touches the most exhibits.
-  for (const kind of ['garden', 'nursery', 'snack'] as const) {
-    if (!z.research.includes(kind) || z.coins < BAL.buildingCost[kind] + 10) continue
-    d = compute(z)
-    let best = -1, score = 1
-    for (let t = 0; t < CELLS; t++) {
-      if (z.ground[t] < 0 || z.owner[t] || z.over[t] || !N4[t].some((n) => d.linked.has(n))) continue
-      const ids = [...new Set(N8[t].map((n) => z.owner[n]).filter(Boolean))].filter((id) => kind === 'snack' || !d.byId[id].buildings.includes(kind))
-      if (ids.length > score) { best = t; score = ids.length }
-    }
-    if (best >= 0) act({ type: 'build', tile: best, kind })
+    if (n && z.coins >= n.cost && n.cost <= Math.max(16, d.guests * 1.5)) act({ type: 'research', id: n.id })
   }
   // Follow the dolphin wish: two starter exhibits, then save up.
   const wantsPool = !z.seen.includes('dolphin')
@@ -203,13 +190,13 @@ function turn(z: Zoo, st: Style, act: (a: Parameters<typeof applyTo>[1]) => void
   if (st.sloppy === 1 && z.exhibits.length > 5 && z.day % 3 === 0 && z.day < 13) {
     d = compute(z)
     const weak = [...d.list].sort((a, b) => a.guests - b.guests)[0]
-    if (z.coins > 6 * d.income) act({ type: 'demolish', ex: weak.id })
+    if (z.coins > 8 * d.guests) act({ type: 'demolish', ex: weak.id })
   }
   // Spare money goes on bigger herds where a viewing spot is waiting.
   d = compute(z)
   if (!saving && st.sloppy === 1) for (const e of z.exhibits) {
     if (!e.species) continue
     const sp = SPECIES_BY_ID[e.species], i = d.byId[e.id]
-    if (z.coins > priceOf(z, sp.id) * 2.5 && (e.animals.length + 2) * sp.space - spaceDiscount(z) <= e.tiles.length && i.spots * perSpot(z) > i.draw) act({ type: 'adopt', ex: e.id, species: sp.id })
+    if (z.coins > priceOf(z, sp.id, e.id) * 2.5 && hasRoom(z, e) && i.spots * perSpot(z) > i.draw) act({ type: 'adopt', ex: e.id, species: sp.id })
   }
 }

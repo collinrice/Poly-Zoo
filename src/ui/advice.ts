@@ -1,23 +1,20 @@
-/** Says in plain words how an exhibit is doing and what would help most. */
+/** Says in plain words how an exhibit is doing, what would help most and what that is worth. */
 import { SPECIES_BY_ID } from '../data/species.ts'
 import type { ExhibitInfo } from '../sim/derive.ts'
-import { TERRAIN_NAMES, type Exhibit, type Terrain } from '../sim/types.ts'
+import { TERRAIN_NAMES, type Exhibit } from '../sim/types.ts'
 
-export interface Advice { text: string; short: string; fix: 'pick' | 'paint' | 'add' | 'resize' | 'path' | '' }
+export interface Advice { text: string; short: string; fix: 'pick' | 'paint' | 'room' | 'path' | '' }
 
 export function advise(e: Exhibit, i: ExhibitInfo): Advice {
   if (!e.species) return { text: 'Choose who lives here', short: 'needs animals', fix: 'pick' }
-  const s = SPECIES_BY_ID[e.species], miss = i.needs.filter((n) => !n.ok)
-  const land = miss.find((n) => typeof n.kind === 'number'), herd = miss.find((n) => n.kind === 'herd'), space = miss.find((n) => n.kind === 'space')
+  const land = i.needs.find((n) => !n.ok)
   if (land) {
-    const k = land.want - land.have, name = TERRAIN_NAMES[land.kind as Terrain], many = k > 1 && (name === 'tree' || name === 'rock') ? `${name}s` : name
-    return { text: `Paint ${k} more ${many}${s.pool && land.kind === 3 ? ' in one pool' : ''}`, short: `need ${many}`, fix: 'paint' }
+    const k = land.want - land.have, name = TERRAIN_NAMES[land.kind], many = k > 1 && (name === 'tree' || name === 'rock') ? `${name}s` : name
+    return { text: `Paint ${k} more ${many}${SPECIES_BY_ID[e.species].pool && land.kind === 3 ? ' in one pool' : ''}`, short: `need ${many === 'tree' || many === 'rock' ? `a ${many}` : `more ${many}`}`, fix: 'paint' }
   }
-  if (space) return { text: `Too crowded. Add ${space.want - space.have} tiles`, short: 'need more room', fix: 'resize' }
-  if (herd) return i.babies ? { text: 'Waiting for the babies to grow up', short: 'are growing up', fix: '' } : { text: `Lonely. Add ${herd.want - herd.have} more`, short: 'want company', fix: 'add' }
   if (!i.spots) return { text: 'Happy, but no one can see them', short: 'need a path', fix: 'path' }
-  if (i.spots < i.spotsWanted) return { text: 'Happy, and more guests want to watch', short: 'need more path', fix: 'path' }
-  if (i.full) return { text: 'Happy! Resize to make room for babies', short: 'are full', fix: 'resize' }
-  if (i.canBreed) { const d = i.nestDays - e.nest; return { text: `Happy! Baby in ${d} ${d === 1 ? 'day' : 'days'}`, short: 'are happy', fix: '' } }
+  if (i.guests < i.draw) return { text: `More path lets ${i.draw - i.guests} more guests in`, short: 'need more path', fix: 'path' }
+  if (i.full) return { text: 'Happy! More room brings babies', short: 'are full', fix: 'room' }
+  if (i.canBreed) return { text: e.nest > 1 ? 'Happy! A baby could come any day' : 'Happy, and settling in', short: 'are happy', fix: '' }
   return { text: 'Happy, with a great view', short: 'are happy', fix: '' }
 }

@@ -12,13 +12,13 @@ import type { Zoo } from '../sim/types.ts'
 import { price } from './dock.ts'
 import { icon, needIcon, stars } from './icons.ts'
 
-export const ui = { node: 'garden', albumPick: '', confirm: '', message: '', titleBack: false }
+export const ui = { node: 'keepers', albumPick: '', confirm: '', message: '', titleBack: false }
 
 const head = (title: string, close = true) => `<header><h2>${title}</h2>${close ? `<button class="x" data-act="close" aria-label="Close">${icon('close')}</button>` : ''}</header>`
 
 /* ---------- research ---------- */
 const ANGLE = { care: -90, family: 150, crowd: 30 }
-/** Distance from the hub: buildings, then their three choices, then the finale. */
+/** Distance from the hub: first upgrades, then their three choices, then the finale. */
 const REACH = [56, 110, 161]
 function research(g: Game): string {
   const z = g.z, cx = 180, cy = 150, h = 332
@@ -45,10 +45,10 @@ function day(g: Game): string {
   const r = g.report
   if (!r) return ''
   const tile = (art: string, n: string, name: string, small: string, tone = '') => `<div>${art}<b>${n}</b><span>${name}</span><small class="${tone}">${small}</small></div>`
-  const trend = r.more === null ? 'your first!' : r.more > 0 ? `${r.more} more` : r.more < 0 ? `${-r.more} fewer` : 'same as before'
+  const trend = r.extra ? `${r.extra} by luck` : r.more === null ? 'your first!' : r.more > 0 ? `${r.more} more` : r.more < 0 ? `${-r.more} fewer` : 'same as before'
   const pips = r.sandbox ? '' : `<div class="pips" role="img" aria-label="Day ${r.day} of ${BAL.daysPerSeason}">${Array.from({ length: BAL.daysPerSeason }, (_, i) => `<i class="${i + 1 < r.day ? 'past' : i + 1 === r.day ? 'now' : ''}"></i>`).join('')}</div>`
   return `<div class="ribbon">${icon('sun')}Day ${r.day} done</div>${pips}
-    <div class="tiles">${tile(`<img src="${thumb('guests')}" alt="">`, String(r.guests), r.guests === 1 ? 'guest' : 'guests', trend, r.more ? (r.more > 0 ? 'up' : 'down') : '')}
+    <div class="tiles">${tile(`<img src="${thumb('guests')}" alt="">`, String(r.guests), r.guests === 1 ? 'guest' : 'guests', trend, r.extra ? 'up' : r.more ? (r.more > 0 ? 'up' : 'down') : '')}
       ${tile(icon('coin'), `+${r.coins}`, 'coins', `${r.purse} in all`)}
       ${r.sandbox ? '' : tile(icon('star'), `+${r.points}`, r.points === 1 ? 'point' : 'points', r.toStar ? `${r.toStar} to next star` : 'every star!')}</div>
     <div class="stories">${r.stories.map((s) => `<div class="${s.tone}">${s.species ? `<img src="${thumb(s.species)}" alt="">` : icon(s.icon!)}<p><b>${esc(s.title)}</b><small>${esc(s.text)}</small></p></div>`).join('')}</div>
@@ -62,7 +62,7 @@ function album(g: Game): string {
   const p = SPECIES_BY_ID[ui.albumPick]
   const card = p ? `<div class="info album-info"><img src="${thumb(p.id)}" class="${has(p.id) ? '' : 'shade'}" alt=""><div><b>${has(p.id) ? p.name : p.biome === 'secret' ? '???' : p.name}</b>
       <p>${has(p.id) ? p.fact : p.biome === 'secret' ? SECRET_HINTS[p.id] : available(g.z, p) ? 'Ready to welcome to your zoo.' : `Lives in the ${BIOMES[p.biome as 'home'].name}.`}</p>
-      ${p.biome !== 'secret' || has(p.id) ? `<span class="wants">${Object.entries(p.needs).map(([t, n]) => `<i>${needIcon(Number(t))}${n}</i>`).join('')}<i>${icon('herd')}${p.herd}</i><i>${icon('space')}${p.space} each</i></span>` : ''}</div></div>` : `<div class="info"><p>Tap an animal to learn about it.</p></div>`
+      ${p.biome !== 'secret' || has(p.id) ? `<span class="wants">${Object.entries(p.needs).map(([t, n]) => `<i>${needIcon(Number(t))}${n}</i>`).join('')}<i>${icon('paw')}${p.herd}</i><i>${icon('space')}${p.space} each</i></span>` : ''}</div></div>` : `<div class="info"><p>Tap an animal to learn about it.</p></div>`
   return `${head(`Album <small>${profile.album.length}/${SPECIES.length}</small>`)}<div class="scroll album">${groups.map((b) => `<section><h3>${b.name}</h3><div>${SPECIES.filter((s) => s.biome === b.id).map((s) => `<button class="cell ${ui.albumPick === s.id ? 'on' : ''}" data-act="albumPick:${s.id}" aria-label="${has(s.id) ? s.name : 'Undiscovered'}"><img src="${thumb(s.id)}" class="${has(s.id) ? '' : 'shade'}" alt=""></button>`).join('')}</div></section>`).join('')}</div>${card}`
 }
 
@@ -70,8 +70,8 @@ function album(g: Game): string {
 function family(g: Game): string {
   const e = g.z.exhibits.find((x) => x.id === g.ex)
   if (!e?.species) return head('Family')
-  const s = SPECIES_BY_ID[e.species], pay = sendPrice(g.z, s.id), i = g.d.byId[e.id]
-  const next = i.canBreed ? `Next baby in ${i.nestDays - e.nest} ${i.nestDays - e.nest === 1 ? 'day' : 'days'}` : i.full ? 'Full house. Resize for more babies' : i.face === 'green' ? 'Two adults are needed for babies' : 'A green face brings babies'
+  const s = SPECIES_BY_ID[e.species], pay = sendPrice(s.id), i = g.d.byId[e.id]
+  const next = i.canBreed ? (e.nest > 1 ? 'A baby could come any day now' : 'Settling in. Babies come after a few days') : i.full ? 'Full house. More room brings more babies' : i.face === 'green' ? 'Two adults are needed for babies' : 'Finish their home to welcome babies'
   return `${head(`${s.name} family`)}<div class="nest">${icon('baby')}<p>${next}</p></div><div class="scroll list">${e.animals.map((a) => `<div class="who"><img src="${thumb(s.id)}" class="${a.baby ? 'small' : ''}" alt="">
     <label><input value="${esc(a.name)}" maxlength="14" data-name="${a.id}" aria-label="Name" autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</label>
     ${a.baby ? `<span class="tag">${icon('heart')}${a.baby}d</span>` : ''}<button class="send" data-act="send:${a.id}" aria-label="Send ${esc(a.name)} to a partner zoo">${icon('send')}<span class="price">+${pay}${icon('coin')}</span></button></div>`).join('')}</div><p class="note">The truck takes an animal to a partner zoo.</p>`
@@ -121,8 +121,8 @@ function settings(g: Game): string {
     <button data-act="backup">${icon('share')}<span>Save a backup</span></button><button data-act="restore">${icon('undo')}<span>Load a backup</span></button><button data-act="replayGuide">${icon('hand')}<span>Guide a new zoo</span></button>
     ${isInstalled() ? '' : `<button data-act="sheet:install">${icon('addHome')}<span>Add to Home Screen</span></button>`}</div>
     <h3>How it works</h3><ul class="help">
-      <li>${icon('newFence')}Build an exhibit, pick a herd, then paint what it needs.</li><li>${icon('faceGreen')}A green face brings the most guests, and babies.</li>
-      <li>${icon('eye')}Each path tile beside an exhibit is a viewing spot. Bigger stars need more.</li><li>${icon('album')}A second exhibit of the same species draws half.</li>
+      <li>${icon('newFence')}Build an exhibit, pick a herd, then paint what it needs.</li><li>${icon('faceGreen')}A finished home draws twice the guests, and brings babies.</li>
+      <li>${icon('guest')}The number on each tag is its guests a day. More animals draw more.</li><li>${icon('path')}Every path tile beside a fence lets more guests in.</li><li>${icon('fence')}Edit fence moves a home, or draws it into any shape.</li>
       <li>${icon('zoomIn')}Pinch to zoom, or tap Closer and See all.</li></ul>${ui.message ? `<p class="note">${ui.message}</p>` : ''}
     ${ui.confirm === 'restore' ? confirm('Replace all zoos and records with this backup?', 'Replace') : ''}`
 }

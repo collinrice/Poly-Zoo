@@ -1,4 +1,4 @@
-/** Things that float over the board: face badges and number popups. */
+/** Things that float over the board: exhibit tags with their guests, and number popups. */
 import { SPECIES_BY_ID } from '../data/species.ts'
 import type { Derived } from '../sim/derive.ts'
 import { xOf, yOf } from '../sim/grid.ts'
@@ -23,7 +23,7 @@ export class Overlay {
   private gripAt: [number, number] | null = null
   private hand = document.createElement('div')
   private point: (() => [number, number][] | null) | null = null
-  private badges = new Map<number, { el: HTMLElement; at: Anchor; html: string }>()
+  private badges = new Map<number, { el: HTMLElement; at: Anchor; html: string; w: number; h: number }>()
   private pops: Pop[] = []
   private root: HTMLElement
   private stage: Stage
@@ -61,13 +61,14 @@ export class Overlay {
         const el = document.createElement('div')
         el.className = 'badge'
         this.root.append(el)
-        this.badges.set(e.id, (b = { el, at: [0, 0, 0], html: '' }))
+        this.badges.set(e.id, (b = { el, at: [0, 0, 0], html: '', w: 0, h: 0 }))
       }
       b.at = exhibitAnchor(e.tiles)
-      const flag = i.face !== 'none' && !i.spots ? icon('noPath', 'flag') : ''
-      const html = `${faceIcon(i.face)}${e.species ? `<img src="${thumb(e.species)}" alt="${SPECIES_BY_ID[e.species].name}">` : ''}${flag}`
-      if (html !== b.html) { b.el.innerHTML = html; if (b.html) { b.el.classList.remove('bump'); void b.el.offsetWidth; b.el.classList.add('bump') } b.html = html }
-      b.el.dataset.face = i.face === 'green' && flag ? 'flag' : i.face
+      // The tag says who lives there and how many guests they draw. A sign means more path would help.
+      const flag = i.face !== 'none' && i.guests < i.draw ? icon('noPath', 'flag') : ''
+      const html = i.face === 'none' ? faceIcon('none') : `${i.face === 'yellow' ? faceIcon('yellow') : ''}<img src="${thumb(e.species!)}" alt="${SPECIES_BY_ID[e.species!].name}"><b>${i.guests}</b>${flag}`
+      if (html !== b.html) { b.el.innerHTML = html; if (b.html) { b.el.classList.remove('bump'); void b.el.offsetWidth; b.el.classList.add('bump') } b.html = html; b.w = b.el.offsetWidth + 7; b.h = b.el.offsetHeight + 7 }
+      b.el.dataset.face = i.face !== 'none' && !i.guests ? 'zero' : i.face
       b.el.classList.toggle('on', e.id === selected)
     }
     for (const [id, b] of this.badges) if (!live.has(id)) { b.el.remove(); this.badges.delete(id) }
@@ -93,10 +94,17 @@ export class Overlay {
     const grip = this.gripPoint()
     if (grip) this.grip.style.transform = `translate(${grip[0].toFixed(1)}px,${grip[1].toFixed(1)}px)`
     this.moveHand(performance.now())
-    const s = this.stage, now = performance.now(), scale = Math.min(1, Math.max(0.62, s.zoom / 46))
+    const s = this.stage, now = performance.now()
+    const scale = Math.min(1, Math.max(0.62, s.zoom / 46))
     const far = s.zoom < 34, size = Math.min(1, Math.max(0.6, s.zoom / 34))
-    for (const b of this.badges.values()) {
-      const [x, y] = s.screen(...b.at)
+    const tags = [...this.badges.values()].map((b) => { const [x, y] = s.screen(...b.at); return { b, x, y } })
+    // In a crowded zoo, tags that would cover each other step apart a little.
+    for (let round = 0; round < 6; round++) for (let i = 0; i < tags.length; i++) for (let j = 0; j < i; j++) {
+      const p = tags[i], q = tags[j], dx = p.x - q.x, dy = p.y - q.y, ox = ((p.b.w + q.b.w) / 2) * scale - Math.abs(dx), oy = ((p.b.h + q.b.h) / 2) * scale - Math.abs(dy)
+      if (ox <= 0 || oy <= 0) continue
+      if (ox < oy) { const k = (dx < 0 ? -ox : ox) / 2; p.x += k; q.x -= k } else { const k = (dy < 0 ? -oy : oy) / 2; p.y += k; q.y -= k }
+    }
+    for (const { b, x, y } of tags) {
       b.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${scale.toFixed(3)})`
       b.el.classList.toggle('far', far)
     }

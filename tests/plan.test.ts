@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { RESEARCH } from '../src/data/research.ts'
 import { SPECIES_BY_ID } from '../src/data/species.ts'
 import { compute, derive, needsOf } from '../src/sim/derive.ts'
 import { CELLS, GATES, GW, N4, connected } from '../src/sim/grid.ts'
-import { boxOf, findSite, grow, shrink, isOpen, laneFor, paintSpots, rect, shift, stretch } from '../src/sim/plan.ts'
+import { boxOf, findSite, isOpen, laneFor, mainPart, paintSpots, rect, shift, stretch } from '../src/sim/plan.ts'
 import { fenceProblem, newZoo, reduce } from '../src/sim/reduce.ts'
 import { migrate } from '../src/save/migrate.ts'
 import type { Action, Terrain, Zoo } from '../src/sim/types.ts'
@@ -23,7 +24,7 @@ describe('suggested sites', () => {
         const id = z.exhibits.at(-1)!.id
         for (let i = 0; i < SPECIES_BY_ID[species].herd; i++) z = run(z, { type: 'adopt', ex: id, species })
         if (kind === 'meadow') expect(derive(z).byId[id].face, `the first exhibit teaches painting, seed ${s}`).toBe('yellow')
-        for (const n of needsOf(z, z.exhibits.at(-1)!, species, false)) if (!n.ok) z = run(z, { type: 'paint', tiles: paintSpots(z, z.exhibits.at(-1)!, n.kind as Terrain), terrain: n.kind as Terrain })
+        for (const n of needsOf(z, z.exhibits.at(-1)!, species)) if (!n.ok) z = run(z, { type: 'paint', tiles: paintSpots(z, z.exhibits.at(-1)!, n.kind), terrain: n.kind })
         expect(derive(z).byId[id].face, `${kind} seed ${s}`).toBe('green')
         const lane = laneFor(z, derive(z).linked, tiles, 2)!
         expect(lane.length, `${kind} lane seed ${s}`).toBeGreaterThan(0)
@@ -57,18 +58,12 @@ describe('outlines', () => {
   })
 })
 
-describe('bigger and smaller', () => {
-  it('grows toward the open side and stops when boxed in', () => {
-    const z = newZoo(5), a = rect(32, 22, 3, 3)
-    z.over.fill(0)
-    expect(grow(z, a, 0, 25)).toHaveLength(12)
-    for (const t of rect(35, 21, 1, 5)) z.over[t] = 1
-    expect(boxOf(grow(z, a, 0, 25)!).x0).toBe(31)
-    for (const t of rect(31, 21, 4, 5)) if (!a.includes(t)) z.over[t] = 1
-    expect(grow(z, a, 0, 25)).toBeNull()
-    expect(grow(newZoo(5), a, 0, 11)).toBeNull()
-    expect(shrink(a, 6)).toHaveLength(6)
-    expect(shrink(rect(32, 22, 2, 3), 6)).toBeNull()
+describe('cutting an outline', () => {
+  it('keeps the bigger part', () => {
+    const a = rect(32, 22, 5, 2)
+    expect(mainPart(a.filter((t) => t % GW !== 33))).toEqual(expect.arrayContaining(rect(34, 22, 3, 2)))
+    expect(mainPart(a.filter((t) => t % GW !== 33))).toHaveLength(6)
+    expect(mainPart(a)).toHaveLength(10)
   })
 })
 
@@ -78,9 +73,10 @@ describe('zoos saved by the first version', () => {
     for (const o of old) {
       const before = JSON.stringify(o), z = migrate(o), d = compute(z)
       expect(JSON.stringify(o)).toBe(before)
-      expect(z.v).toBe(2)
+      expect(z.v).toBe(3)
       expect(z.ground).toHaveLength(CELLS)
-      expect([z.coins, z.season, z.day, z.name, z.research]).toEqual([o.coins, o.season, o.day, o.name, o.research])
+      expect([z.coins, z.season, z.day, z.name]).toEqual([o.coins + 12 * o.over.filter((x) => x > 1).length, o.season, o.day, o.name])
+      expect(z.research.length).toBeGreaterThanOrEqual(o.research.length)
       expect(z.exhibits.map((e) => e.animals)).toEqual(o.exhibits.map((e) => e.animals))
       for (const e of z.exhibits) {
         expect(connected(e.tiles)).toBe(true)
@@ -92,12 +88,36 @@ describe('zoos saved by the first version', () => {
       // Visitors can still reach nearly everything, and nobody is left miserable.
       const seen = d.list.filter((i) => i.spots > 0).length
       expect(seen).toBeGreaterThanOrEqual(d.list.length - 1)
-      expect(d.list.filter((i) => i.face === 'red')).toHaveLength(0)
       expect(d.list.filter((i) => i.face === 'green').length / d.list.length).toBeGreaterThan(0.5)
       expect(migrate(z)).toBe(z)
     }
   })
   it('can be played on', () => {
     for (const o of old) { const z = migrate(o); expect(run(z, { type: 'openGates' }).day).toBe(o.day + 1); expect(z.ground.some((_, t) => isOpen(z, t) && N4[t].length === 4 && t % GW > 0)).toBe(true) }
+  })
+})
+
+describe('zoos saved with buildings', () => {
+  const old = JSON.parse(readFileSync(new URL('./fixtures/v2-zoos.json', import.meta.url), 'utf8')) as (Omit<Zoo, 'v'> & { v: number })[]
+  it('keep every home, animal, path and upgrade, and are paid back for buildings', () => {
+    for (const o of old) {
+      const before = JSON.stringify(o), z = migrate(o), d = compute(z), built = o.over.filter((x) => x > 1).length
+      expect(JSON.stringify(o)).toBe(before)
+      expect(built).toBeGreaterThan(0)
+      expect([z.v, z.coins, z.exhibits, z.ground, z.owner]).toEqual([3, o.coins + built * 12, o.exhibits, o.ground, o.owner])
+      expect(z.over).toEqual(o.over.map((x) => (x === 1 ? 1 : 0)))
+      expect(z.research.length).toBeGreaterThanOrEqual(o.research.length)
+      for (const r of RESEARCH.filter((x) => z.research.includes(x.id))) expect(!r.from || z.research.includes(r.from), r.id).toBe(true)
+      expect(d.list.filter((i) => i.face === 'green').length / d.list.length).toBeGreaterThan(0.9)
+      expect(migrate(z)).toBe(z)
+      run(z, { type: 'openGates' })
+    }
+  })
+  it('never leave an upgrade hanging, whatever was bought', () => {
+    for (const chain of [['garden', 'greenthumb', 'cozy', 'star'], ['garden', 'blooms'], ['nursery', 'partners', 'twins', 'proud'], ['snack', 'wide', 'treats', 'gate']]) for (let n = 1; n <= chain.length; n++) {
+      const z = migrate({ ...old[0], research: chain.slice(0, n) })
+      expect(z.research.length).toBeGreaterThanOrEqual(n)
+      for (const r of RESEARCH.filter((x) => z.research.includes(x.id))) expect(!r.from || z.research.includes(r.from), r.id).toBe(true)
+    }
   })
 })

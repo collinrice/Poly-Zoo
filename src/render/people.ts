@@ -39,6 +39,8 @@ export function makeLook(r: (n: number) => number, child: boolean): Look {
     wears: r(8) < 0.2 ? 'cap' : r(8) > 0.84 ? 'sunhat' : '', balloon: child && r(9) < 0.55 ? of(10, SHIRTS.slice(0, 6)) : 0, size: child ? 0.7 : 1,
   }
 }
+/** Keepers all dress alike, so they are easy to spot. */
+export const keeperLook = (r: (n: number) => number): Look => ({ ...makeLook(r, false), shirt: 0x4d8b3a, pants: 0xc7a671, hat: 0xe8cf94, body: 'shirt', style: 'short', wears: 'sunhat', balloon: 0, size: 1.05 })
 export interface Pose { x: number; y: number; z: number; face: number; scale: number; stride: number; arms: number; sway: number }
 
 /** One batch per body part keeps a full crowd cheap to draw. */

@@ -1,7 +1,7 @@
-/** A zoo saved by the first version opens on the bigger land with nothing lost. */
+/** Zoos saved by both earlier versions open with nothing lost. */
 import { readFileSync } from 'node:fs'
 import { check, phone } from './lib.mjs'
-const t = await phone(process.argv[2]), { p } = t, olds = JSON.parse(readFileSync('tests/fixtures/v1-zoos.json', 'utf8'))
+const t = await phone(process.argv[2]), { p } = t, read = (v) => JSON.parse(readFileSync(`tests/fixtures/${v}-zoos.json`, 'utf8')), v1 = read('v1'), v2 = read('v2'), olds = [v1[0], v2[1], v2[2]]
 await t.begin()
 await p.evaluate(async (zoos) => {
   await saved()
@@ -15,7 +15,7 @@ await p.reload(); await p.waitForFunction('window.game'); await t.still()
 for (let i = 0; i < 3; i++) {
   await p.evaluate((i) => game.open(profile().zoos[i], i), i); await t.still(); await t.wait(300)
   const z = await t.z(), o = olds[i]
-  check(z.v === 2 && z.coins === o.coins && z.exhibits.flatMap((e) => e.animals).length === o.exhibits.flatMap((e) => e.animals).length, `zoo ${i + 1}: every animal and coin came along`)
+  check(z.v === 3 && z.coins === o.coins + 12 * o.over.filter((x) => x > 1).length && z.exhibits.flatMap((e) => e.animals).length === o.exhibits.flatMap((e) => e.animals).length, `zoo ${i + 1}: every animal and coin came along`)
   await t.shot(`converted-${i + 1}`)
   await t.act('open'); await t.morning(); check((await t.z()).day === o.day + 1, `zoo ${i + 1}: and it plays on`)
 }
