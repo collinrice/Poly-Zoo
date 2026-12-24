@@ -13,6 +13,9 @@ const measure = () => p.evaluate(() => {
     if (!game.sheet && !b.closest('#coach') && r.top < innerHeight * 0.64) out.high.push(`${id} at ${(r.top / innerHeight).toFixed(2)}`)
   }
   for (const e of document.querySelectorAll(`${root} p, ${root} b, ${root} h2, ${root} .price`)) if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.clipped.push(e.textContent.slice(0, 30))
+  // The top bar stays on one line and inside the screen.
+  for (const e of document.querySelectorAll('#hud .stat, #hud .cog')) { const r = e.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth + 5 || e.scrollWidth > e.clientWidth + 1) out.wide.push(e.className) }
+  for (const e of document.querySelectorAll('#hud .stat b')) if (e.getBoundingClientRect().height > 24) out.clipped.push(`top bar ${e.textContent}`)
   const s = document.querySelector(root).getBoundingClientRect(); if (s.top < 0 || s.left < 0 || s.right > innerWidth + 1 || document.querySelector(root).scrollWidth > innerWidth + 1) out.wide.push(root)
   return out
 })
@@ -33,5 +36,11 @@ await enter('family', () => { game.select(game.z.exhibits.find((e) => e.animals.
 await t.open(zoo('end3')); await enter('season', () => {}); await enter('plot', () => { game.sheet = 'plot'; render() })
 await t.open(zoo('finale')); await enter('finale', () => { game.sheet = 'finale'; render() })
 await enter('full', () => { game.finish() })
+// The report's button waits where Open gates was, so the thumb never moves.
+const gate = await p.locator('#dock .open').boundingBox(); await t.act('open'); await p.waitForFunction(() => game.sheet === 'day'); await t.wait(500)
+await audit('report in free play'); await t.shot(`${size}-report-free`); const next = await p.locator('#sheet .big.go').boundingBox(), y = gate.y + gate.height / 2
+check(y > next.y && y < next.y + next.height, 'the next day starts under the same thumb'); await t.act('close'); await t.still()
+await t.open(zoo('s6d9')); await enter('late season', () => {}); await t.act('open'); await p.waitForFunction(() => game.sheet === 'day'); await t.wait(500); await audit('report'); await t.shot(`${size}-report`)
+await t.act('close'); await t.wait(350); await enter('researching', () => { game.z = { ...game.z, research: ['garden', 'cozy', 'snack', 'nursery'], coins: 100 }; ui.node = 'proud'; game.sheet = 'research'; render() })
 check(!t.errors.length, `no console errors ${t.errors.join('; ')}`)
 await t.browser.close()

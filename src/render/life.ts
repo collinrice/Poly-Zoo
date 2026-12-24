@@ -4,7 +4,7 @@ import type { Derived } from '../sim/derive.ts'
 import { GATES, GW, N4, xOf, yOf } from '../sim/grid.ts'
 import type { Zoo } from '../sim/types.ts'
 import { MOVES, animalGeometry } from './animals.ts'
-import { guestBody, guestHead } from './scenery.ts'
+import { People, makeLook, type Look } from './people.ts'
 import { noise } from './board.ts'
 import { reducedMotion } from './stage.ts'
 
@@ -15,10 +15,8 @@ interface Actor {
   hop: number; dur: number; wait: number
   face: number; size: number; sizeGoal: number; pop: number; leap: number
 }
-const SHIRTS = [0xe9584f, 0x3f9ec4, 0xf7c43c, 0x5b9b46, 0xb487d8, 0xf08b4a, 0xfbf6e9, 0xef8fae]
-const SKIN = [0xf3cfa8, 0xe0ac7c, 0xb97a4e, 0x85532f, 0x5f3b24]
-
-interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; look: number; shirt: number; skin: number; small: number; ex: number; leaving: number }
+/** `joy` is how much cheering is left, `view` the way they face at the fence. */
+interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; view: number; look: Look; ex: number; leaving: number; joy: number }
 
 const MAX_GUESTS = 90
 const HERD_MAX = 200
@@ -29,18 +27,14 @@ export class Life {
   private mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
   /** One batch per species keeps a full zoo cheap to draw. */
   private herds = new Map<string, THREE.InstancedMesh>()
-  private bodies: THREE.InstancedMesh
-  private heads: THREE.InstancedMesh
+  private people: People
   private guests: Guest[] = []
   private z: Zoo | null = null
   private d: Derived | null = null
   private dummy = new THREE.Object3D()
-  private tint = new THREE.Color()
 
   constructor(scene: THREE.Scene) {
-    this.bodies = new THREE.InstancedMesh(guestBody(), this.mat, MAX_GUESTS)
-    this.heads = new THREE.InstancedMesh(guestHead(), this.mat, MAX_GUESTS)
-    for (const x of [this.bodies, this.heads]) { x.castShadow = true; x.frustumCulled = false; x.count = 0; x.setColorAt(0, this.tint.set(0xffffff)); this.group.add(x) }
+    this.people = new People(this.group, this.mat, MAX_GUESTS)
     scene.add(this.group)
   }
 
@@ -97,8 +91,8 @@ export class Life {
     }
     return h
   }
-  /** Everyone in an exhibit jumps for joy. */
-  cheer(ex: number) { for (const o of this.actors.values()) if (o.ex === ex) o.leap = 1 }
+  /** Everyone in an exhibit jumps for joy, and the people watching cheer. */
+  cheer(ex: number) { for (const o of this.actors.values()) if (o.ex === ex) o.leap = 1; for (const g of this.guests) if (g.ex === ex) g.joy = 1 }
 
   /** Sends today's guests from the nearest gates to the exhibits they will visit. */
   open(z: Zoo, d: Derived) {
@@ -117,14 +111,17 @@ export class Life {
     for (const e of d.list) {
       const n = e.guests ? Math.max(1, Math.round(e.guests * share)) : 0
       for (let i = 0; i < n && this.guests.length < MAX_GUESTS; i++, k++) {
-        const spot = e.spotTiles[i % e.spotTiles.length], route: number[] = []
+        const seed = k + z.day * 31, r = (c: number) => noise(seed, 30 + c)
+        // Every third visitor is a child, walking beside the grown-up just ahead.
+        const parent = i % 3 === 2 ? this.guests[this.guests.length - 1] : null
+        const spot = e.spotTiles[(parent ? i - 1 : i) % e.spotTiles.length], route: number[] = []
         for (let t = spot; t >= 0; t = from.get(t) ?? -1) route.unshift(t)
-        const seed = k + z.day * 31
-        const mine = N4[spot].find((t) => z.owner[t] === e.id)!
+        const mine = N4[spot].find((t) => z.owner[t] === e.id)!, dx = xOf(mine) - xOf(spot), dz = yOf(mine) - yOf(spot)
+        const along = parent ? 0.17 : (r(0) - 0.5) * 0.56, deep = parent ? 0.29 : 0.1 + r(1) * 0.2
         this.guests.push({
-          route, at: 0, delay: noise(seed, 30) * 0.75, speed: Math.max(3.2, route.length / 1.15), ex: e.id,
-          ox: (xOf(mine) - xOf(spot)) * 0.2 + (noise(seed, 31) - 0.5) * 0.5, oz: (yOf(mine) - yOf(spot)) * 0.2 + (noise(seed, 32) - 0.5) * 0.5,
-          look: Math.atan2(-(yOf(mine) - yOf(spot)), xOf(mine) - xOf(spot)), shirt: SHIRTS[Math.floor(noise(seed, 33) * SHIRTS.length)], skin: SKIN[Math.floor(noise(seed, 34) * SKIN.length)], small: noise(seed, 35) > 0.7 ? 0.72 : 1, leaving: 0,
+          route, at: 0, delay: parent ? parent.delay + 0.03 : r(2) * 0.75, speed: Math.max(3.2, route.length / 1.15), ex: e.id,
+          ox: dx * deep + (parent && !dx ? parent.ox + (parent.ox > 0 ? -along : along) : dz ? along : 0), oz: dz * deep + (parent && !dz ? parent.oz + (parent.oz > 0 ? -along : along) : dx ? along : 0),
+          view: Math.atan2(-dz, dx) + (r(3) - 0.5) * 0.5, look: makeLook((c) => r(4 + c), !!parent), leaving: 0, joy: 0,
         })
       }
     }
@@ -179,30 +176,27 @@ export class Life {
   }
 
   private drawGuests(dt: number, now: number, calm: boolean) {
-    let n = 0
-    const o = this.dummy
+    this.people.begin()
     for (const g of this.guests) {
       if (g.leaving) g.leaving += dt * 2
       else if (g.delay > 0) { g.delay -= dt; continue }
       else g.at += dt * g.speed
       const last = g.route.length - 1, at = Math.min(g.at, last), i = Math.floor(at), f = at - i
       const a = g.route[i], b = g.route[Math.min(last, i + 1)]
-      const there = at >= last, blend = Math.min(1, Math.max(0, g.at - last) * 0.6)
-      const x = xOf(a) + 0.5 + (xOf(b) - xOf(a)) * f + g.ox * (there ? 0.4 + blend * 0.6 : 0.4), z = yOf(a) + 0.5 + (yOf(b) - yOf(a)) * f + g.oz * (there ? 0.4 + blend * 0.6 : 0.4)
-      const step = !there ? Math.abs(Math.sin(g.at * 7 + g.ox * 9)) * 0.07 : calm ? 0 : Math.max(0, Math.sin(now / 260 + g.ox * 40)) ** 6 * 0.07
-      const size = g.small * 1.12 * (g.leaving ? Math.max(0, 1 - g.leaving) : 1)
-      o.position.set(x, 0.05 + step, z)
-      o.rotation.set(0, there ? g.look : Math.atan2(-(yOf(b) - yOf(a)), xOf(b) - xOf(a)), 0)
-      o.scale.setScalar(Math.max(0.001, size))
-      o.updateMatrix()
-      this.bodies.setMatrixAt(n, o.matrix); this.heads.setMatrixAt(n, o.matrix)
-      this.bodies.setColorAt(n, this.tint.set(g.shirt)); this.heads.setColorAt(n++, this.tint.set(g.skin))
+      const there = at >= last, side = there ? 0.4 + Math.min(1, Math.max(0, g.at - last) * 0.6) * 0.6 : 0.4
+      const x = xOf(a) + 0.5 + (xOf(b) - xOf(a)) * f + g.ox * side, z = yOf(a) + 0.5 + (yOf(b) - yOf(a)) * f + g.oz * side
+      const beat = g.at * 6 + g.ox * 9
+      if (g.joy > 0) g.joy = Math.max(0, g.joy - dt * 0.55)
+      // Now and then someone points at the animals. A happy moment gets everyone's arms up.
+      const point = there && !calm ? Math.max(0, Math.sin(now / 1700 + g.ox * 60)) ** 8 * 0.55 : 0
+      const joy = calm ? 0 : Math.min(1, g.joy * 3), hop = there ? joy * Math.abs(Math.sin(now / 130 + g.oz * 30)) * 0.1 : calm ? 0 : Math.abs(Math.sin(beat)) * 0.035
+      this.people.add(g.look, {
+        x, y: 0.05 + hop, z, face: there ? g.view : Math.atan2(-(yOf(b) - yOf(a)), xOf(b) - xOf(a)),
+        scale: 1.16 * (g.leaving ? Math.max(0, 1 - g.leaving) : 1), stride: there || calm ? 0 : Math.sin(beat) * 0.7,
+        arms: Math.max(point, joy), sway: calm ? 0 : Math.sin(now / 700 + g.ox * 20) * 0.12,
+      })
     }
+    this.people.end()
     this.guests = this.guests.filter((g) => g.leaving < 1)
-    for (const mesh of [this.bodies, this.heads]) {
-      mesh.count = n; mesh.visible = n > 0
-      mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-    }
   }
 }

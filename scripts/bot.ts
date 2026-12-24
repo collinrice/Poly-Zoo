@@ -1,6 +1,6 @@
 /** A plain planner that plays like a sensible person: build a rectangle, link a path, fill it. */
 import { BAL } from '../src/data/balance.ts'
-import { RESEARCH, RING_COST } from '../src/data/research.ts'
+import { RESEARCH } from '../src/data/research.ts'
 import { SPECIES, SPECIES_BY_ID, type Species } from '../src/data/species.ts'
 import { compute, spaceDiscount, perSpot } from '../src/sim/derive.ts'
 import { CELLS, GW, N4, N8, slotTiles, xOf, yOf } from '../src/sim/grid.ts'
@@ -138,7 +138,7 @@ export function play(seed: number, st: Style, watch?: (z: Zoo) => void): Log {
     if (rnd() < st.focus) turn(z, st, act, rnd)
     if (log.dolphin === 99 && z.exhibits.some((e) => e.species === 'dolphin' && e.animals.length >= 2)) log.dolphin = (z.season - 1) * 15 + z.day
     act({ type: 'openGates' })
-    if (log.treeSeason === 99 && z.research.length === 12) log.treeSeason = z.season
+    if (log.treeSeason === 99 && z.research.length === RESEARCH.length) log.treeSeason = z.season
   }
   watch?.(z)
   const res = z.results[z.results.length - 1]
@@ -165,9 +165,10 @@ function turn(z: Zoo, st: Style, act: (a: Parameters<typeof applyTo>[1]) => void
   // Upgrades, once they cost about two days of income.
   if (st.arms.length && researchOpen(z) && (z.seen.includes('dolphin') || z.season > 1)) {
     const open = RESEARCH.filter((n) => canResearch(z, n.id) === 'ready')
-    open.sort((a, b) => a.ring - b.ring + (st.arms.indexOf(a.arm) - st.arms.indexOf(b.arm)) * 0.8)
+    const dear = (n: (typeof open)[0]) => n.cost * (1 + st.arms.indexOf(n.arm) * 0.7)
+    open.sort((a, b) => dear(a) - dear(b))
     const n = open[0]
-    if (n && z.coins >= RING_COST[n.ring] && RING_COST[n.ring] <= Math.max(16, d.income * 1.3)) act({ type: 'research', id: n.id })
+    if (n && z.coins >= n.cost && n.cost <= Math.max(16, d.income * 1.3)) act({ type: 'research', id: n.id })
   }
   // Buildings: the open tile beside a path that touches the most exhibits.
   for (const kind of ['garden', 'nursery', 'snack'] as const) {

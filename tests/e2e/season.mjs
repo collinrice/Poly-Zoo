@@ -67,7 +67,7 @@ await p.evaluate(() => { const b = game.stage.bounds; game.stage.go((b.x0 + b.x1
 const x0 = await p.evaluate(() => game.stage.x); await t.drag([[120, 250], [150, 270], [180, 290], [200, 300]])
 check(Math.abs((await p.evaluate(() => game.stage.x)) - x0) > 0.3, 'dragging pans')
 
-for (let day = 1; day <= 15; day++) { await act('open'); await t.wait(60); await act('open'); await p.waitForFunction(() => !game.running) }
+for (let day = 1; day <= 15; day++) { await t.day() }
 const end = await t.z()
 check(end.phase === 'seasonEnd' && end.results.length === 1, 'the season ends after day 15')
 check(end.exhibits[0].animals.length === 2, 'a full exhibit waits for room before babies')

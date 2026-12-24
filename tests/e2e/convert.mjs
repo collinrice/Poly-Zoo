@@ -17,7 +17,7 @@ for (let i = 0; i < 3; i++) {
   const z = await t.z(), o = olds[i]
   check(z.v === 2 && z.coins === o.coins && z.exhibits.flatMap((e) => e.animals).length === o.exhibits.flatMap((e) => e.animals).length, `zoo ${i + 1}: every animal and coin came along`)
   await t.shot(`converted-${i + 1}`)
-  await t.act('open'); await p.waitForFunction(() => !game.running); check((await t.z()).day === o.day + 1, `zoo ${i + 1}: and it plays on`)
+  await t.act('open'); await t.morning(); check((await t.z()).day === o.day + 1, `zoo ${i + 1}: and it plays on`)
 }
 check(!t.errors.length, `no console errors ${t.errors.join('; ')}`)
 await t.browser.close()

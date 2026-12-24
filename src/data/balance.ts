@@ -13,6 +13,9 @@ export const BAL = {
   babyDays: 4,
   growDays: 3,
   babyDraw: 2,
+  /** Coins per birth with Baby Gifts, and per visible species with Souvenirs. */
+  babyGift: 15,
+  souvenir: 3,
   buildingCost: { garden: 12, nursery: 12, snack: 12 },
   researchFromDay: 3,
   score: { care: 1, baby: 3, species: 6, guestsPerPoint: 12 },

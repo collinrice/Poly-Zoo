@@ -14,7 +14,7 @@ await t.ctx.setOffline(true)
 await p.reload(); await p.waitForFunction('window.game')
 check(JSON.stringify(await t.z()) === JSON.stringify(z), 'the game loads offline with the same zoo')
 check(await p.evaluate(() => document.fonts.check('700 20px "Fredoka Variable"')), 'its font works offline')
-await t.act('open'); await p.waitForFunction(() => !game.running); check((await t.z()).day === z.day + 1, 'and plays on')
+await t.act('open'); await t.morning(); check((await t.z()).day === z.day + 1, 'and plays on')
 // Backup round trip, and rejection of a bad file.
 const backup = await p.evaluate(() => JSON.stringify(profile()))
 await p.evaluate(() => { game.sheet = 'settings'; render() })

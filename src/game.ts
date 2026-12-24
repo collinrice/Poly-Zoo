@@ -5,6 +5,7 @@ import { WISHES } from './data/wishes.ts'
 import { Board } from './render/board.ts'
 import { Life } from './render/life.ts'
 import { Stage, reducedMotion } from './render/stage.ts'
+import { dayReport, type DayReport } from './ui/report.ts'
 import { attachGestures } from './input/gestures.ts'
 import { derive, type Derived } from './sim/derive.ts'
 import { GH, GW, N4, SLOTS, PLOT, connected, slotTiles, xOf, yOf } from './sim/grid.ts'
@@ -17,7 +18,7 @@ import { Overlay, exhibitAnchor, type Anchor } from './ui/overlay.ts'
 import { icon } from './ui/icons.ts'
 
 export type Mode = 'idle' | 'fence' | 'path' | 'erase' | 'build' | 'exhibit'
-export type SheetId = 'research' | 'album' | 'family' | 'season' | 'plot' | 'finale' | 'settings' | 'title' | 'install' | 'zoos' | 'records'
+export type SheetId = 'research' | 'day' | 'album' | 'family' | 'season' | 'plot' | 'finale' | 'settings' | 'title' | 'install' | 'zoos' | 'records'
 
 export class Game {
   stage: Stage; board: Board; life: Life; over: Overlay
@@ -36,6 +37,8 @@ export class Game {
   sheet: SheetId | null = null
   running = false
   lastBest = false
+  /** Yesterday in one card, shown until the next morning begins. */
+  report: DayReport | null = null
   /** Coins shown in the top bar, which count up during the day. */
   shownCoins = 0
   toastText = ''
@@ -438,6 +441,7 @@ export class Game {
     this.z = r.state
     profile.zoos[profile.active] = r.state
     const end = r.events.find((e) => e.type === 'seasonEnd')
+    this.report = dayReport(before, r.state, r.events)
     if (end?.type === 'seasonEnd') { this.lastBest = recordSeason(r.state, end.result); if (r.state.phase === 'finale') recordZoo(r.state) }
     save()
     if (this.zoomedIn) this.viewAll()
@@ -461,13 +465,14 @@ export class Game {
       this.refresh()
       for (const e of r.events) {
         if (e.type === 'birth') { this.over.pop(this.anchor(e.ex), `${icon('baby')}${e.names.map(esc).join(' & ')}`, 'birth'); this.life.cheer(e.ex) }
-        this.announce(e)
+        // The report tells the rest, so nothing is said twice.
+        if (end || !this.report!.stories.some((s) => s.about === e.type)) this.announce(e)
       }
     })
     this.later(2350 * k, () => {
       this.running = false
       this.timers = []
-      if (end) this.sheet = 'season'
+      this.sheet = end ? 'season' : 'day'
       this.refresh()
     })
   }

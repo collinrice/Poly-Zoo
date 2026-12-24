@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { SPECIES } from '../data/species.ts'
 import { animalGeometry } from './animals.ts'
+import { groupPortrait } from './people.ts'
 import { buildingGeometry } from './scenery.ts'
 
 const urls: Record<string, string> = {}
@@ -43,6 +44,7 @@ export function makeThumbs(size = 168) {
   }
   for (const s of SPECIES) shoot(s.id, animalGeometry(s.id), -0.6)
   for (const k of ['garden', 'nursery', 'snack'] as const) shoot(k, buildingGeometry(k), 0.6)
+  shoot('guests', groupPortrait(), -1.2)
   mat.dispose()
   r.dispose()
   r.forceContextLoss()

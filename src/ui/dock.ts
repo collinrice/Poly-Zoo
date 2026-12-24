@@ -7,7 +7,7 @@ import { available, buildingUnlocked, canResearch, crowdPoints, fenceProblem, pr
 import { needsOf, spaceDiscount } from '../sim/derive.ts'
 import { SIZES, boxOf, roomFor } from '../sim/plan.ts'
 import { advise } from './advice.ts'
-import { RESEARCH, RING_COST } from '../data/research.ts'
+import { RESEARCH } from '../data/research.ts'
 import { TERRAINS, TERRAIN_NAMES, type BuildingKind } from '../sim/types.ts'
 import { thumb } from '../render/thumbs.ts'
 import { faceIcon, icon, needIcon } from './icons.ts'
@@ -20,9 +20,9 @@ export function hud(g: Game): string {
   const pct = (n: number) => ((n / max) * 100).toFixed(2)
   const sandbox = z.phase === 'sandbox'
   return `<div class="hud-row">
-    <span class="stat coins">${icon('coin')}<b>${g.shownCoins}</b></span>
-    <span class="stat">${icon('guest')}<b>${g.d.guests}</b><small>+${g.d.income}/day</small></span>
-    <span class="stat day">${icon('sun')}<b>${z.day}</b>${sandbox ? '' : `<small>/${BAL.daysPerSeason}</small>`}</span>
+    <span class="stat coins">${icon('coin')}<span><b>${g.shownCoins}</b><small>+${g.d.income} a day</small></span></span>
+    <span class="stat visitors">${icon('guest')}<span><b>${g.d.guests}</b><small>${g.d.guests === 1 ? 'guest' : 'guests'} a day</small></span></span>
+    <span class="stat day">${icon('sun')}<span><b>Day ${z.day}</b><small>${sandbox ? 'free play' : `of ${BAL.daysPerSeason}`}</small></span></span>
     <button class="cog" data-act="sheet:settings" aria-label="Settings">${icon('cog')}</button>
   </div>
   ${sandbox ? '' : `<div class="meter" role="img" aria-label="Season ${z.season} score ${total}, ${got} stars">
@@ -47,7 +47,7 @@ function wishRow(g: Game): string {
 function idle(g: Game): string {
   const z = g.z, may = g.guide
   const built = (['garden', 'nursery', 'snack'] as const).some((k) => buildingUnlocked(z, k))
-  const canBuy = researchOpen(z) && RESEARCH.some((n) => canResearch(z, n.id) === 'ready' && RING_COST[n.ring] <= z.coins)
+  const canBuy = researchOpen(z) && RESEARCH.some((n) => canResearch(z, n.id) === 'ready' && n.cost <= z.coins)
   return `${wishRow(g)}<div class="row tools">
     ${tool('mode:fence', 'newFence', 'New exhibit', { wide: true })}
     ${may.allows('path') ? tool('mode:path', 'path', 'Path') : ''}
@@ -79,11 +79,12 @@ function path(g: Game): string {
   <div class="row tools">${tool('mode:path', 'path', 'Path', { on: !erase })}${tool('mode:erase', 'erase', 'Erase', { on: erase })}</div>`
 }
 
+const buildTip = (g: Game, k: BuildingKind) => (k === 'garden' && g.z.research.includes('blooms') ? BUILD_TIPS[k][1].replace('4', '8') : BUILD_TIPS[k][1])
 const BUILD_TIPS: Record<BuildingKind, [string, string]> = { garden: ['Garden', 'Exhibits around it draw 4 more guests'], nursery: ['Nursery', 'Babies arrive a day sooner around it'], snack: ['Snack stand', 'Earns coins for each visited exhibit around it'] }
 function build(g: Game): string {
   const kinds = (['garden', 'nursery', 'snack'] as const).filter((k) => buildingUnlocked(g.z, k))
   if (!kinds.includes(g.kind)) g.kind = kinds[0]
-  return `<div class="ctx tip">${icon(g.kind)}<p>Tap a glowing tile<small>${BUILD_TIPS[g.kind][1]}</small></p></div>
+  return `<div class="ctx tip">${icon(g.kind)}<p>Tap a glowing tile<small>${buildTip(g, g.kind)}</small></p></div>
   <div class="row tools">${kinds.map((k) => `<button class="tool ${k === g.kind ? 'on' : ''}" data-act="kind:${k}"><img src="${thumb(k)}" alt=""><span>${BUILD_TIPS[k][0]}</span>${price(BAL.buildingCost[k], g.z)}</button>`).join('')}</div>`
 }
 
