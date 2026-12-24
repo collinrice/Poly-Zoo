@@ -20,11 +20,16 @@ makeThumbs()
 const g = new Game($('board') as HTMLCanvasElement, $('layer'))
 
 /* ---------- drawing the interface ---------- */
-const last = { hud: '', dock: '', sheet: '', coach: '', id: '' as string | null }
+const last = { hud: '', dock: '', sheet: '', coach: '', id: '' as string | null, guests: 0, zoo: -1 }
 function render() {
   g.guide.tick()
   const h = hud(g), d = dock(g), s = sheet(g), c = coach(g)
-  if (h !== last.hud) els.hud.innerHTML = last.hud = h
+  if (h !== last.hud) {
+    els.hud.innerHTML = last.hud = h
+    // More guests a day than a moment ago: the number hops, so the reason is easy to spot.
+    if (g.d.guests > last.guests && last.zoo === g.z.seed) els.hud.querySelector('.visitors')?.classList.add('up')
+    last.guests = g.d.guests; last.zoo = g.z.seed
+  }
   if (d !== last.dock) {
     const scroll = els.dock.querySelector('.cards')?.scrollLeft ?? 0
     els.dock.innerHTML = last.dock = d
@@ -42,6 +47,7 @@ function render() {
   last.id = g.sheet
   els.sheet.classList.toggle('show', !!g.sheet)
   els.shade.classList.toggle('show', !!g.sheet && g.sheet !== 'title')
+  els.shade.classList.toggle('light', g.sheet === 'day')
   document.body.classList.toggle('fresh', !profile.zoos[profile.active])
   measure()
   point()

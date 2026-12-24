@@ -1,7 +1,7 @@
 import { BAL } from '../data/balance.ts'
 import { BIOMES, CHOICE_BIOMES } from '../data/biomes.ts'
 import { NAMES, ZOO_PLACES, ZOO_WORDS } from '../data/names.ts'
-import { RESEARCH_BY_ID, RING_COST, RESEARCH } from '../data/research.ts'
+import { RESEARCH_BY_ID } from '../data/research.ts'
 import { SPECIES_BY_ID, type BiomeId, type Species } from '../data/species.ts'
 import { TUTORIAL, WISHES } from '../data/wishes.ts'
 import { compute, spaceDiscount } from './derive.ts'
@@ -96,8 +96,8 @@ export const starTargets = (season: number) => BAL.starSteps.map((m) => Math.rou
 export const starsFor = (season: number, total: number) => starTargets(season).filter((t) => total >= t).length
 export function canResearch(z: Zoo, id: string): 'owned' | 'ready' | 'locked' {
   if (z.research.includes(id)) return 'owned'
-  const n = RESEARCH_BY_ID[id]
-  return n.ring === 1 || RESEARCH.some((m) => m.arm === n.arm && m.ring === n.ring - 1 && z.research.includes(m.id)) ? 'ready' : 'locked'
+  const { from } = RESEARCH_BY_ID[id]
+  return !from || z.research.includes(from) ? 'ready' : 'locked'
 }
 
 /** Checks a drawn exhibit outline. Returns a reason if it cannot be fenced. */
@@ -260,9 +260,10 @@ export function applyTo(z: Zoo, a: Action): Event[] {
     }
     case 'research': {
       if (!researchOpen(z)) refuse(`Opens on day ${BAL.researchFromDay}`)
-      const can = RESEARCH_BY_ID[a.id] ? canResearch(z, a.id) : 'locked'
-      if (can !== 'ready') refuse(can === 'owned' ? 'Already yours' : 'Research the ring before it first')
-      pay(z, RING_COST[RESEARCH_BY_ID[a.id].ring], ev)
+      const n = RESEARCH_BY_ID[a.id] ?? refuse('No such research'), can = canResearch(z, n.id)
+      if (can === 'owned') refuse('Already yours')
+      if (can === 'locked') refuse(`Research ${RESEARCH_BY_ID[n.from!].name} first`)
+      pay(z, n.cost, ev)
       z.research.push(a.id)
       break
     }
@@ -322,6 +323,7 @@ function openGates(z: Zoo, ev: Event[]) {
       e.animals.push({ id: z.nextId++, name, baby: BAL.growDays })
     }
     z.score.family += BAL.score.baby * count
+    if (z.research.includes('gifts')) gain(z, BAL.babyGift * count, ev, { ex: e.id })
     ev.push({ type: 'birth', ex: e.id, names, species: e.species! })
   }
 

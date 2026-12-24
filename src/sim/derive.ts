@@ -102,7 +102,7 @@ export function compute(z: Zoo): Derived {
     const met = info.needs.filter((n) => n.ok).length
     info.face = met === info.needs.length ? 'green' : met * 2 >= info.needs.length ? 'yellow' : 'red'
     let draw = sp.draw + Math.max(0, adults - 1) * sp.extra + babies * (has('proud') ? 6 : BAL.babyDraw)
-    if (buildings.includes('garden')) draw += 4
+    if (buildings.includes('garden')) draw += has('blooms') ? 8 : 4
     if (has('star') && e.greenDays >= 3) draw += 8
     info.twin = first.has(e.species)
     first.add(e.species)
@@ -121,6 +121,7 @@ export function compute(z: Zoo): Derived {
   const each = has('treats') ? 9 : 3
   const snacks = stands.map((s) => ({ tile: s.tile, coins: each * s.touches.filter((id) => byId[id].guests > 0).length }))
   const guests = list.reduce((n, i) => n + i.guests, 0)
-  const income = guests + snacks.reduce((n, s) => n + s.coins, 0) + (has('gate') ? Math.floor(guests / 3) : 0)
+  const shown = has('souvenirs') ? new Set(z.exhibits.filter((e) => byId[e.id].guests > 0).map((e) => e.species)).size : 0
+  const income = guests + shown * BAL.souvenir + snacks.reduce((n, s) => n + s.coins, 0) + (has('gate') ? Math.floor(guests / 3) : 0)
   return { linked, list, byId, snacks, guests, income }
 }

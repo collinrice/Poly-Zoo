@@ -144,13 +144,30 @@ describe('research', () => {
     const z = flat()
     expect(why(z, { type: 'research', id: 'garden' })).toMatch(/day 3/)
     const later = { ...z, day: 3 }
-    expect(why(later, { type: 'research', id: 'greenthumb' })).toMatch(/ring/)
+    expect(why(later, { type: 'research', id: 'greenthumb' })).toMatch(/Garden first/)
     expect(run(later, { type: 'research', id: 'garden' }, { type: 'research', id: 'greenthumb' }).research).toHaveLength(2)
   })
   it('can be bought in full', () => {
     let z = { ...flat(), day: 3 }
     for (const n of RESEARCH) z = run(z, { type: 'research', id: n.id })
-    expect(z.research).toHaveLength(12)
+    expect(z.research).toHaveLength(RESEARCH.length)
+  })
+  it('branches: one building opens three choices, and one of those leads on', () => {
+    const z = { ...flat(), coins: 9999, day: 3 }
+    for (const arm of ['care', 'family', 'crowd']) {
+      const [root, ...rest] = RESEARCH.filter((n) => n.arm === arm), kids = rest.filter((n) => n.from === root.id), last = rest.find((n) => n.from !== root.id)!
+      expect([root.from, kids.length, rest.length]).toEqual([null, 3, 4])
+      const open = run(z, { type: 'research', id: root.id })
+      for (const k of kids) expect(run(open, { type: 'research', id: k.id }).coins).toBe(open.coins - k.cost)
+      expect(why(open, { type: 'research', id: last.id })).toMatch(/first/)
+      run(open, { type: 'research', id: last.from! }, { type: 'research', id: last.id })
+    }
+  })
+  it('keeps every tree bought in the first version valid', () => {
+    for (const chain of [['garden', 'greenthumb', 'cozy', 'star'], ['nursery', 'partners', 'twins', 'proud'], ['snack', 'wide', 'treats', 'gate']]) for (let n = 1; n <= 4; n++) {
+      const own = chain.slice(0, n)
+      for (const r of RESEARCH.filter((x) => own.includes(x.id))) expect(!r.from || own.includes(r.from), r.id).toBe(true)
+    }
   })
   it('garden adds draw and fills missing terrain', () => {
     const z = with_(zebras(), 'garden')
@@ -182,6 +199,11 @@ describe('research', () => {
     const long = run(z, { type: 'erase', tiles: [at(34, 27), at(34, 28)] })
     expect(info(with_(long, 'wide')).guests).toBe(5)
     expect(derive(with_(z, 'gate')).income).toBe(6)
+    expect(derive(with_(z, 'souvenirs')).income).toBe(8)
+    const nest = with_(structuredClone(z), 'gifts'); nest.exhibits[0].nest = 3
+    expect(run(nest, { type: 'openGates' }).coins - z.coins).toBe(20)
+    const bed = run(with_(z, 'garden'), { type: 'build', tile: at(34, 26), kind: 'garden' })
+    expect(info(with_(bed, 'garden', 'blooms')).draw - info(bed).draw).toBe(4)
     let t = with_(structuredClone(z), 'twins', 'cozy'); t.births = 2; t.exhibits[0].nest = 3
     t = run(t, { type: 'openGates' })
     expect(info(t).babies).toBe(2)

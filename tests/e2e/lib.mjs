@@ -26,6 +26,9 @@ export async function phone(url, size = 'iphone', extra = {}) {
     z: () => p.evaluate(() => structuredClone(game.z)),
     shot: (n) => p.screenshot({ path: `${SHOTS}${n}.png` }),
     async open(zoo) { await p.evaluate((z) => game.open(z, 0), zoo); await t.still() },
+    /** Opens the gates, skips ahead and turns the page to the next morning. */
+    async day() { await t.act('open'); await p.waitForTimeout(60); await t.act('open'); await t.morning() },
+    async morning() { await p.waitForFunction(() => !game.running); if (await p.evaluate(() => game.sheet === 'day')) { await p.waitForTimeout(60); await t.act('close'); await p.waitForFunction(() => !game.sheet) } },
     async begin() { await t.act('begin'); await t.act('skipInstall'); await t.still() },
   }
   return t

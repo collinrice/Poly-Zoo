@@ -47,5 +47,3 @@ export const gateGeometry = () => memo('gate', () => [
   box(0x7a4d2b, 0.13, 0.95, 0.13, -0.5, 0, 0), box(0x7a4d2b, 0.13, 0.95, 0.13, 0.5, 0, 0), box(0x9c6638, 1.34, 0.24, 0.1, 0, 0.84, 0), box(0xf6e2b4, 1.1, 0.13, 0.12, 0, 0.895, 0),
   ball(0xe9584f, 0.075, -0.5, 1.03, 0), ball(0xf7c43c, 0.075, 0.5, 1.03, 0), ...[-0.32, -0.11, 0.1, 0.31].map((x, i) => box([0x5b9b46, 0xe9584f, 0x3f9ec4, 0xf7c43c][i], 0.13, 0.07, 0.13, x, 0.925, 0))])
 
-export const guestBody = () => memo('guestBody', () => [tube(0xffffff, 0.05, 0.085, 0.2, 0, 0.12, 0, undefined, 6)])
-export const guestHead = () => memo('guestHead', () => [ball(0xffffff, 0.068, 0, 0.27, 0)])

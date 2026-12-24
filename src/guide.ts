@@ -81,7 +81,7 @@ export const STEPS: Step[] = [
   say('Green means happy! Happy animals draw guests, and have babies when there is room.', 'Next'),
   { cue: (g) => lead(g, first(g)!, 'Guests need a path beside the fence to see them. Tap Path.'), done: (g) => seen(g, first(g)) },
   { cue: (g) => home(g, { text: 'Your zoo is ready! Tap Open gates to let everyone in.', tap: act('open') }), done: (g) => g.z.day > 1 || g.z.season > 1 },
-  { cue: (g) => ({ text: `${g.z.lastGuests} guests came, and each one paid a coin. Opening the gates ends the day.`, next: 'Next' }), done: () => false },
+  say('That was your first day! Each guest pays a coin. Every day you build a little, then open the gates.', 'Next'),
   { cue: (g) => {
     const cost = 9 + priceOf(g.z, 'flamingo') * 3
     if (g.mode === 'fence') return placing(g, 9, 'Drag it if you like, then tap Build it.')
