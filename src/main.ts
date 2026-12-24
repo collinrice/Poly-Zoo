@@ -1,9 +1,9 @@
 import '@fontsource-variable/fredoka/wght.css'
 import './style.css'
-import { Game, type Mode, type SheetId } from './game.ts'
+import { Game, type Mode, type Pen, type SheetId } from './game.ts'
 import { makeThumbs } from './render/thumbs.ts'
 import { load, parseBackup, profile, restore, save, saved, type Profile } from './save/store.ts'
-import type { BuildingKind, Terrain } from './sim/types.ts'
+import type { Terrain } from './sim/types.ts'
 import { GW } from './sim/grid.ts'
 import { reduce } from './sim/reduce.ts'
 import { coach, dock, hud } from './ui/dock.ts'
@@ -93,7 +93,6 @@ let incoming: Profile | null = null
 const show = (id: SheetId | null) => { ui.confirm = ''; ui.message = ''; g.sheet = id; render() }
 const acts: Record<string, (arg: string) => void> = {
   mode: (m) => g.setMode(m as Mode),
-  kind: (k) => { g.kind = k as BuildingKind; render() },
   sheet: (id) => { if (!g.running) show(id as SheetId) },
   close: () => {
     if (!profile.zoos[profile.active]) return show('title')
@@ -101,7 +100,7 @@ const acts: Record<string, (arg: string) => void> = {
     if (g.z.phase === 'seasonEnd') return show('season')
     show(null)
   },
-  undo: () => g.undo(), zoom: () => g.toggleZoom(), size: (id) => g.setSize(id), nudge: (way) => g.nudge(way), watch: () => g.watch(), help: (id) => g.select(Number(id)),
+  undo: () => g.undo(), zoom: () => g.toggleZoom(), size: (id) => g.setSize(id), pen: (p) => g.setPen(p as Pen), watch: () => g.watch(), help: (id) => g.select(Number(id)),
   coach: () => { g.guide.next(); g.refresh() }, quitGuide: () => { g.guide.finish(); g.toast('You can turn the guide back on in Settings'); g.refresh() },
   replayGuide: () => { profile.guideDone = false; profile.tips = []; save(); show('zoos') },
   open: () => g.openGates(),

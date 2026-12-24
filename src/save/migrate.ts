@@ -1,8 +1,9 @@
 /** Brings zoos from older saves up to date. */
 import { BAL } from '../data/balance.ts'
 import { BIOMES } from '../data/biomes.ts'
+import { RESEARCH, RESEARCH_BY_ID } from '../data/research.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
-import { linkedPaths, spaceDiscount } from '../sim/derive.ts'
+import { linkedPaths } from '../sim/derive.ts'
 import { CELLS, GATES, GW, N4, PLOT, at, slotTiles } from '../sim/grid.ts'
 import { isOpen, laneFor, paintSpots } from '../sim/plan.ts'
 import type { Terrain, Zoo } from '../sim/types.ts'
@@ -13,7 +14,7 @@ type OldZoo = Omit<Zoo, 'v'> & { v: number }
 function widen(old: OldZoo): Zoo {
   const W = 32, H = 24, P = 8
   const move = (t: number) => { const x = t % W, y = Math.floor(t / W); return at(Math.floor(x / P) * PLOT + 1 + (x % P), Math.floor(y / P) * PLOT + 1 + (y % P)) }
-  const z: Zoo = { ...structuredClone(old), v: 2, ground: Array(CELLS).fill(-1), over: Array(CELLS).fill(0), owner: Array(CELLS).fill(0) }
+  const z: Zoo = { ...structuredClone(old), v: 3, ground: Array(CELLS).fill(-1), over: Array(CELLS).fill(0), owner: Array(CELLS).fill(0) }
   z.plots.forEach((b, slot) => { for (const t of slotTiles(slot)) z.ground[t] = BIOMES[b as 'home'].base; z.over[GATES[slot]] = 1 })
   for (let t = 0; t < W * H; t++) if (old.ground[t] >= 0) { const n = move(t); z.ground[n] = old.ground[t]; z.over[n] = old.over[t]; z.owner[n] = old.owner[t] }
   for (const e of z.exhibits) e.tiles = e.tiles.map(move)
@@ -34,7 +35,7 @@ function widen(old: OldZoo): Zoo {
   // Animals now like more room, so exhibits grow into open land beside them where they can.
   for (const e of z.exhibits) {
     const s = e.species ? SPECIES_BY_ID[e.species] : null
-    const want = Math.min(BAL.maxFence, Math.max(BAL.minFence, s ? e.animals.length * s.space - spaceDiscount(z) : 0))
+    const want = Math.min(BAL.maxFence, Math.max(BAL.minFence, s ? e.animals.length * s.space : 0))
     while (e.tiles.length < want) {
       const mine = new Set(e.tiles)
       const free = [...new Set(e.tiles.flatMap((t) => N4[t]))].filter((t) => isOpen(z, t))
@@ -47,4 +48,20 @@ function widen(old: OldZoo): Zoo {
   return z
 }
 
-export const migrate = (z: OldZoo): Zoo => (z.v === 1 ? widen(z) : (z as Zoo))
+/** Version 2 had buildings, and other upgrades in the same three arms. */
+const NOW: Record<string, string> = {
+  garden: 'keepers', greenthumb: 'handy', cozy: 'cozy', blooms: 'feeding', star: 'famous',
+  nursery: 'nests', gifts: 'gifts', partners: 'little', twins: 'twins', proud: 'fever',
+  snack: 'snacks', wide: 'wide', souvenirs: 'toys', treats: 'friends', gate: 'bus',
+}
+function clearBuildings(old: OldZoo): Zoo {
+  const z: Zoo = { ...structuredClone(old), v: 3 }, own = new Set(old.research.map((id) => NOW[id]))
+  // An upgrade is never left hanging: whatever leads up to it comes free.
+  for (const id of [...own]) for (let n = RESEARCH_BY_ID[id].from; n; n = RESEARCH_BY_ID[n].from) own.add(n)
+  z.research = RESEARCH.map((n) => n.id).filter((id) => own.has(id))
+  // Buildings are paid back in full, and their tiles are open land again.
+  z.over = z.over.map((o) => { if (o < 2) return o; z.coins += 12; return 0 })
+  return z
+}
+
+export const migrate = (z: OldZoo): Zoo => (z.v === 1 ? widen(clearBuildings(z)) : z.v === 2 ? clearBuildings(z) : (z as Zoo))

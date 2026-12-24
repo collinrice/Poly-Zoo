@@ -21,7 +21,8 @@ describe('the daily report', () => {
       const d = dayReport(before, r.state, r.events), total = totalScore(r.state.score)
       expect(d.coins).toBe(r.state.coins - before.coins)
       expect(d.points).toBe(total - totalScore(before.score))
-      expect(d.guests).toBe(r.state.lastGuests)
+      expect(d.guests - d.extra).toBe(r.state.lastGuests)
+      expect(d.extra).toBeGreaterThanOrEqual(0)
       if (d.toStar) expect(starTargets(z.season)).toContain(total + d.toStar)
       expect(d.stories.length).toBeGreaterThan(0)
       expect(d.stories.length).toBeLessThanOrEqual(2)
@@ -37,7 +38,7 @@ describe('the daily report', () => {
   it('names one, two or many babies', () => {
     const z = run(newZoo(5), { type: 'openGates' }), done = run(z, { type: 'openGates' })
     const end = [{ type: 'score', care: 0, family: 0, crowd: 0 }, { type: 'dayEnd', guests: 0, income: 0 }] as const
-    const story = (...births: [string, string[]][]) => dayReport(z, done, [...births.map(([species, names]) => ({ type: 'birth' as const, ex: 1, names, species })), ...end]).stories[0]
+    const story = (...births: [string, string[]][]) => dayReport(z, done, [...births.map(([species, names]) => ({ type: 'birth' as const, ex: 1, names, species, gifts: 0 })), ...end]).stories[0]
     expect(story(['zebra', ['Miles']]).title).toBe('Miles was born!')
     expect(story(['zebra', ['Miles', 'Ava']])).toMatchObject({ title: 'Miles and Ava were born!', text: 'Two baby zebras' })
     expect(story(['zebra', ['Miles', 'Ava']], ['otter', ['Leo', 'Mia', 'Zoe']])).toMatchObject({ title: '5 babies were born!', text: 'Miles, Ava, Leo and 2 more' })

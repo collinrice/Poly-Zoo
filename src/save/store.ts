@@ -25,7 +25,7 @@ export let profile: Profile = fresh()
 
 const isZoo = (z: unknown): z is Zoo => {
   const o = z as Zoo | null
-  return !!o && [1, 2].includes(o.v) && Array.isArray(o.ground) && Array.isArray(o.exhibits) && Array.isArray(o.plots) && typeof o.coins === 'number' && typeof o.season === 'number' && typeof o.name === 'string'
+  return !!o && [1, 2, 3].includes(o.v) && Array.isArray(o.ground) && Array.isArray(o.exhibits) && Array.isArray(o.plots) && typeof o.coins === 'number' && typeof o.season === 'number' && typeof o.name === 'string'
 }
 export function parseBackup(text: string): Profile | null {
   try {

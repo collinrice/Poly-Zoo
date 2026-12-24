@@ -1,8 +1,10 @@
 # Poly Zoo
 
-A one-thumb, low-poly zoo game for phones. Fence homes for your animals, paint what they need, lead paths past them and open the gates. It installs from the browser, works offline and has no ads, accounts or audio.
+A one-thumb, low-poly zoo game for phones. Fence homes of any shape, paint what your animals need, lead paths past them and open the gates. It installs from the browser, works offline and has no ads, accounts or audio.
 
 **A zoo is six seasons of 15 days.** Each season is scored on Care, Family and Crowd, and ends with a choice of new land. After the finale the zoo is yours to keep playing.
+
+**Three things decide how many guests an exhibit draws:** its animals, whether their home is finished, and the path beside it. The number on its tag is the result. Upgrades work on the whole zoo, and some bring a little luck each day.
 
 ## Run it
 

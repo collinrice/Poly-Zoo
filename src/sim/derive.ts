@@ -1,35 +1,39 @@
 import { BAL } from '../data/balance.ts'
-import { SPECIES_BY_ID } from '../data/species.ts'
-import { GATES, N4, N8, largestGroup } from './grid.ts'
-import { CODE_BUILDING, type BuildingKind, type Exhibit, type Terrain, type Zoo } from './types.ts'
+import { SPECIES_BY_ID, type Species } from '../data/species.ts'
+import { GATES, N4, largestGroup } from './grid.ts'
+import type { Exhibit, Terrain, Zoo } from './types.ts'
 
-export type Face = 'green' | 'yellow' | 'red' | 'none'
-export interface Need { kind: Terrain | 'herd' | 'space'; have: number; want: number; ok: boolean }
+/** green: the home is finished. yellow: something is missing. none: nobody lives there yet. */
+export type Face = 'green' | 'yellow' | 'none'
+export interface Need { kind: Terrain; have: number; want: number; ok: boolean }
+/**
+ * Three things decide an exhibit's guests, and nothing else does:
+ * the animals set how many want to come, an unfinished home halves that, and the path beside it is how many fit.
+ */
 export interface ExhibitInfo {
   id: number
   face: Face
   needs: Need[]
   adults: number
   babies: number
-  /** Connected path tiles beside the exhibit. */
+  /** Guests the animals would draw in a finished home. */
+  best: number
+  /** Guests who want to come as things are. */
+  draw: number
+  /** Connected path tiles beside the exhibit, and how many it could fill. */
   spots: number
   spotTiles: number[]
   spotsWanted: number
-  draw: number
+  /** Guests who come each day. */
   guests: number
-  twin: boolean
-  buildings: BuildingKind[]
   canBreed: boolean
   full: boolean
-  nestDays: number
 }
 export interface Derived {
   linked: Set<number>
   list: ExhibitInfo[]
   byId: Record<number, ExhibitInfo>
-  snacks: { tile: number; coins: number }[]
   guests: number
-  income: number
 }
 
 export function linkedPaths(z: Zoo): Set<number> {
@@ -43,25 +47,23 @@ export function linkedPaths(z: Zoo): Set<number> {
 }
 
 export const perSpot = (z: Zoo) => BAL.guestsPerSpot + (z.research.includes('wide') ? 2 : 0)
-export const spaceDiscount = (z: Zoo) => (z.research.includes('cozy') ? BAL.cozySpace : 0)
+/** Tiles one animal of a species needs. */
+export const spaceOf = (z: Zoo, s: Species) => s.space - (z.research.includes('cozy') ? 1 : 0)
+/** Tiles a family takes up right now. */
+export const tilesFor = (z: Zoo, e: Exhibit, more = 0) => {
+  const grown = z.research.includes('little') ? e.animals.filter((a) => !a.baby).length : e.animals.length
+  return e.species ? (grown + more) * spaceOf(z, SPECIES_BY_ID[e.species]) : 0
+}
+export const hasRoom = (z: Zoo, e: Exhibit) => tilesFor(z, e, 1) <= e.tiles.length
 
-export function needsOf(z: Zoo, e: Exhibit, speciesId: string, garden: boolean): Need[] {
+/** Ground a species wants in its home, and how much is there. */
+export function needsOf(z: Zoo, e: Exhibit, speciesId: string): Need[] {
   const sp = SPECIES_BY_ID[speciesId]
-  const out: Need[] = []
-  let filler = garden ? 2 : 0
-  for (const key of Object.keys(sp.needs)) {
-    const t = Number(key) as Terrain
-    const want = sp.needs[t]!
-    const tiles = e.tiles.filter((i) => z.ground[i] === t)
-    let have = sp.pool && t === 3 ? largestGroup(tiles) : tiles.length
-    if (have < want && filler) { const add = Math.min(filler, want - have); have += add; filler -= add }
-    out.push({ kind: t, have, want, ok: have >= want })
-  }
-  const grown = e.animals.filter((a) => !a.baby).length
-  out.push({ kind: 'herd', have: grown, want: sp.herd, ok: grown >= sp.herd })
-  const want = Math.max(1, Math.max(e.animals.length, 1) * sp.space - spaceDiscount(z))
-  out.push({ kind: 'space', have: e.tiles.length, want, ok: e.tiles.length >= want })
-  return out
+  return Object.keys(sp.needs).map((key) => {
+    const kind = Number(key) as Terrain, want = sp.needs[kind]!, tiles = e.tiles.filter((i) => z.ground[i] === kind)
+    const have = sp.pool && kind === 3 ? largestGroup(tiles) : tiles.length
+    return { kind, have, want, ok: have >= want }
+  })
 }
 
 const cache = new WeakMap<Zoo, Derived>()
@@ -73,55 +75,23 @@ export function derive(z: Zoo): Derived {
 }
 
 export function compute(z: Zoo): Derived {
-  const linked = linkedPaths(z)
-  const has = (id: string) => z.research.includes(id)
-  const around = new Map<number, Set<BuildingKind>>()
-  const stands: { tile: number; touches: number[] }[] = []
-  for (let i = 0; i < z.over.length; i++) {
-    const kind = CODE_BUILDING[z.over[i]]
-    if (!kind || !N4[i].some((n) => linked.has(n))) continue
-    const ids = [...new Set(N8[i].map((n) => z.owner[n]).filter(Boolean))]
-    for (const id of ids) { if (!around.has(id)) around.set(id, new Set()); around.get(id)!.add(kind) }
-    if (kind === 'snack') stands.push({ tile: i, touches: ids })
-  }
-  const first = new Set<string>()
+  const linked = linkedPaths(z), per = perSpot(z), fever = z.research.includes('fever') ? BAL.fever : 0
   const list: ExhibitInfo[] = z.exhibits.map((e) => {
-    const buildings = [...(around.get(e.id) ?? [])]
-    const spotSet = new Set<number>()
-    for (const t of e.tiles) for (const n of N4[t]) if (linked.has(n)) spotSet.add(n)
-    const spotTiles = [...spotSet]
-    const babies = e.animals.filter((a) => a.baby).length
-    const adults = e.animals.length - babies
-    const info: ExhibitInfo = {
-      id: e.id, face: 'none', needs: [], adults, babies, spots: spotTiles.length, spotTiles, spotsWanted: 0, draw: 0, guests: 0,
-      twin: false, buildings, canBreed: false, full: false, nestDays: BAL.babyDays - (buildings.includes('nursery') ? 1 : 0),
-    }
+    const spotTiles = [...new Set(e.tiles.flatMap((t) => N4[t]).filter((n) => linked.has(n)))]
+    const babies = e.animals.filter((a) => a.baby).length, adults = e.animals.length - babies
+    const info: ExhibitInfo = { id: e.id, face: 'none', needs: [], adults, babies, best: 0, draw: 0, spots: spotTiles.length, spotTiles, spotsWanted: 0, guests: 0, canBreed: false, full: false }
     if (!e.species || !e.animals.length) return info
     const sp = SPECIES_BY_ID[e.species]
-    info.needs = needsOf(z, e, e.species, buildings.includes('garden'))
-    const met = info.needs.filter((n) => n.ok).length
-    info.face = met === info.needs.length ? 'green' : met * 2 >= info.needs.length ? 'yellow' : 'red'
-    let draw = sp.draw + Math.max(0, adults - 1) * sp.extra + babies * (has('proud') ? 6 : BAL.babyDraw)
-    if (buildings.includes('garden')) draw += has('blooms') ? 8 : 4
-    if (has('star') && e.greenDays >= 3) draw += 8
-    info.twin = first.has(e.species)
-    first.add(e.species)
-    if (info.twin) draw = Math.ceil(draw / 2)
-    if (info.face === 'yellow') draw = Math.ceil(draw / 2)
-    if (info.face === 'red') draw = 0
-    info.draw = draw
-    info.spotsWanted = Math.ceil(draw / perSpot(z))
-    info.guests = Math.min(draw, info.spots * perSpot(z))
-    const roomNext = (e.animals.length + 1) * sp.space - spaceDiscount(z) <= e.tiles.length
-    info.canBreed = info.face === 'green' && adults >= 2 && roomNext
-    info.full = info.face === 'green' && adults >= 2 && !roomNext
+    info.needs = needsOf(z, e, e.species)
+    info.face = info.needs.every((n) => n.ok) ? 'green' : 'yellow'
+    info.best = sp.draw + (e.animals.length - 1) * sp.extra + babies * fever
+    info.draw = info.face === 'green' ? info.best : Math.ceil(info.best / 2)
+    info.spotsWanted = Math.ceil(info.draw / per)
+    info.guests = Math.min(info.draw, info.spots * per)
+    const family = info.face === 'green' && adults >= 2, room = hasRoom(z, e)
+    info.canBreed = family && room
+    info.full = family && !room
     return info
   })
-  const byId = Object.fromEntries(list.map((i) => [i.id, i]))
-  const each = has('treats') ? 9 : 3
-  const snacks = stands.map((s) => ({ tile: s.tile, coins: each * s.touches.filter((id) => byId[id].guests > 0).length }))
-  const guests = list.reduce((n, i) => n + i.guests, 0)
-  const shown = has('souvenirs') ? new Set(z.exhibits.filter((e) => byId[e.id].guests > 0).map((e) => e.species)).size : 0
-  const income = guests + shown * BAL.souvenir + snacks.reduce((n, s) => n + s.coins, 0) + (has('gate') ? Math.floor(guests / 3) : 0)
-  return { linked, list, byId, snacks, guests, income }
+  return { linked, list, byId: Object.fromEntries(list.map((i) => [i.id, i])), guests: list.reduce((n, i) => n + i.guests, 0) }
 }

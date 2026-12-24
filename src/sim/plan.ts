@@ -1,8 +1,7 @@
 /** Suggestions: where a new exhibit fits, which tiles to paint, and where a path should go. */
-import { BAL } from '../data/balance.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
 import { linkedPaths, needsOf } from './derive.ts'
-import { GW, N4, PLOT, SLOTS, at, connected, inGrid, slotTiles, xOf, yOf } from './grid.ts'
+import { GW, N4, PLOT, SLOTS, at, inGrid, slotTiles, xOf, yOf } from './grid.ts'
 import type { Exhibit, Terrain, Zoo } from './types.ts'
 
 export const rect = (x: number, y: number, w: number, h: number): number[] => {
@@ -16,7 +15,7 @@ export const isOpen = (z: Zoo, t: number) => z.ground[t] >= 0 && !z.over[t] && !
 export function laneFor(z: Zoo, linked: Set<number>, tiles: number[], spots: number): number[] | null {
   const pen = new Set(tiles)
   const edge = new Set(tiles.flatMap((t) => N4[t]).filter((t) => !pen.has(t)))
-  const open = (t: number) => z.ground[t] >= 0 && !z.owner[t] && !pen.has(t) && z.over[t] < 2
+  const open = (t: number) => z.ground[t] >= 0 && !z.owner[t] && !pen.has(t)
   const out: number[] = []
   const have = new Set(linked)
   const count = () => [...edge].filter((t) => have.has(t)).length
@@ -43,10 +42,10 @@ export function laneFor(z: Zoo, linked: Set<number>, tiles: number[], spots: num
 }
 
 /** Best tiles to paint so an exhibit gets the terrain it is missing. */
-export function paintSpots(z: Zoo, e: Exhibit, terrain: Terrain, garden = false): number[] {
+export function paintSpots(z: Zoo, e: Exhibit, terrain: Terrain): number[] {
   if (!e.species) return []
   const sp = SPECIES_BY_ID[e.species]
-  const need = needsOf(z, e, sp.id, garden).find((n) => n.kind === terrain)
+  const need = needsOf(z, e, sp.id).find((n) => n.kind === terrain)
   if (!need || need.ok) return []
   const have = new Map<number, number>()
   for (const t of e.tiles) have.set(z.ground[t], (have.get(z.ground[t]) ?? 0) + 1)
@@ -136,21 +135,6 @@ export function stretch(tiles: number[], x1: number, y1: number): number[] {
   x1 = Math.max(b.x0 + 1, x1); y1 = Math.max(b.y0 + 1, y1)
   return rect(b.x0, b.y0, x1 - b.x0 + 1, y1 - b.y0 + 1).filter((t) => had.has(t) || xOf(t) > b.x1 || yOf(t) > b.y1)
 }
-/** Grows an outline by one row on whichever side is open, front sides first. Null if it is boxed in. */
-export function grow(z: Zoo, tiles: number[], ex: number, max: number): number[] | null {
-  const b = boxOf(tiles), w = b.x1 - b.x0 + 1, h = b.y1 - b.y0 + 1
-  const across = [rect(b.x0, b.y1 + 1, w, 1), rect(b.x0, b.y0 - 1, w, 1)], down = [rect(b.x1 + 1, b.y0, 1, h), rect(b.x0 - 1, b.y0, 1, h)]
-  // Lengthen the short side first, so exhibits stay chunky.
-  const sides = w > h ? [...across, ...down] : [...down, ...across]
-  for (const row of sides) if (row.length && tiles.length + row.length <= max && row.every((t) => isOpen(z, t) || (ex > 0 && z.owner[t] === ex))) return [...tiles, ...row]
-  return null
-}
-/** Takes the front row off the longer side. Null if that would leave too little. */
-export function shrink(tiles: number[], min: number): number[] | null {
-  const b = boxOf(tiles), wide = b.x1 - b.x0 >= b.y1 - b.y0
-  const left = tiles.filter((t) => (wide ? xOf(t) < b.x1 : yOf(t) < b.y1))
-  return left.length >= min && connected(left) ? left : null
-}
 export const shift = (tiles: number[], dx: number, dy: number): number[] => tiles.map((t) => t + dx + dy * GW)
-/** How many of a species an exhibit of this size can hold. */
-export const roomFor = (tiles: number, space: number, saved = 0) => Math.floor((Math.min(tiles, BAL.maxFence) + saved) / space)
+/** The biggest connected part of an outline. */
+export const mainPart = (tiles: number[]): number[] => biggestGroup(tiles)

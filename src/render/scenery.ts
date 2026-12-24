@@ -1,4 +1,4 @@
-/** Trees, rocks, buildings, gates and people. */
+/** Trees, rocks, gates, the snack cart and the bus. */
 import type * as THREE from 'three'
 import type { BiomeId } from '../data/species.ts'
 import { ball, box, cone, merge, tube, type Part } from './geo.ts'
@@ -28,19 +28,17 @@ export const rockGeometry = (b: BiomeId) => memo(`rock-${b}`, () => {
 })
 export const tuftGeometry = () => memo('tuft', () => [cone(0xffffff, 0.035, 0.15, 0, 0.07, 0, [0, 0, 0.15], 4), cone(0xffffff, 0.03, 0.12, 0.05, 0.05, 0.03, [0, 0, -0.35], 4), cone(0xffffff, 0.03, 0.1, -0.05, 0.05, -0.02, [0, 0, 0.5], 4)])
 
-export const buildingGeometry = (kind: 'garden' | 'nursery' | 'snack') => memo(kind, () => {
-  if (kind === 'garden') {
-    const f = [0xe9584f, 0xf7c43c, 0xf08bb1, 0xfbf6e9, 0xe9584f, 0xf7c43c, 0xb487d8, 0xf08bb1]
-    return [box(0x8a5a34, 0.84, 0.13, 0.84), box(0x4e8a3d, 0.74, 0.08, 0.74, 0, 0.1, 0), ...f.map((c, i) => ball(c, 0.085, Math.cos(i * 0.785) * 0.26, 0.24, Math.sin(i * 0.785) * 0.26)), tube(0x4e8a3d, 0.09, 0.14, 0.3, 0, 0.3, 0), ball(0x67a848, 0.17, 0, 0.55, 0)]
-  }
-  if (kind === 'nursery') return [
-    box(0xf6e7c6, 0.62, 0.36, 0.62, 0, 0, 0), box(0xe98ba4, 0.8, 0.28, 0.78, 0, 0.36, 0, undefined, 0.12, 1), box(0x8a5a34, 0.02, 0.24, 0.17, 0.315, 0, 0), box(0x8a5a34, 0.17, 0.24, 0.02, 0, 0, 0.315),
-    ball(0xe9584f, 0.055, 0.03, 0.44, 0.41), ball(0xe9584f, 0.055, -0.05, 0.44, 0.41), cone(0xe9584f, 0.08, 0.11, -0.01, 0.375, 0.41, [Math.PI, 0, 0], 5), box(0xfbf6e9, 0.14, 0.1, 0.03, 0.2, 0.18, 0.31)]
-  return [
-    box(0xb67a45, 0.66, 0.3, 0.6), box(0xfbf0d6, 0.72, 0.05, 0.66, 0, 0.3, 0), ...[[0.3, 0.27], [0.3, -0.27], [-0.3, 0.27], [-0.3, -0.27]].map(([x, z]) => box(0x8a5a34, 0.05, 0.34, 0.05, x, 0.33, z)),
-    ...[0, 1, 2, 3, 4, 5].map((i) => box(i % 2 ? 0xfbf6e9 : 0xe2543f, 0.14, 0.13, 0.8, -0.35 + i * 0.14, 0.64, 0, undefined, 1, 0.55)),
-    box(0xf7c43c, 0.08, 0.12, 0.08, 0.12, 0.35, 0.12), box(0xe2543f, 0.08, 0.12, 0.08, -0.1, 0.35, 0.15)]
-})
+const wheel = (x: number, z: number, r = 0.1) => tube(0x4a3a34, r, r, 0.07, x, r, z, [Math.PI / 2, 0, 0], 8)
+/** A little cart with one striped roof. */
+export const cartGeometry = () => memo('cart', () => [
+  box(0xfbf0d6, 0.62, 0.3, 0.42, 0, 0.12, 0), box(0xe2543f, 0.66, 0.06, 0.46, 0, 0.4, 0), wheel(-0.18, 0.22), wheel(0.18, 0.22),
+  box(0x8a5a34, 0.04, 0.42, 0.04, -0.26, 0.44, 0), box(0x8a5a34, 0.04, 0.42, 0.04, 0.26, 0.44, 0),
+  ...[0, 1, 2, 3, 4].map((i) => box(i % 2 ? 0xfbf6e9 : 0xe2543f, 0.16, 0.16, 0.62, -0.32 + i * 0.16, 0.84, 0, undefined, 1, 0.4))])
+/** The tour bus, nose toward +x. */
+export const busGeometry = () => memo('bus', () => [
+  box(0xf7c43c, 2.3, 0.44, 0.78, 0, 0.14, 0), box(0x4a8fb0, 2.16, 0.3, 0.74, 0, 0.58, 0), box(0xfbf6e9, 2.3, 0.1, 0.8, 0, 0.88, 0),
+  ...[-0.72, -0.24, 0.24, 0.72].map((x) => box(0xf7c43c, 0.08, 0.3, 0.78, x, 0.58, 0)), box(0xe9584f, 2.32, 0.07, 0.8, 0, 0.3, 0),
+  box(0xfff3d8, 0.04, 0.1, 0.14, 1.15, 0.2, 0.24), box(0xfff3d8, 0.04, 0.1, 0.14, 1.15, 0.2, -0.24), wheel(-0.7, 0.38, 0.15), wheel(0.7, 0.38, 0.15), wheel(-0.7, -0.38, 0.15), wheel(0.7, -0.38, 0.15)])
 
 /** Gate arch across the entry path. Guests walk in along -z. */
 export const gateGeometry = () => memo('gate', () => [
