@@ -1,6 +1,6 @@
 /** Suggestions: where a new exhibit fits, which tiles to paint, and where a path should go. */
 import { SPECIES_BY_ID } from '../data/species.ts'
-import { linkedPaths, needsOf } from './derive.ts'
+import { linkedPaths, needsOf, spread } from './derive.ts'
 import { GW, N4, PLOT, SLOTS, at, inGrid, slotTiles, xOf, yOf } from './grid.ts'
 import type { Exhibit, Terrain, Zoo } from './types.ts'
 
@@ -11,32 +11,59 @@ export const rect = (x: number, y: number, w: number, h: number): number[] => {
 }
 export const isOpen = (z: Zoo, t: number) => z.ground[t] >= 0 && !z.over[t] && !z.owner[t]
 
+interface WayRules { shut?: (t: number) => boolean; extra?: (t: number) => number; through?: (t: number) => number }
+/**
+ * The way from paths that are there to the nearest tile that `goal` accepts, laying as few new tiles as possible.
+ * Paths already on the ground are walked for free. Returns every tile of the way, or null if fences block it.
+ * `extra` adds a cost for ending on a tile, and `through` a cost for crossing a fenced one.
+ */
+export function wayTo(z: Zoo, from: Iterable<number>, goal: (t: number) => boolean, { shut = () => false, extra = () => 0, through = () => Infinity }: WayRules = {}): number[] | null {
+  const cost = new Map<number, number>(), back = new Map<number, number>(), queue: number[][] = [[...from]]
+  for (const t of queue[0]) cost.set(t, 0)
+  let best = -1, least = Infinity
+  for (let c = 0; c < queue.length && c < least; c++) for (let i = 0; i < (queue[c]?.length ?? 0); i++) {
+    const t = queue[c][i]
+    if (cost.get(t)! < c) continue
+    if (goal(t) && c + extra(t) < least) { least = c + extra(t); best = t }
+    for (const n of N4[t]) {
+      if (z.ground[n] < 0 || shut(n)) continue
+      const step = c + (z.over[n] === 1 ? 0 : z.owner[n] ? through(n) : 1)
+      if (step >= (cost.get(n) ?? Infinity)) continue
+      cost.set(n, step); back.set(n, t); (queue[step] ??= []).push(n)
+    }
+  }
+  if (best < 0) return null
+  const way = [best]
+  while (back.has(way[0])) way.unshift(back.get(way[0])!)
+  return way
+}
+
+/**
+ * Tiles of a road into a plot: from the zoo's paths across the border, as near its middle as it can, and three tiles in.
+ * If fences block the way, only the part inside the plot is returned.
+ */
+export function roadInto(z: Zoo, slot: number): number[] {
+  const [px, py] = SLOTS[slot], [qx, qy] = SLOTS[slot - 1], dx = px - qx, dy = py - qy, step = dx + dy * GW
+  const mine = (t: number) => Math.floor(xOf(t) / PLOT) === px && Math.floor(yOf(t) / PLOT) === py
+  const off = (t: number) => Math.abs((dx ? yOf(t) - py * PLOT : xOf(t) - px * PLOT) - 4.6)
+  const way = wayTo(z, linkedPaths(z), (t) => mine(t + step) && !mine(t), { shut: mine, extra: (t) => off(t) * 0.7 })
+  const edge = way ? way[way.length - 1] : dx ? at(qx * PLOT + (dx < 0 ? 0 : PLOT - 1), qy * PLOT + 5) : at(qx * PLOT + 5, qy * PLOT + (dy < 0 ? 0 : PLOT - 1))
+  return [...(way ?? []).filter((t) => z.over[t] !== 1), edge + step, edge + 2 * step, edge + 3 * step]
+}
+
 /** Shortest path tiles to lay so that `tiles` gets at least `spots` viewing spots. Null if it cannot be reached. */
 export function laneFor(z: Zoo, linked: Set<number>, tiles: number[], spots: number): number[] | null {
   const pen = new Set(tiles)
   const edge = new Set(tiles.flatMap((t) => N4[t]).filter((t) => !pen.has(t)))
-  const open = (t: number) => z.ground[t] >= 0 && !z.owner[t] && !pen.has(t)
   const out: number[] = []
-  const have = new Set(linked)
+  let have = linked
   const count = () => [...edge].filter((t) => have.has(t)).length
   for (let guard = 0; guard < 12 && count() < spots; guard++) {
-    const from = new Map<number, number>()
-    let front = [...have], hit = -1
-    const seen = new Set(have)
-    while (front.length && hit < 0) {
-      const next: number[] = []
-      for (const t of front) for (const n of N4[t]) {
-        if (seen.has(n) || !open(n)) continue
-        seen.add(n); from.set(n, t)
-        if (edge.has(n)) { hit = n; break }
-        next.push(n)
-      }
-      front = next
-    }
-    if (hit < 0) break
-    const leg: number[] = []
-    for (let t = hit; !have.has(t);) { if (z.over[t] !== 1) leg.unshift(t); const p = from.get(t)!; have.add(t); t = p }
-    out.push(...leg)
+    const way = wayTo(z, have, (t) => edge.has(t) && !have.has(t), { shut: (t) => pen.has(t) })
+    if (!way) break
+    out.push(...way.filter((t) => z.over[t] !== 1 && !have.has(t)))
+    // Old paths that the new ones touch join in for free.
+    have = spread(z, [...have, ...way])
   }
   return count() ? out : null
 }

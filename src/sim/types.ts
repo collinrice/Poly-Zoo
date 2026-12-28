@@ -53,8 +53,8 @@ export type Phase = 'build' | 'seasonEnd' | 'finale' | 'sandbox'
 export interface SeasonResult { season: number; score: Score; total: number; stars: number }
 
 export interface Zoo {
-  /** Save format. 1 had 8 x 8 plots, 2 had buildings, 3 had animals without traits. */
-  v: 4
+  /** Save format. 1 had 8 x 8 plots, 2 had buildings, 3 had animals without traits, 4 had a gate in every plot. */
+  v: 5
   seed: number
   rng: number
   nextId: number

@@ -1,10 +1,10 @@
 # Poly Zoo
 
-A one-thumb, low-poly zoo game for phones. Fence homes of any shape, paint what your animals need, lead paths past them and open the gates. It installs from the browser, works offline and has no ads, accounts or audio.
+A one-thumb, low-poly zoo game for phones. Fence homes of any shape, paint what your animals need, lead paths from the gate and open the doors. Each day guests walk in, visit, pay and go home. It installs from the browser, works offline and has no ads, accounts or audio.
 
-**A zoo is six seasons of 15 days.** Each season is scored on Care, Family and Crowd, and ends with a choice of new land. After the finale the zoo is yours to keep playing.
+**A zoo is six seasons of 15 days.** Each season is scored on Care, Family and Crowd, and ends with a choice of new land, all behind the same gate. Tap the star bar to see what earns points. After the finale the zoo is yours to keep playing.
 
-**Three things decide how many guests an exhibit draws:** its animals, whether their home is finished, and the path beside it. The number on its tag is the result. Upgrades work on the whole zoo, and some bring a little luck each day.
+**Three things decide how many guests an exhibit draws:** its animals, whether they are happy, and the path beside it. The number on its tag is the result, and tapping it inside an exhibit shows the sum. Upgrades work on the whole zoo, and some bring a little luck each day.
 
 **Every animal has a personality** that shows in how it moves. Babies often take after a parent, and a few are born golden. Traits never change the numbers.
 
@@ -30,7 +30,7 @@ npm run dev
 - `src/data`: animals, land, research, wishes, names and every balance number
 - `src/render`: the 3D board, animals and guests
 - `src/guide.ts`: Pip the penguin, who walks new players through their first two exhibits
-- `src/ui`, `src/input`, `src/save`: dock, panels and the research map (`tree.ts`), gestures, saves (older saves are converted on load)
+- `src/ui`, `src/input`, `src/save`: dock, panels, the ones that explain stars and guests (`explain.ts`), the research map (`tree.ts`), gestures, saves (older saves are converted on load)
 - `scripts/art.mjs`: redraws the app icons and splash screens
 
 ## Publish it

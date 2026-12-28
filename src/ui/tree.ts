@@ -6,6 +6,7 @@ import { reducedMotion } from '../render/stage.ts'
 import { canResearch } from '../sim/reduce.ts'
 import type { Zoo } from '../sim/types.ts'
 import { price } from './dock.ts'
+import { worth } from './explain.ts'
 import { icon } from './icons.ts'
 
 type Point = [number, number]
@@ -128,9 +129,10 @@ export class TreeMap {
     put('world', draw(z, id, this.fresh))
     put('top', `<h2>Research</h2><span class="stat coins">${icon('coin')}<span><b>${z.coins}</b></span></span>`)
     const n = RESEARCH_BY_ID[id], s = canResearch(z, id), poor = n.cost > z.coins
+    const now = worth(z, g.d, id), gain = now ? `<p class="worth">${icon('paw')}<span>${cap(now)} in your zoo</span></p>` : ''
     const go = s === 'owned' ? `<span class="open have">${icon('check')}<span>Yours</span></span>` : s === 'locked' ? `<button class="open off" data-act="research:${id}">${icon('lock')}<span>Locked</span></button>`
       : `<button class="open ${poor ? 'off' : ''}" data-act="research:${id}"><span>Get it</span>${price(n.cost, z)}</button>`
-    put('bar', `<div class="info ${n.arm}">${icon(n.icon)}<div><b>${n.name}</b><p>${n.text}</p>${s === 'locked' ? `<p class="after">${icon('lock')}Opens after ${RESEARCH_BY_ID[n.from!].name}</p>` : s === 'ready' && poor ? `<p class="after">${icon('coin')}${n.cost - z.coins} more coins to go</p>` : ''}</div></div>
+    put('bar', `<div class="info ${n.arm}">${icon(n.icon)}<div><b>${n.name}</b><p>${n.text}</p>${gain}${s === 'locked' ? `<p class="after">${icon('lock')}Opens after ${RESEARCH_BY_ID[n.from!].name}</p>` : s === 'ready' && poor ? `<p class="after">${icon('coin')}${n.cost - z.coins} more coins to go</p>` : ''}</div></div>
       <div class="main"><button class="round" data-act="close">${icon('back')}<span>Zoo</span></button><button class="round" data-act="treeZoom">${icon(this.zoomedIn ? 'zoomOut' : 'zoomIn')}<span>${this.zoomedIn ? 'See all' : 'Closer'}</span></button>${go}</div>`)
   }
 }

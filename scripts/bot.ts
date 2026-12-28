@@ -4,8 +4,8 @@ import { GROUP } from '../src/data/invites.ts'
 import { RESEARCH } from '../src/data/research.ts'
 import { SPECIES, SPECIES_BY_ID, type Species } from '../src/data/species.ts'
 import { compute, hasRoom, perSpot, spaceOf } from '../src/sim/derive.ts'
-import { CELLS, GW, slotTiles, xOf, yOf } from '../src/sim/grid.ts'
-import { laneFor } from '../src/sim/plan.ts'
+import { CELLS, GW, PLOT, SLOTS, slotTiles, xOf, yOf } from '../src/sim/grid.ts'
+import { laneFor, wayTo } from '../src/sim/plan.ts'
 import { applyTo, available, canResearch, newZoo, priceOf, researchOpen, sendPrice } from '../src/sim/reduce.ts'
 import type { Terrain, Zoo } from '../src/sim/types.ts'
 
@@ -61,6 +61,19 @@ function paintsFor(z: Zoo, tiles: number[], sp: Species): [number, Terrain][] | 
   return out
 }
 
+/** Land kept free for a main road through each plot to the next one, as anyone would after the first time. */
+const roads = new WeakMap<Zoo, { set: Set<number>; plots: number }>()
+function mainRoad(z: Zoo): Set<number> {
+  let r = roads.get(z)
+  if (!r) roads.set(z, (r = { set: new Set(), plots: 0 }))
+  if (r.plots === z.plots.length || !SLOTS[z.plots.length]) return r.set
+  r.plots = z.plots.length
+  const [px, py] = SLOTS[r.plots - 1], [nx, ny] = SLOTS[r.plots], inside = (t: number) => Math.floor(xOf(t) / PLOT) === px && Math.floor(yOf(t) / PLOT) === py
+  const edge = (t: number) => inside(t) && (nx < px ? xOf(t) === px * PLOT && Math.abs(yOf(t) - py * PLOT - 4.5) < 1 : yOf(t) === ny * PLOT + PLOT && Math.abs(xOf(t) - px * PLOT - 4.5) < 1)
+  for (const t of wayTo(z, compute(z).linked, edge) ?? []) r.set.add(t)
+  return r.set
+}
+
 function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<number>): Plan[] {
   const d = compute(z)
   const out: Plan[] = []
@@ -68,7 +81,7 @@ function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<num
   const cells = z.plots.flatMap((_, i) => slotTiles(i))
   const cheapest = Math.min(...SPECIES.filter((s) => available(z, s) && (!only || s.id === only)).map((s) => priceOf(z, s.id, null) * s.herd))
   if (cheapest > budget) return []
-  const free = (t: number) => z.ground[t] >= 0 && !z.owner[t] && !z.over[t] && !avoid?.has(t)
+  const road = mainRoad(z), free = (t: number) => z.ground[t] >= 0 && !z.owner[t] && !z.over[t] && !avoid?.has(t) && !road.has(t)
   const rects = SHAPES.map(([w, h]) => {
     const found: number[][] = []
     for (const c of cells) {

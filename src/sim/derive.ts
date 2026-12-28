@@ -1,6 +1,6 @@
 import { BAL } from '../data/balance.ts'
 import { SPECIES_BY_ID, type Species } from '../data/species.ts'
-import { GATES, N4, largestGroup } from './grid.ts'
+import { GATE, N4, largestGroup } from './grid.ts'
 import type { Exhibit, Terrain, Zoo } from './types.ts'
 
 /** green: the home is finished. yellow: something is missing. none: nobody lives there yet. */
@@ -36,14 +36,15 @@ export interface Derived {
   guests: number
 }
 
-export function linkedPaths(z: Zoo): Set<number> {
-  const seen = new Set<number>()
-  const stack = GATES.slice(0, z.plots.length)
-  for (const g of stack) seen.add(g)
-  while (stack.length) {
-    for (const n of N4[stack.pop()!]) if (z.over[n] === 1 && !seen.has(n)) { seen.add(n); stack.push(n) }
-  }
+/** Every path tile that can be walked to from these. */
+export function spread(z: Zoo, from: number[]): Set<number> {
+  const seen = new Set(from), stack = [...from]
+  while (stack.length) for (const n of N4[stack.pop()!]) if (z.over[n] === 1 && !seen.has(n)) { seen.add(n); stack.push(n) }
   return seen
+}
+/** Paths that lead to the gate. */
+export function linkedPaths(z: Zoo): Set<number> {
+  return spread(z, [GATE])
 }
 
 export const perSpot = (z: Zoo) => BAL.guestsPerSpot + (z.research.includes('wide') ? 2 : 0)

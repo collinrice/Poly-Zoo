@@ -4,13 +4,15 @@ import { BIOMES } from '../data/biomes.ts'
 import { RESEARCH, RESEARCH_BY_ID } from '../data/research.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
 import { traitFor } from '../data/traits.ts'
-import { linkedPaths } from '../sim/derive.ts'
-import { CELLS, GATES, GW, N4, PLOT, at, slotTiles } from '../sim/grid.ts'
-import { isOpen, laneFor, paintSpots } from '../sim/plan.ts'
-import type { Terrain, Zoo } from '../sim/types.ts'
+import { linkedPaths, needsOf, spread, tilesFor } from '../sim/derive.ts'
+import { CELLS, GW, N4, PLOT, SLOTS, at, connected, slotTiles } from '../sim/grid.ts'
+import { isOpen, laneFor, mainPart, paintSpots, wayTo } from '../sim/plan.ts'
+import type { Exhibit, Terrain, Zoo } from '../sim/types.ts'
 
 type OldZoo = Omit<Zoo, 'v'> & { v: number }
-const V = 4 as const
+const V = 5 as const
+/** Until version 5, every plot had a gate on an outside edge. */
+const GATES = SLOTS.map(([px, py], i) => (i === 2 || i === 4 ? at(px * PLOT + PLOT - 1, py * PLOT + 5) : at(px * PLOT + 4, py * PLOT + PLOT - 1)))
 
 /** Version 1 had 8 x 8 plots on a 32 x 24 grid. Each one lands in the middle of a 10 x 10 plot. */
 function widen(old: OldZoo): Zoo {
@@ -31,7 +33,7 @@ function widen(old: OldZoo): Zoo {
   }
   // An exhibit that was watched from the next plot over gets a path of its own.
   for (const e of z.exhibits) {
-    const linked = linkedPaths(z)
+    const linked = spread(z, GATES.slice(0, z.plots.length))
     if (e.species && !e.tiles.some((t) => N4[t].some((n) => linked.has(n)))) for (const t of laneFor(z, linked, e.tiles, 2) ?? []) z.over[t] = 1
   }
   // Animals now like more room, so exhibits grow into open land beside them where they can.
@@ -73,4 +75,54 @@ function meetEveryone(old: OldZoo): Zoo {
   return z
 }
 
-export const migrate = (z: OldZoo): Zoo => (z.v === V ? (z as Zoo) : meetEveryone(z.v === 1 ? widen(clearBuildings(z)) : z.v === 2 ? clearBuildings(z) : z))
+/** Up to version 4, every plot had a gate. Now all paths lead to one, so each part of the zoo is joined up with a free road. */
+function oneGate(old: OldZoo): Zoo {
+  const z: Zoo = { ...structuredClone(old), v: V }
+  const needs = (e: Exhibit) => (e.species ? needsOf(z, e, e.species) : [])
+  // An exhibit in the way gives up a few tiles. It grows into open land beside it and is painted again, so nobody there goes without.
+  // If it stands right across the only way through, it may keep just its bigger half and need some paint afterwards.
+  const without = (e: Exhibit, lost: Set<number>, half = false): { tiles: number[]; paint: [number, Terrain][]; snug: boolean } | null => {
+    const rest = e.tiles.filter((t) => !lost.has(t)), tiles = half ? mainPart(rest) : rest, ground = [...z.ground], fine = needs(e).filter((n) => n.ok).map((n) => n.kind)
+    while (tiles.length < e.tiles.length) {
+      const free = [...new Set(tiles.flatMap((t) => N4[t]))].filter((t) => isOpen(z, t) && !lost.has(t) && !tiles.includes(t))
+      if (!free.length) break
+      tiles.push(free[0])
+    }
+    const next = { ...e, tiles }, trial = { ...z, ground }, paint: [number, Terrain][] = []
+    if (tiles.length < BAL.minFence || !connected(tiles)) return null
+    for (const k of fine) for (const t of paintSpots(trial, next, k)) { ground[t] = k; paint.push([t, k]) }
+    if (!half && e.species && needsOf(trial, next, e.species).some((n) => !n.ok && fine.includes(n.kind))) return null
+    return { tiles, paint, snug: tiles.length < Math.min(tilesFor(z, e), e.tiles.length) }
+  }
+  for (const gate of GATES.slice(1, z.plots.length)) {
+    if (z.over[gate] !== 1) continue
+    const part = spread(z, [gate])
+    for (const half of [false, true]) {
+      const stuck = new Set<number>(), price = new Map<number, number>()
+      const through = (t: number) => {
+        const e = z.exhibits.find((x) => x.id === z.owner[t])!
+        if (!price.has(t)) { const w = without(e, new Set([t]), half); price.set(t, w ? (w.snug ? 7 : 3) : Infinity) }
+        return stuck.has(e.id) ? Infinity : price.get(t)!
+      }
+      while (!linkedPaths(z).has(gate)) {
+        const linked = linkedPaths(z), way = wayTo(z, linked, (t) => part.has(t)) ?? wayTo(z, linked, (t) => part.has(t), { through })
+        if (!way) break
+        const lost = new Set(way), taken = new Set(way), no: number[] = []
+        const cut = z.exhibits.filter((e) => e.tiles.some((t) => lost.has(t))).map((e) => { const now = without(e, taken, half); if (now) now.tiles.forEach((t) => taken.add(t)); else no.push(e.id); return { e, now } })
+        if (no.length) { no.forEach((id) => stuck.add(id)); continue }
+        for (const t of way) { z.owner[t] = 0; z.over[t] = 1 }
+        for (const { e } of cut) for (const t of e.tiles) z.owner[t] = 0
+        for (const { e, now } of cut) { e.tiles = now!.tiles; for (const t of e.tiles) z.owner[t] = e.id; for (const [t, k] of now!.paint) z.ground[t] = k }
+      }
+    }
+  }
+  // Paths that only led to an old gate are taken up.
+  for (const gate of GATES.slice(1, z.plots.length)) for (let t = gate; t >= 0;) {
+    const next = N4[t].filter((n) => z.over[n] === 1)
+    if (next.length > 1 || !linkedPaths(z).has(t) || N4[t].some((n) => z.owner[n])) break
+    z.over[t] = 0; t = next[0] ?? -1
+  }
+  return z
+}
+
+export const migrate = (z: OldZoo): Zoo => (z.v === V ? (z as Zoo) : oneGate(z.v === 4 ? z : meetEveryone(z.v === 1 ? widen(clearBuildings(z)) : z.v === 2 ? clearBuildings(z) : z)))

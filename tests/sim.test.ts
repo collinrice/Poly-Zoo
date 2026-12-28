@@ -6,7 +6,7 @@ import { RESEARCH } from '../src/data/research.ts'
 import { SPECIES } from '../src/data/species.ts'
 import { TRAIT_IDS, traitFor } from '../src/data/traits.ts'
 import { derive } from '../src/sim/derive.ts'
-import { GATES, at, largestGroup, slotTiles, startPath } from '../src/sim/grid.ts'
+import { GATE, at, largestGroup, slotTiles } from '../src/sim/grid.ts'
 import { babyChance, newZoo, priceOf, reduce, starsFor, starTargets } from '../src/sim/reduce.ts'
 import type { Action, Event, Invite, Zoo } from '../src/sim/types.ts'
 
@@ -115,13 +115,13 @@ describe('paths and guests', () => {
     const one = run(z, { type: 'erase', tiles: [at(34, 27), at(34, 28)] })
     expect(info(one)).toMatchObject({ spots: 1, guests: 3 })
   })
-  it('ignores paths cut off from a gate', () => {
+  it('ignores paths cut off from the gate', () => {
     const z = run(zebras(), { type: 'erase', tiles: [at(34, 28)] })
     expect(info(z).spots).toBe(1)
     expect(derive(z).linked.has(at(34, 27))).toBe(false)
   })
   it('never lets the gate be erased', () => {
-    expect(why(flat(), { type: 'erase', tiles: [GATES[0]] })).toMatch(/Nothing/)
+    expect(why(flat(), { type: 'erase', tiles: [GATE] })).toMatch(/Nothing/)
   })
   it('charges more for a second home of the same animal, and lets it draw in full', () => {
     let z = zebras()
@@ -266,7 +266,7 @@ describe('seasons', () => {
     z = run(z, { type: 'choosePlot', biome: z.offer[0] })
     expect(z).toMatchObject({ season: 2, day: 1, phase: 'build', score: { care: 0, family: 0, crowd: 0 } })
     expect(z.plots).toHaveLength(2)
-    expect(derive(z).linked.has(startPath(1)[2])).toBe(true)
+    expect(slotTiles(1).some((t) => derive(z).linked.has(t))).toBe(true)
   })
   it('reaches the finale after six, then the sandbox runs on', () => {
     let z = flat()

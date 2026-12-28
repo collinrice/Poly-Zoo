@@ -70,7 +70,7 @@ function render() {
 let aimed: Element | null = null
 function point() {
   const c = g.guide.cue()
-  const el = c?.tap ? document.querySelector(`#dock ${c.tap}`) : null
+  const el = c?.tap ? document.querySelector(c.tap.startsWith('#') ? c.tap : `#dock ${c.tap}`) : null
   if (el !== aimed) aimed?.classList.remove('aim')
   el?.classList.add('aim')
   aimed = el
@@ -117,7 +117,8 @@ const acts: Record<string, (arg: string) => void> = {
     if (g.z.phase === 'seasonEnd') return show('season')
     show(null)
   },
-  undo: () => g.undo(), zoom: () => g.toggleZoom(), size: (id) => g.setSize(id), pen: (p) => g.setPen(p as Pen), watch: () => g.watch(), help: (id) => g.select(Number(id)),
+  undo: () => g.undo(), zoom: () => g.toggleZoom(), size: (id) => g.setSize(id), pen: (p) => g.setPen(p as Pen), watch: () => g.watch(), help: (id) => { if (g.sheet) show(null); g.select(Number(id)) },
+  road: () => g.road(), fix: (a) => { const [how, n] = a.split(':'); show(null); if (how === 'paint') { if (g.paint !== Number(n)) g.setPaint(Number(n) as Terrain) } else if (how === 'path') g.watch(); else if (how === 'room') g.reshape(); else if (how === 'block') g.select(Number(n)) },
   coach: () => { g.guide.next(); g.refresh() }, quitGuide: () => { g.guide.finish(); g.toast('You can turn the guide back on in Settings'); g.refresh() },
   replayGuide: () => { profile.guideDone = false; profile.tips = []; save(); show('zoos') },
   open: () => g.openGates(),

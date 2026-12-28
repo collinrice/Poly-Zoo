@@ -7,7 +7,8 @@ import { SPECIES_BY_ID, type BiomeId, type Species } from '../data/species.ts'
 import { TRAIT_IDS, traitFor } from '../data/traits.ts'
 import { TUTORIAL, WISHES } from '../data/wishes.ts'
 import { compute, hasRoom, spaceOf, tilesFor } from './derive.ts'
-import { CELLS, GATES, N4, PLOT, SLOTS, at, connected, inGrid, slotTiles, startPath, xOf, yOf } from './grid.ts'
+import { CELLS, GATE, N4, PLOT, SLOTS, START, at, connected, inGrid, slotTiles, xOf, yOf } from './grid.ts'
+import { roadInto } from './plan.ts'
 import type { Action, Animal, Event, Exhibit, Invite, Kid, Score, Terrain, Zoo } from './types.ts'
 
 export type Result = { ok: true; state: Zoo; events: Event[] } | { ok: false; why: string }
@@ -34,7 +35,8 @@ function addPlot(z: Zoo, biome: Exclude<BiomeId, 'secret'>) {
   const b = BIOMES[biome]
   const slot = z.plots.length
   const tiles = slotTiles(slot)
-  const entry = startPath(slot)
+  // New land comes with a free road from the paths that are already there.
+  const entry = slot ? roadInto(z, slot) : START
   const own = new Set(tiles)
   const keep = new Set(entry.flatMap((t) => [t, ...N4[t]]))
   // The first plot always has a clearing near the gate for the first exhibit.
@@ -73,7 +75,7 @@ function addPlot(z: Zoo, biome: Exclude<BiomeId, 'secret'>) {
 
 export function newZoo(seed: number): Zoo {
   const z: Zoo = {
-    v: 4, seed, rng: seed | 0, nextId: 1, name: '', season: 1, day: 1, phase: 'build', coins: BAL.startCoins,
+    v: 5, seed, rng: seed | 0, nextId: 1, name: '', season: 1, day: 1, phase: 'build', coins: BAL.startCoins,
     plots: [], offer: [], ground: Array(CELLS).fill(-1), over: Array(CELLS).fill(0), owner: Array(CELLS).fill(0),
     exhibits: [], research: [], births: 0, usedNames: [], seen: [], secrets: [],
     score: { care: 0, family: 0, crowd: 0 }, results: [], wish: null, wishesDone: 0, lastGuests: 0,
@@ -263,7 +265,7 @@ export function applyTo(z: Zoo, a: Action): Event[] {
       break
     }
     case 'erase': {
-      const tiles = [...new Set(a.tiles)].filter((t) => z.over[t] && !GATES.includes(t))
+      const tiles = [...new Set(a.tiles)].filter((t) => z.over[t] && t !== GATE)
       if (!tiles.length) refuse('Nothing to erase')
       for (const t of tiles) z.over[t] = 0
       break
