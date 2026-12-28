@@ -35,12 +35,14 @@ await enter('help', () => { game.select(0); const z = structuredClone(game.z); z
 await enter('tip', () => { profile().tips = []; render() })
 await enter('path', () => game.setMode('path'))
 await enter('species', () => { game.setMode('idle'); const e = game.z.exhibits[0]; const z = structuredClone(game.z); const x = z.exhibits[0]; x.species = null; x.animals = []; game.z = z; game.select(e.id) })
-for (const s of ['research', 'album', 'settings', 'zoos', 'records']) await enter(s, `game.sheet='${s}';render()`)
+for (const s of ['research', 'album', 'settings', 'zoos', 'records', 'stars', 'guests', 'help']) await enter(s, `game.sheet='${s}';render()`)
+await p.evaluate(() => { game.sheet = null; render() })
+await enter('why', () => { game.select(game.z.exhibits.find((e) => e.species === 'dolphin').id); game.sheet = 'why'; render() })
 await p.evaluate(() => { game.sheet = null; render() })
 await enter('family', () => { game.select(game.z.exhibits.find((e) => e.animals.length > 3).id); game.sheet = 'family'; render() })
 await t.open(zoo('end3')); await enter('season', () => {}); await enter('plot', () => { game.sheet = 'plot'; render() })
 await t.open(zoo('finale')); await enter('finale', () => { game.sheet = 'finale'; render() })
-await enter('full', () => { game.finish() })
+await enter('full', () => { game.finish(); game.z = { ...game.z, quiet: 0 }; game.refresh() })
 // The report's button waits where Open gates was, so the thumb never moves.
 const gate = await p.locator('#dock .open').boundingBox(); await t.act('open'); await p.waitForFunction(() => game.sheet === 'day'); await t.wait(500)
 await audit('report in free play'); await t.shot(`${size}-report-free`); const next = await p.locator('#sheet .big.go').boundingBox(), y = gate.y + gate.height / 2

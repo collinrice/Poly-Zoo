@@ -1,7 +1,7 @@
 /** Animals and guests: everything that moves. */
 import * as THREE from 'three'
 import type { Derived } from '../sim/derive.ts'
-import { GATES, GW, N4, xOf, yOf } from '../sim/grid.ts'
+import { GATE, GW, N4, PLAZA, xOf, yOf } from '../sim/grid.ts'
 import type { Event, Zoo } from '../sim/types.ts'
 import type { TraitId } from '../data/traits.ts'
 import { MOVES, animalGeometry, goldenGeometry } from './animals.ts'
@@ -24,8 +24,10 @@ interface Actor {
 }
 type Sign = keyof typeof EMOTES
 interface Emote { kind: Sign; x: number; y: number; z: number; age: number }
-/** `joy` is how much cheering is left, `view` the way they face at the fence. */
-interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; view: number; look: Look; ex: number; leaving: number; joy: number }
+/** `at` runs along the route and back again. `joy` is how much cheering is left, `view` the way they face at the fence, `sx` and `sz` where on the square they start. */
+interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; sx: number; sz: number; view: number; look: Look; ex: number; age: number; back: boolean; joy: number }
+/** Steps past the end of a route in which a guest moves up to the fence. */
+const SETTLE = 1.6
 
 interface Keeper { ex: number; x: number; z: number; face: number; look: Look; feeding: boolean }
 
@@ -112,8 +114,7 @@ export class Life {
       const xs = arch.tiles.map(xOf), ys = arch.tiles.map(yOf), w = Math.max(...xs) - Math.min(...xs) + 1, h = Math.max(...ys) - Math.min(...ys) + 1
       this.rainbow.position.set(Math.min(...xs) + w / 2, 0, Math.min(...ys) + h / 2); this.rainbow.rotation.y = Math.PI / 4; this.rainbow.scale.setScalar(Math.max(2.2, (w + h) * 0.62))
     }
-    this.guests = this.guests.filter((g) => g.leaving || g.route.every((t) => d.linked.has(t)))
-    if (quiet) { this.fed.clear(); this.busHere = false }
+    if (quiet) { this.guests = []; this.fed.clear(); this.busHere = false }
     this.staff()
   }
   /** What luck brought today: exhibits being fed, and the bus. */
@@ -207,19 +208,23 @@ export class Life {
   /** Everyone in an exhibit jumps for joy, and the people watching cheer. */
   cheer(ex: number) { for (const o of this.actors.values()) if (o.ex === ex) o.leap = 1; for (const g of this.guests) if (g.ex === ex) g.joy = 1 }
 
-  /** Sends today's guests from the nearest gates to the exhibits they will visit. */
-  open(z: Zoo, d: Derived) {
-    for (const g of this.guests) g.leaving = 0.001
-    this.guests = this.guests.slice(-20)
-    const from = new Map<number, number>()
-    let front = GATES.slice(0, z.plots.length)
-    front.forEach((g) => from.set(g, -1))
+  /**
+   * Sends today's guests in through the gate to the exhibits they will visit.
+   * Returns when the first guest reaches each exhibit and when the last one of all does, in seconds.
+   */
+  open(z: Zoo, d: Derived): { first: Map<number, number>; last: number } {
+    this.guests = []
+    const from = new Map<number, number>([[GATE, PLAZA[1]], [PLAZA[1], PLAZA[0]]]), first = new Map<number, number>()
+    let front = [GATE], last = 0
     while (front.length) {
       const next: number[] = []
       for (const t of front) for (const n of N4[t]) if (d.linked.has(n) && !from.has(n)) { from.set(n, t); next.push(n) }
       front = next
     }
-    const total = d.guests, cap = MAX_GUESTS - this.guests.length, share = Math.min(1, cap / Math.max(1, total))
+    const way = (spot: number) => { const route: number[] = []; for (let t = spot; t >= 0; t = from.get(t) ?? -1) route.unshift(t); return route }
+    const share = Math.min(1, MAX_GUESTS / Math.max(1, d.guests)), far = Math.max(1, ...d.list.filter((e) => e.guests).map((e) => way(e.spotTiles[0]).length))
+    // A walk takes longer the farther it goes, but nobody has to wait long in a big zoo.
+    const time = (steps: number) => (reducedMotion() ? 0.1 : Math.min(steps / 6.5, 0.5 + steps / far)), spreadOut = 0.2 + 0.35 * Math.min(1, d.guests / 60)
     let k = 0
     for (const e of d.list) {
       const n = e.guests ? Math.max(1, Math.round(e.guests * share)) : 0
@@ -227,21 +232,37 @@ export class Life {
         const seed = k + z.day * 31, r = (c: number) => noise(seed, 30 + c)
         // Every third visitor is a child, walking beside the grown-up just ahead.
         const parent = i % 3 === 2 ? this.guests[this.guests.length - 1] : null
-        const spot = e.spotTiles[(parent ? i - 1 : i) % e.spotTiles.length], route: number[] = []
-        for (let t = spot; t >= 0; t = from.get(t) ?? -1) route.unshift(t)
+        const spot = e.spotTiles[(parent ? i - 1 : i) % e.spotTiles.length], route = way(spot), walk = time(route.length)
         const mine = N4[spot].find((t) => z.owner[t] === e.id)!, dx = xOf(mine) - xOf(spot), dz = yOf(mine) - yOf(spot)
         const along = parent ? 0.17 : (r(0) - 0.5) * 0.56, deep = parent ? 0.29 : 0.1 + r(1) * 0.2
         this.guests.push({
-          route, at: 0, delay: parent ? parent.delay + 0.03 : r(2) * 0.75, speed: Math.max(3.2, route.length / 1.15), ex: e.id,
+          route, at: 0, delay: 0.25 + (parent ? parent.delay - 0.22 : r(2) * spreadOut), speed: route.length / walk, ex: e.id,
+          sx: parent ? parent.sx + 0.2 : (r(5) - 0.5) * 2.2, sz: parent ? parent.sz : (r(6) - 0.6) * 0.7,
           ox: dx * deep + (parent && !dx ? parent.ox + (parent.ox > 0 ? -along : along) : dz ? along : 0), oz: dz * deep + (parent && !dz ? parent.oz + (parent.oz > 0 ? -along : along) : dx ? along : 0),
-          view: Math.atan2(-dz, dx) + (r(3) - 0.5) * 0.5, look: this.dressed(makeLook((c) => r(4 + c), !!parent), r(20), z.research.includes('toys')), leaving: 0, joy: 0,
+          view: Math.atan2(-dz, dx) + (r(3) - 0.5) * 0.5, look: this.dressed(makeLook((c) => r(4 + c), !!parent), r(20), z.research.includes('toys')), age: 0, back: false, joy: 0,
         })
+        const here = this.guests[this.guests.length - 1].delay + walk
+        first.set(e.id, Math.min(first.get(e.id) ?? 99, here)); last = Math.max(last, here)
       }
     }
+    return { first, last }
+  }
+  /** Evening: everyone walks back out through the gate. Returns how long that takes, in seconds. */
+  close(): number {
+    let last = 0
+    const calm = reducedMotion()
+    for (const [i, g] of this.guests.entries()) {
+      const end = g.route.length - 1
+      g.at = calm ? 0 : Math.min(g.at, end + SETTLE); g.back = true; g.speed *= 1.3; g.delay = calm ? 0 : noise(i - (i % 3), 60) * 0.3
+      last = Math.max(last, g.delay + g.at / g.speed)
+    }
+    this.busHere = false
+    return last
   }
   /** Balloons are for sale once they are researched, and grown-ups like them too. */
   private dressed(l: Look, chance: number, toys: boolean): Look { return { ...l, balloon: !toys ? 0 : l.balloon || (chance < 0.12 ? 0xe9584f : 0) } }
-  skip() { for (const g of this.guests) { g.delay = 0; g.at = g.route.length } }
+  /** The day is over at once: nobody is left in the zoo. */
+  skip() { this.guests = []; this.busHere = false }
 
   tick(dt: number, now: number) {
     const calm = reducedMotion()
@@ -341,25 +362,29 @@ export class Life {
       this.bus.position.set(FORECOURT.x - 1.9 - (1 - this.parked) * 0.8, 0.02, FORECOURT.z + 0.12); this.bus.scale.setScalar(Math.max(0.01, k * 1.1))
     }
     for (const g of this.guests) {
-      if (g.leaving) g.leaving += dt * 2
-      else if (g.delay > 0) { g.delay -= dt; continue }
-      else g.at += dt * g.speed
-      const last = g.route.length - 1, at = Math.min(g.at, last), i = Math.floor(at), f = at - i
-      const a = g.route[i], b = g.route[Math.min(last, i + 1)]
-      const there = at >= last, side = there ? 0.4 + Math.min(1, Math.max(0, g.at - last) * 0.6) * 0.6 : 0.4
-      const x = xOf(a) + 0.5 + (xOf(b) - xOf(a)) * f + g.ox * side, z = yOf(a) + 0.5 + (yOf(b) - yOf(a)) * f + g.oz * side
-      const beat = g.at * 6 + g.ox * 9
+      const last = g.route.length - 1
+      if (g.delay > 0) g.delay -= dt
+      else if (g.back) g.at -= dt * g.speed
+      else g.at = Math.min(g.at + dt * g.speed, last + SETTLE)
+      // People appear on the square a moment before they set off, and slip away there in the evening.
+      if (g.back && g.at <= 0) g.age = Math.min(1, g.age) - dt * 5
+      else if (g.delay < 0.3) g.age += dt * 6
+      if (g.age <= 0) continue
+      const at = Math.max(0, Math.min(g.at, last)), i = Math.min(last - 1, Math.floor(at)), f = at - i, a = g.route[i], b = g.route[i + 1]
+      const there = at >= last && !(g.back && g.delay <= 0), side = 0.4 + Math.min(1, Math.max(0, g.at - last) / SETTLE) * 0.6, loose = Math.max(0, 1 - at / 1.2)
+      const x = xOf(a) + 0.5 + (xOf(b) - xOf(a)) * f + g.ox * side * (1 - loose) + g.sx * loose, z = yOf(a) + 0.5 + (yOf(b) - yOf(a)) * f + g.oz * side * (1 - loose) + g.sz * loose
+      const beat = g.at * 6 + g.ox * 9, still = there || calm || at <= 0
       if (g.joy > 0) g.joy = Math.max(0, g.joy - dt * 0.55)
       // Now and then someone points at the animals. A happy moment gets everyone's arms up.
       const point = there && !calm ? Math.max(0, Math.sin(now / 1700 + g.ox * 60)) ** 8 * 0.55 : 0
-      const joy = calm ? 0 : Math.min(1, g.joy * 3), hop = there ? joy * Math.abs(Math.sin(now / 130 + g.oz * 30)) * 0.1 : calm ? 0 : Math.abs(Math.sin(beat)) * 0.035
+      const joy = calm ? 0 : Math.min(1, g.joy * 3), hop = there ? joy * Math.abs(Math.sin(now / 130 + g.oz * 30)) * 0.1 : still ? 0 : Math.abs(Math.sin(beat)) * 0.035
       this.people.add(g.look, {
-        x, y: 0.05 + hop, z, face: there ? g.view : Math.atan2(-(yOf(b) - yOf(a)), xOf(b) - xOf(a)),
-        scale: 1.16 * (g.leaving ? Math.max(0, 1 - g.leaving) : 1), stride: there || calm ? 0 : Math.sin(beat) * 0.7,
+        x, y: 0.05 + hop, z, face: there ? g.view : Math.atan2(-(yOf(b) - yOf(a)), xOf(b) - xOf(a)) + (g.back ? Math.PI : 0),
+        scale: 1.16 * Math.min(1, g.age), stride: still ? 0 : Math.sin(beat) * 0.7,
         arms: Math.max(point, joy), sway: calm ? 0 : Math.sin(now / 700 + g.ox * 20) * 0.12,
       })
     }
     this.people.end()
-    this.guests = this.guests.filter((g) => g.leaving < 1)
+    this.guests = this.guests.filter((g) => !(g.back && g.at <= 0 && g.age <= 0))
   }
 }

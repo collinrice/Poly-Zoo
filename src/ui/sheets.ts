@@ -10,6 +10,7 @@ import { thumb } from '../render/thumbs.ts'
 import { profile, zooStars, zooTotal } from '../save/store.ts'
 import { available, crowdPoints, sendPrice, starTargets } from '../sim/reduce.ts'
 import type { Invite, Zoo } from '../sim/types.ts'
+import { guestSheet, helpSheet, starSheet, whySheet } from './explain.ts'
 import { icon, needIcon, stars } from './icons.ts'
 
 export const ui = { node: 'keepers', albumPick: '', confirm: '', message: '', titleBack: false }
@@ -49,6 +50,7 @@ function day(g: Game): string {
     <div class="tiles">${tile(`<img src="${thumb('guests')}" alt="">`, String(r.guests), r.guests === 1 ? 'guest' : 'guests', trend, r.extra ? 'up' : r.more ? (r.more > 0 ? 'up' : 'down') : '')}
       ${tile(icon('coin'), `+${r.coins}`, 'coins', `${r.purse} in all`)}
       ${r.sandbox ? '' : tile(icon('star'), `+${r.points}`, r.points === 1 ? 'point' : 'points', r.toStar ? `${r.toStar} to next star` : 'every star!')}</div>
+    ${r.sandbox ? '' : `<div class="from">${([['care', 'faceGreen', 'care'], ['family', 'heart', 'family'], ['crowd', 'guest', 'crowd']] as const).map(([k, ic, name]) => `<span class="${k}">${icon(ic)}<b>+${r.score[k]}</b>${name}</span>`).join('')}</div>`}
     <div class="stories">${r.stories.slice(0, m ? 1 : 2).map((s) => `<div class="${s.tone}">${s.species ? `<img src="${thumb(s.species, s.golden)}" alt="">` : icon(s.icon!)}<p><b>${esc(s.title)}</b><small>${esc(s.text)}</small></p></div>`).join('')}</div>
     ${m || `<button class="big go full" data-act="close">${icon('sun')}<span>${r.day === BAL.daysPerSeason - 1 && !r.sandbox ? 'Start the final day' : `Start day ${r.day + 1}`}</span></button>`}`
 }
@@ -69,7 +71,7 @@ function family(g: Game): string {
   const e = g.z.exhibits.find((x) => x.id === g.ex)
   if (!e?.species) return head('Family')
   const s = SPECIES_BY_ID[e.species], pay = sendPrice(s.id), i = g.d.byId[e.id]
-  const next = i.canBreed ? (e.nest > 1 ? 'A baby could come any day now' : 'Settling in. Babies come after a few days') : i.full ? 'Full house. More room brings more babies' : i.face === 'green' ? 'Two adults are needed for babies' : 'Finish their home to welcome babies'
+  const next = i.canBreed ? (e.nest > 1 ? 'A baby could come any day now' : 'Settling in. Babies come after a few days') : i.full ? 'Full house. More room brings more babies' : i.face === 'green' ? 'Babies need two grown-ups' : 'Paint what they need first, then babies come'
   return `${head(`${s.name} family`)}<div class="nest">${icon('baby')}<p>${next}</p></div><div class="scroll list">${e.animals.map((a) => `<div class="who"><img src="${thumb(s.id, a.golden)}" class="${a.baby ? 'small' : ''}" alt="">
     <div><label><input value="${esc(a.name)}" maxlength="14" data-name="${a.id}" aria-label="Name" autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</label><small><b>${a.golden ? `${icon('spark')}Golden · ` : ''}${TRAITS[a.trait].name}</b>${a.golden ? '' : ` ${TRAITS[a.trait].text.toLowerCase()}`}</small></div>
     ${a.baby ? `<span class="tag">${icon('heart')}${a.baby}d</span>` : ''}<button class="send" data-act="send:${a.id}" aria-label="Send ${esc(a.name)} to a partner zoo">${icon('send')}<span class="price">+${pay}${icon('coin')}</span></button></div>`).join('')}</div><p class="note">The truck takes an animal to a partner zoo.</p>`
@@ -77,10 +79,11 @@ function family(g: Game): string {
 
 /* ---------- season end ---------- */
 const bars = (score: Zoo['score']) => {
-  const rows = [['care', 'faceGreen', 'Care', score.care], ['family', 'heart', 'Family', score.family], ['crowd', 'guest', 'Crowd', crowdPoints(score)]] as const
+  const rows = [['care', 'faceGreen', 'Care', score.care, 'happy exhibits'], ['family', 'heart', 'Family', score.family, 'babies, new kinds'], ['crowd', 'guest', 'Crowd', crowdPoints(score), 'guests']] as const
   const max = Math.max(1, ...rows.map((r) => r[3]))
-  return `<div class="bars">${rows.map(([c, ic, name, n], i) => `<div>${icon(ic)}<span>${name}</span><div class="bar"><i class="${c}" style="width:${(n / max) * 100}%;animation-delay:${0.15 + i * 0.25}s"></i></div><b>${n}</b></div>`).join('')}</div>`
+  return `<div class="bars">${rows.map(([c, ic, name, n, from], i) => `<div>${icon(ic)}<span>${name}<small>${from}</small></span><div class="bar"><i class="${c}" style="width:${(n / max) * 100}%;animation-delay:${0.15 + i * 0.25}s"></i></div><b>${n}</b></div>`).join('')}</div>`
 }
+const herdDraw = (s: (typeof SPECIES)[0]) => s.draw + (s.herd - 1) * s.extra
 function season(g: Game): string {
   const r = g.z.results[g.z.results.length - 1], t = starTargets(r.season), more = t.find((x) => x > r.total), best = profile.bestSeason[r.season - 1]
   const finale = g.z.phase === 'finale'
@@ -89,13 +92,13 @@ function season(g: Game): string {
     <button class="big go full" data-act="${finale ? 'sheet:finale' : 'sheet:plot'}">${icon(finale ? 'trophy' : 'gate')}<span>${finale ? 'Grand finale' : 'Choose new land'}</span></button>`
 }
 function plot(g: Game): string {
-  return `${head('Choose your new land', false)}<div class="offers">${g.z.offer.map((id) => { const b = BIOMES[id as 'home']; return `<button class="offer b-${id}" data-act="plot:${id}"><b>${b.name}</b><small>${b.blurb}</small><div>${SPECIES.filter((s) => s.biome === id).map((s) => `<img src="${thumb(s.id)}" alt="${s.name}">`).join('')}</div><p>${SPECIES.filter((s) => s.biome === id).map((s) => s.name).join(', ')}</p></button>` }).join('')}</div><p class="note">Prices rise as your zoo grows. So do the crowds.</p>`
+  return `${head('Choose your new land', false)}<div class="offers">${g.z.offer.map((id) => { const b = BIOMES[id as 'home']; return `<button class="offer b-${id}" data-act="plot:${id}"><b>${b.name}</b><small>${b.blurb}</small><div>${SPECIES.filter((s) => s.biome === id).map((s) => `<span><img src="${thumb(s.id)}" alt="">${s.name}<em>${icon('guest')}+${herdDraw(s)}</em></span>`).join('')}</div></button>` }).join('')}</div><p class="note">Each new animal is worth ${BAL.score.species} points. Prices rise as your zoo grows, and so do the star goals.</p>`
 }
 function finale(g: Game): string {
   const z = g.z, st = zooStars(z), avg = Math.round(st / BAL.seasons), kinds = [...new Set(z.exhibits.filter((e) => e.animals.length).map((e) => e.species!))]
   const animals = z.exhibits.reduce((n, e) => n + e.animals.length, 0)
   const title = st >= 27 ? 'A world-famous zoo' : st >= 21 ? 'A beloved zoo' : st >= 14 ? 'A charming zoo' : 'A little zoo with heart'
-  return `<div class="ribbon">Grand finale</div><h2 class="fin">${esc(z.name)}</h2><p class="note big">${title}</p>${stars(avg, 'huge')}
+  return `<div class="ribbon">Grand finale</div><h2 class="fin">${esc(z.name)}</h2><p class="lead mid">${title}</p>${stars(avg, 'huge')}
     <div class="parade"><div>${[...kinds, ...kinds].map((k, i) => `<img src="${thumb(k)}" style="animation-delay:${-i * 0.13}s" alt="">`).join('')}</div></div>
     <div class="facts"><span><b>${zooTotal(z)}</b>points</span><span><b>${st}/30</b>stars</span><span><b>${kinds.length}</b>species</span><span><b>${animals}</b>animals</span></div>
     <div class="row two"><button class="big plain" data-act="sheet:zoos">${icon('plus')}<span>New zoo</span></button><button class="big go" data-act="finish">${icon('paw')}<span>Keep playing</span></button></div>`
@@ -115,13 +118,11 @@ function zoos(_: Game): string {
 const confirm = (q: string, yes: string) => `<div class="confirm"><p>${q}</p><div class="row two"><button class="big plain" data-act="no"><span>Keep it</span></button><button class="big danger" data-act="yes"><span>${yes}</span></button></div></div>`
 function settings(g: Game): string {
   return `${head('Settings')}<label class="zooname"><small>Zoo name</small><span><input value="${esc(g.z.name)}" maxlength="24" data-zoo autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</span></label>
+    <button class="big go full" data-act="sheet:help">${icon('info')}<span>How it works</span></button>
     <div class="menu"><button data-act="sheet:zoos">${icon('gate')}<span>Your zoos</span></button><button data-act="sheet:records">${icon('trophy')}<span>Records</span></button>
     <button data-act="backup">${icon('share')}<span>Save a backup</span></button><button data-act="restore">${icon('undo')}<span>Load a backup</span></button><button data-act="replayGuide">${icon('hand')}<span>Guide a new zoo</span></button>
     ${isInstalled() ? '' : `<button data-act="sheet:install">${icon('addHome')}<span>Add to Home Screen</span></button>`}</div>
-    <h3>How it works</h3><ul class="help">
-      <li>${icon('newFence')}Build an exhibit, pick a herd, then paint what it needs.</li><li>${icon('faceGreen')}A finished home draws twice the guests, and brings babies.</li>
-      <li>${icon('guest')}The number on each tag is its guests a day. More animals draw more.</li><li>${icon('path')}Every path tile beside a fence lets more guests in.</li><li>${icon('fence')}Edit fence moves a home, or draws it into any shape.</li>
-      <li>${icon('paw')}Everyone has a personality. Open a home and tap an animal.</li><li>${icon('zoomIn')}Pinch to zoom, or tap Closer and See all.</li></ul>${ui.message ? `<p class="note">${ui.message}</p>` : ''}
+    ${ui.message ? `<p class="note">${ui.message}</p>` : ''}
     ${ui.confirm === 'restore' ? confirm('Replace all zoos and records with this backup?', 'Replace') : ''}`
 }
 
@@ -130,15 +131,15 @@ export const isInstalled = () => matchMedia('(display-mode: standalone)').matche
 export const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 function title(): string {
   return `<div class="logo"><span>${GAME_NAME}</span></div><div class="friends">${['flamingo', 'zebra', 'dolphin', 'otter'].map((s, i) => `<img src="${thumb(s)}" style="animation-delay:${i * 0.12}s" alt="">`).join('')}</div>
-    <p class="note big">Build happy homes. Meet the babies. Open the gates.</p><button class="big go full" data-act="begin">${icon('gate')}<span>Start your zoo</span></button>`
+    <p class="lead mid">Build happy homes. Meet the babies. Open the gates.</p><button class="big go full" data-act="begin">${icon('gate')}<span>Start your zoo</span></button>`
 }
 function install(): string {
-  return `${head('Put it on your Home Screen')}<p class="note big">Do this before you start. The installed game keeps its own save, plays full screen and works offline.</p>
+  return `${head('Put it on your Home Screen')}<p class="lead mid">Do this before you start. The installed game keeps its own save, plays full screen and works offline.</p>
     ${isIOS() ? `<ol class="steps"><li><b>1</b><span>Tap ${icon('share')} <em>Share</em> in Safari</span></li><li><b>2</b><span>Choose ${icon('addHome')} <em>Add to Home Screen</em></span></li><li><b>3</b><span>Open ${GAME_NAME} from your Home Screen</span></li></ol>` : `<ol class="steps"><li><b>1</b><span>Open your browser menu</span></li><li><b>2</b><span>Choose <em>Install</em> or <em>Add to Home Screen</em></span></li></ol>`}
     <button class="big plain full" data-act="skipInstall"><span>Play in the browser</span></button>`
 }
 
 /** Research is a map of its own, drawn in tree.ts. */
-const SHEETS: Record<SheetId, (g: Game) => string> = { research: () => '', day, album, family, season, plot, finale, settings, title, install, zoos, records: () => records() }
+const SHEETS: Record<SheetId, (g: Game) => string> = { research: () => '', day, album, family, season, plot, finale, settings, title, install, zoos, records: () => records(), stars: starSheet, guests: guestSheet, why: whySheet, help: helpSheet }
 export const FIXED: SheetId[] = ['season', 'plot', 'finale', 'title']
 export const sheet = (g: Game) => (g.sheet ? SHEETS[g.sheet](g) : '')

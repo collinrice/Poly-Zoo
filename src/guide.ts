@@ -11,7 +11,7 @@ import { advise } from './ui/advice.ts'
 /** What the coach shows right now. */
 export interface Cue {
   text: string
-  /** Selector of the button to press. */
+  /** Selector of the button to press: in the dock, or anywhere if it starts with #. */
   tap?: string
   /** Tiles to slide over or tap. */
   tiles?: number[]
@@ -42,7 +42,7 @@ function placing(g: Game, need: number, ready: string): Cue {
 }
 /** Next thing to do until an exhibit is happy. */
 function fix(g: Game, e: Exhibit, intro: string): Cue {
-  const i = g.d.byId[e.id], a = advise(e, i)
+  const i = g.d.byId[e.id], a = advise(e, i, g.z)
   if (!at(g, e)) return goTo(g, e)
   if (a.fix !== 'paint') return { text: 'They are happy!', tap: act('cancel') }
   const t = i.needs.find((n) => !n.ok)!.kind
@@ -70,21 +70,21 @@ export const STEPS: Step[] = [
   { cue: (g) => (at(g, first(g)) ? { text: 'Who should live here? Zebras love open grass.', tap: act('adopt:zebra') } : goTo(g, first(g)!)), done: (g) => !!first(g)?.animals.length },
   { cue: (g) => {
     const e = first(g)!
-    if (!green(g, e)) return fix(g, e, 'A yellow face means the home is unfinished. The glowing button shows what is missing.')
+    if (!green(g, e)) return fix(g, e, 'A yellow face means they are missing something. The glowing button shows what.')
     // Already happy, so painting is taught as decorating.
     if (!at(g, e)) return goTo(g, e)
     if (g.paint !== 4) return { text: 'They have what they need! You can still add to their home. Tap Tree.', tap: act('paint:4') }
     return { text: 'Now tap the glowing tile to plant it.', tiles: spare(g, e) }
   }, done: (g) => green(g, first(g)) && (g.guide.has('paint') || !g.z.coins) },
-  say('Green means happy! But the tag says 0 guests, because no one can see them yet.', 'Next'),
-  { cue: (g) => lead(g, first(g)!, 'Guests need a path beside the fence. Tap Path.'), done: (g) => seen(g, first(g)) },
-  { cue: (g) => home(g, { text: 'See the number on the tag? That many guests will come. Tap Open gates!', tap: act('open') }), done: (g) => g.z.day > 1 || g.z.season > 1 },
-  say('That was your first day! Each guest pays a coin. Every day you build a little, then open the gates.', 'Next'),
+  say('Green means happy! But the tag says 0 guests, because no path leads to them yet.', 'Next'),
+  { cue: (g) => lead(g, first(g)!, 'Guests walk in at the gate. They need a path to stand on beside the fence. Tap Path.'), done: (g) => seen(g, first(g)) },
+  { cue: (g) => home(g, { text: 'See the number on the tag? That many guests will come today. Tap Open gates!', tap: act('open') }), done: (g) => g.z.day > 1 || g.z.season > 1 },
+  say('That was your first day! Every guest paid 1 coin. Build a little, then open the gates again.', 'Next'),
   { cue: (g) => {
     const cost = 9 + priceOf(g.z, 'flamingo', null) * 3
     if (g.mode === 'fence') return placing(g, 9, 'Drag it if you like, then tap Build it.')
     if (g.z.coins < cost) return earn(g, cost)
-    return home(g, { text: "Time for a second home. Flamingos love water. Tap New exhibit.", tap: act('mode:fence') })
+    return home(g, { text: "Time for a second exhibit. Flamingos love water. Tap New exhibit.", tap: act('mode:fence') })
   }, done: (g) => !!second(g) },
   { cue: (g) => {
     if (!at(g, second(g))) return goTo(g, second(g)!)
@@ -92,8 +92,8 @@ export const STEPS: Step[] = [
     return cost > g.z.coins ? earn(g, cost) : { text: 'Pick the flamingos. They come as a flock of three.', tap: act('adopt:flamingo') }
   }, done: (g) => !!second(g)?.animals.length },
   { cue: (g) => (green(g, second(g)) ? lead(g, second(g)!, 'They are happy! Now give them a path too.') : fix(g, second(g)!, 'See what they need? Tap the glowing button.')), done: (g) => green(g, second(g)) && seen(g, second(g)) },
-  { cue: (g) => home(g, { text: 'The bar on top is your score: green for happy animals, pink for new faces, blue for guests.', next: 'Next' }), done: () => false },
-  say('Fill the stars before day 15 ends. Then you pick new land, with new animals.', 'Next'),
+  { cue: (g) => home(g, { text: 'The bar on top fills up with stars. Tap it to see how to earn them.', tap: '#hud .meter' }), done: (g) => g.sheet === 'stars' },
+  say('You have until day 15. Then you pick new land, with new animals. Tap the bar whenever you wonder.', 'Next'),
   { cue: (g) => home(g, { text: 'Open the gates again. Research opens on day 3.', tap: act('open') }), done: (g) => researchOpen(g.z) },
   { cue: (g) => home(g, { text: 'Research is open! Upgrades cost coins and last all game. Take a look.', tap: act('sheet:research') }), done: (g) => g.sheet === 'research' || g.z.research.length > 0 },
   say('Big goal: dolphins! Build 12 tiles by the lagoon, with a pool of 8 water.', 'Got it'),
@@ -103,12 +103,13 @@ const LAST = STEPS.length
 
 /** One-time tips after the walkthrough. */
 const TIPS: { id: string; when: (g: Game) => boolean; text: (g: Game) => string }[] = [
-  { id: 'trait', when: (g) => g.z.exhibits.some((e) => e.animals.length), text: () => 'Every animal has a personality. Open a home, then tap one to say hello.' },
-  { id: 'baby', when: (g) => g.d.list.some((i) => i.babies), text: () => 'A baby! Tap its exhibit, then Family, to see its name or change it. It grows up in 3 days.' },
-  { id: 'land', when: (g) => g.z.plots.length > 1, text: () => 'New land! Drag to look around. Pinch to zoom, or tap Closer.' },
-  { id: 'shape', when: (g) => g.z.exhibits.length > 2, text: () => 'Homes can be any shape. Tap an exhibit, then Edit fence, to move it or draw it bigger.' },
+  { id: 'trait', when: (g) => g.z.exhibits.some((e) => e.animals.length), text: () => 'Every animal has a personality. Open an exhibit, then tap one to say hello.' },
+  { id: 'baby', when: (g) => g.d.list.some((i) => i.babies), text: () => 'A baby! That is 3 points toward your stars. Tap its exhibit, then Family, to see its name.' },
+  { id: 'land', when: (g) => g.z.plots.length > 1, text: () => 'New land! A free road leads there from your paths. Drag to look around, or pinch to zoom.' },
+  { id: 'why', when: (g) => g.z.day > 4 && g.d.list.some((i) => i.guests < i.best), text: () => 'Wondering about a number? Tap an exhibit, then its guests, to see what draws them.' },
+  { id: 'shape', when: (g) => g.z.exhibits.length > 2, text: () => 'Exhibits can be any shape. Tap one, then Edit fence, to move it or draw it bigger.' },
   { id: 'full', when: (g) => g.d.list.some((i) => i.full), text: () => 'An exhibit is full. Give it more tiles with Edit fence, or send an animal to a partner zoo from Family.' },
-  { id: 'again', when: (g) => new Set(g.z.exhibits.map((e) => e.species)).size < g.z.exhibits.length && g.z.exhibits.every((e) => e.species), text: () => 'A second home for the same animal costs more to fill. New kinds are the better deal.' },
+  { id: 'again', when: (g) => new Set(g.z.exhibits.map((e) => e.species)).size < g.z.exhibits.length && g.z.exhibits.every((e) => e.species), text: () => 'A second exhibit of the same animal costs more to fill. New kinds are the better deal.' },
 ]
 
 export class Guide {

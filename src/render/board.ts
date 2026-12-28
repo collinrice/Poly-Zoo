@@ -3,9 +3,10 @@ import * as THREE from 'three'
 import { BIOMES } from '../data/biomes.ts'
 import type { BiomeId } from '../data/species.ts'
 import type { Derived } from '../sim/derive.ts'
-import { CELLS, GATES, GATE_DIR, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
+import { CELLS, GATE, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
 import type { Zoo } from '../sim/types.ts'
-import { cartGeometry, gateGeometry, rockGeometry, treeGeometry, tuftGeometry } from './scenery.ts'
+import { reducedMotion } from './stage.ts'
+import { DOORWAY, cartGeometry, doorGeometry, gateGeometry, rockGeometry, treeGeometry, tuftGeometry } from './scenery.ts'
 
 export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, none: 0xfff3d2 } as const
 
@@ -13,11 +14,11 @@ const TOPS: Record<number, [number, number]> = { 0: [0x7fae4e, 0x77a647], 1: [0x
 const GRASS: Partial<Record<BiomeId, [number, number]>> = { rainforest: [0x5f9c4a, 0x589444], savanna: [0xaeb552, 0xa7ae4b], bamboo: [0x86b066, 0x7ea95e], wetlands: [0x7a9c50, 0x739549], outback: [0xa3a95a, 0x9ca253], arctic: [0xa9c08a, 0xa2b983] }
 const SAND: Partial<Record<BiomeId, [number, number]>> = { outback: [0xd98a55, 0xd2824d] }
 
-/** Paved strip outside the first gate. */
-export const FORECOURT = { x: xOf(GATES[0]) + 0.5, z: yOf(GATES[0]) + 1.92, d: 1.8 }
-/** How far the strip reaches to either side of the gate. It grows when the bus needs a stop. */
-export const forecourtSides = (z: Zoo) => [z.research.includes('bus') ? 3.4 : 0.7, 2.3]
-export const hasForecourt = (z: Zoo) => z.research.includes('snacks') || z.research.includes('bus')
+/** Paved square outside the gate, where guests come and go. */
+export const FORECOURT = { x: xOf(GATE) + 0.5, z: yOf(GATE) + 1.92, d: 1.8 }
+const GATE_Z = yOf(GATE) + 1.2
+/** How far the square reaches to either side of the gate. It grows when the bus needs a stop. */
+export const forecourtSides = (z: Zoo) => [z.research.includes('bus') ? 3.6 : 2.1, 2.3]
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color()
 const UP = new THREE.Vector3(0, 1, 0)
@@ -50,7 +51,11 @@ export class Board {
   private bright = new THREE.MeshBasicMaterial({ toneMapped: false })
   private glass = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false })
   private pools: Record<string, Pool> = {}
-  private dirt: Pool; private tops: Pool; private water: Pool; private path: Pool; private dash: Pool; private hint: Pool; private glint: Pool; private tuft: Pool; private ghost: Pool
+  private dirt: Pool; private tops: Pool; private water: Pool; private path: Pool; private dash: Pool; private hint: Pool; private glint: Pool; private tuft: Pool; private ghost: Pool; private door: Pool
+  /** 0 with the gate shut, 1 with both doors wide open. */
+  private ajar = 0
+  gateOpen = false
+  private then = 0
   private glints: number[] = []
   /** Tiles that drop in after being painted: tile -> start time. */
   private drops = new Map<number, number>()
@@ -78,7 +83,9 @@ export class Board {
       this.pools[`rock-${b}`] = new Pool(g, rockGeometry(b), this.painted, 120, { cast: true, receive: true })
     }
     this.pools.cart = new Pool(g, cartGeometry(), this.painted, 1, { cast: true, receive: true })
-    this.pools.gate = new Pool(g, gateGeometry(), this.painted, 6, { cast: true })
+    this.pools.gate = new Pool(g, gateGeometry(), this.painted, 1, { cast: true })
+    this.door = new Pool(g, doorGeometry(), this.painted, 2, { cast: true })
+    this.swing()
     scene.add(g)
   }
 
@@ -108,18 +115,16 @@ export class Board {
     z.plots.forEach((b, slot) => {
       const [px, py] = SLOTS[slot]
       this.dirt.add((px + 0.5) * PLOT, -0.95, (py + 0.5) * PLOT, b === 'arctic' ? 0x8fa9b5 : b === 'outback' ? 0xa5583a : 0x9a6b41, 0, PLOT - 0.02, 0.75, PLOT - 0.02)
-      const [gx, gz] = [xOf(GATES[slot]), yOf(GATES[slot])]
-      const side = GATE_DIR[slot][0] !== 0
-      this.pools.gate.add(gx + (side ? 0.97 : 0.5), 0.02, gz + (side ? 0.5 : 0.97), 0xffffff, side ? Math.PI / 2 : 0)
     })
-    // The snack cart and the bus stop sit just outside the first gate, where they never take up land.
+    // The gate, the snack cart and the bus stop sit just outside the zoo, where they never take up land.
     const wide = z.research.includes('wide') ? 0.94 : 0.78, lip = (1 - wide) / 2
-    if (hasForecourt(z)) {
-      const [left, right] = forecourtSides(z), mid = FORECOURT.x + (right - left) / 2
-      this.dirt.add(mid, -0.95, FORECOURT.z, 0x9a6b41, 0, left + right, 0.75, FORECOURT.d)
-      this.path.add(mid, -0.2, FORECOURT.z, 0xd9bd8c, 0, left + right, 0.2, FORECOURT.d)
-      if (z.research.includes('snacks')) this.pools.cart.add(FORECOURT.x + 1.55, 0, FORECOURT.z - 0.1, 0xffffff, 0.25, 1.15)
-    }
+    const [left, right] = forecourtSides(z), mid = FORECOURT.x + (right - left) / 2
+    this.dirt.add(mid, -0.95, FORECOURT.z, 0x9a6b41, 0, left + right, 0.75, FORECOURT.d)
+    this.path.add(mid, -0.2, FORECOURT.z, 0xd9bd8c, 0, left + right, 0.2, FORECOURT.d)
+    // A lighter walk leads from the edge to the doors.
+    this.path.add(FORECOURT.x, -0.19, FORECOURT.z, 0xecd09a, 0, DOORWAY * 2, 0.2, FORECOURT.d)
+    this.pools.gate.add(FORECOURT.x, 0, GATE_Z)
+    if (z.research.includes('snacks')) this.pools.cart.add(FORECOURT.x + 1.62, 0, FORECOURT.z + 0.25, 0xffffff, 0.25, 1.1)
     for (let i = 0; i < CELLS; i++) {
       const t = z.ground[i]
       if (t < 0) continue
@@ -212,7 +217,17 @@ export class Board {
     this.ghost.end()
   }
 
+  /** Draws the doors as far open as they are. */
+  private swing() {
+    const a = this.ajar * this.ajar * (3 - 2 * this.ajar) * 1.85
+    this.door.start()
+    this.door.add(FORECOURT.x - DOORWAY, 0, GATE_Z, 0xffffff, -a); this.door.add(FORECOURT.x + DOORWAY, 0, GATE_Z, 0xffffff, Math.PI + a)
+    this.door.end()
+  }
   tick(now: number) {
+    const dt = Math.min(0.06, (now - this.then) / 1000), to = this.gateOpen ? 1 : 0
+    this.then = now
+    if (this.ajar !== to) { this.ajar = reducedMotion() ? to : to ? Math.min(1, this.ajar + dt * 2.4) : Math.max(0, this.ajar - dt * 2); this.swing() }
     if (this.drops.size && this.zoo) {
       this.drawLand(now)
       for (const [t, at] of this.drops) if (now - at > 300) this.drops.delete(t)

@@ -18,9 +18,9 @@ for (const seed of [11, 7919, 424242]) {
     if (c.next) { await t.act('coach'); continue }
     if (c.tap) {
       // The hand must point at a button that is on screen and big enough.
-      const box = await p.locator(`#dock ${c.tap}`).boundingBox(), v = p.viewportSize()
-      if (!box || box.x < 0 || box.x + box.width > v.width + 1 || box.height < 43.5) throw new Error(`step ${c.step} points at a hidden button: ${key}`)
-      await p.locator(`#dock ${c.tap}`).tap(); continue
+      const top = c.tap.startsWith('#'), spot = p.locator(top ? c.tap : `#dock ${c.tap}`), box = await spot.boundingBox(), v = p.viewportSize()
+      if (!box || box.x < 0 || box.x + box.width > v.width + 1 || box.height < (top ? 30 : 43.5)) throw new Error(`step ${c.step} points at a hidden button: ${key}`)
+      await spot.tap(); continue
     }
     if (c.drag) {
       const [g, z] = await p.evaluate(() => [game.over.gripPoint(), game.stage.zoom])

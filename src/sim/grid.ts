@@ -11,11 +11,12 @@ export const xOf = (i: number) => i % GW
 export const yOf = (i: number) => Math.floor(i / GW)
 export const inGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < GW && y < GH
 
-/** Every plot has its own gate on an outside edge, so new land can never be walled off. */
-export const GATES: number[] = SLOTS.map(([px, py], i) => (i === 2 || i === 4 ? at(px * PLOT + PLOT - 1, py * PLOT + 5) : at(px * PLOT + 4, py * PLOT + PLOT - 1)))
-/** Direction a visitor walks in through each gate. */
-export const GATE_DIR: [number, number][] = SLOTS.map((_, i) => (i === 2 || i === 4 ? [-1, 0] : [0, -1]))
-export const startPath = (slot: number) => [0, 1, 2].map((n) => GATES[slot] + GATE_DIR[slot][0] * n + GATE_DIR[slot][1] * n * GW)
+/** The one way in and out of the zoo, on the front edge of the first plot. */
+export const GATE = at(SLOTS[0][0] * PLOT + 4, SLOTS[0][1] * PLOT + PLOT - 1)
+/** The path every zoo begins with. */
+export const START = [GATE, GATE - GW, GATE - 2 * GW]
+/** Where guests gather outside the gate. These tiles lie beyond the grid and are only ever walked on. */
+export const PLAZA = [GATE + 2 * GW, GATE + GW]
 
 function neighbors(i: number, diag: boolean): number[] {
   const x = xOf(i), y = yOf(i), out: number[] = []

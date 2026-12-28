@@ -40,11 +40,22 @@ export const busGeometry = () => memo('bus', () => [
   ...[-0.72, -0.24, 0.24, 0.72].map((x) => box(0xf7c43c, 0.08, 0.3, 0.78, x, 0.58, 0)), box(0xe9584f, 2.32, 0.07, 0.8, 0, 0.3, 0),
   box(0xfff3d8, 0.04, 0.1, 0.14, 1.15, 0.2, 0.24), box(0xfff3d8, 0.04, 0.1, 0.14, 1.15, 0.2, -0.24), wheel(-0.7, 0.38, 0.15), wheel(0.7, 0.38, 0.15), wheel(-0.7, -0.38, 0.15), wheel(0.7, -0.38, 0.15)])
 
-/** Gate arch across the entry path. Guests walk in along -z. */
-export const gateGeometry = () => memo('gate', () => [
-  box(0x7a4d2b, 0.13, 0.95, 0.13, -0.5, 0, 0), box(0x7a4d2b, 0.13, 0.95, 0.13, 0.5, 0, 0), box(0x9c6638, 1.34, 0.24, 0.1, 0, 0.84, 0), box(0xf6e2b4, 1.1, 0.13, 0.12, 0, 0.895, 0),
-  ball(0xe9584f, 0.075, -0.5, 1.03, 0), ball(0xf7c43c, 0.075, 0.5, 1.03, 0), ...[-0.32, -0.11, 0.1, 0.31].map((x, i) => box([0x5b9b46, 0xe9584f, 0x3f9ec4, 0xf7c43c][i], 0.13, 0.07, 0.13, x, 0.925, 0))])
-
+/** Half the width of the gateway, where the doors hang. */
+export const DOORWAY = 0.68
+/** The entrance: two pillars, a sign that says ZOO and a bit of fence to either side. Guests walk in along -z. */
+export const gateGeometry = () => memo('gate', () => {
+  const W = DOORWAY + 0.15, letter = (c: number, x: number, bars: [number, number, number, number, number?][]) => bars.map(([w, h, bx, by, r]) => box(c, w, h, 0.05, x + bx, 1.05 + by, 0.09, r ? [0, 0, r] : undefined))
+  const o: [number, number, number, number][] = [[0.055, 0.25, -0.085, 0], [0.055, 0.25, 0.085, 0], [0.2, 0.06, 0, 0], [0.2, 0.06, 0, 0.19]]
+  return [
+    ...[-W, W].flatMap((x, i) => [box(0xcbb28a, 0.36, 0.22, 0.36, x, 0, 0, undefined, 0.88), box(0x8a5a34, 0.24, 1.2, 0.24, x, 0, 0), box(0x6b4226, 0.32, 0.07, 0.32, x, 1.2, 0), cone(i ? 0xf7c43c : 0xe9584f, 0.17, 0.26, x, 1.4, 0, undefined, 4)]),
+    box(0x8a5a34, W * 2 + 0.1, 0.46, 0.1, 0, 0.94, 0), box(0xf6e2b4, W * 2 - 0.26, 0.34, 0.12, 0, 1, 0.01),
+    ...letter(0xe9584f, -0.36, [[0.22, 0.06, 0, 0], [0.22, 0.06, 0, 0.19], [0.27, 0.06, 0, 0.095, 0.86]]), ...letter(0x3f9ec4, 0, o), ...letter(0x5b9b46, 0.34, o),
+    ...[-1, 1].flatMap((s) => [box(0x6b4226, 0.86, 0.05, 0.05, s * (W + 0.58), 0.12, 0), box(0x6b4226, 0.86, 0.05, 0.05, s * (W + 0.58), 0.29, 0), ...[0.28, 0.5, 0.72, 0.94].map((x) => box(0xf6e2b4, 0.11, 0.42, 0.07, s * (W + x), 0, 0.01))])]
+})
+/** One door leaf, hinged at the origin and reaching toward +x. */
+export const doorGeometry = () => memo('door', () => [
+  box(0x6b4226, DOORWAY - 0.04, 0.06, 0.05, DOORWAY / 2, 0.16, 0), box(0x6b4226, DOORWAY - 0.04, 0.06, 0.05, DOORWAY / 2, 0.46, 0),
+  ...[0.09, 0.25, 0.41, 0.57].map((x, i) => box([0xe9584f, 0xf6e2b4][i % 2], 0.12, 0.56 + i * 0.045, 0.07, x, 0.04, 0.01))])
 
 /** Little signs that rise from an animal: a heart, a sleepy Z and a golden sparkle. Flat, and turned to the camera by the caller. */
 export const EMOTES: Record<'heart' | 'zzz' | 'spark', () => THREE.BufferGeometry> = {

@@ -15,6 +15,8 @@ export interface DayReport {
   /** Change in guests since the day before, or null on the very first day. */
   more: number | null
   coins: number; purse: number; points: number
+  /** Where the points came from. */
+  score: { care: number; family: number; crowd: number }
   /** Points still missing for the next star, or 0 with all five. */
   toStar: number
   stories: Story[]
@@ -48,9 +50,9 @@ export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
   if (fed) stories.push({ species: fed.id, title: `Feeding time for the ${fed.plural}!`, text: `${feeding.amount} extra ${feeding.amount === 1 ? 'guest' : 'guests'} came to watch.`, tone: 'good' })
   for (const e of of('wish')) stories.push({ about: 'wish', icon: 'check', title: 'Visitor wish granted', text: `They thanked you with ${e.wish.reward} coins.`, tone: 'good' })
   const sad = after.exhibits.find((e) => e.species && d.byId[e.id].face === 'yellow')
-  if (sad) stories.push({ species: sad.species!, title: `${cap(SPECIES_BY_ID[sad.species!].plural)} ${advise(sad, d.byId[sad.id]).short}`, text: 'A finished home draws twice the guests.', tone: 'care' })
+  if (sad) stories.push({ species: sad.species!, title: `${cap(SPECIES_BY_ID[sad.species!].plural)} ${advise(sad, d.byId[sad.id], after).short}`, text: 'Happy animals draw twice the guests.', tone: 'care' })
   const grown = of('grown')
-  if (grown.length && plural(grown[0].ex)) stories.push({ species: plural(grown[0].ex)!.id, title: `${grown.length > 1 ? `${grown.length} babies are` : `${grown[0].name} is`} all grown up`, text: 'A bigger home makes room for more babies.', tone: 'good' })
+  if (grown.length && plural(grown[0].ex)) stories.push({ species: plural(grown[0].ex)!.id, title: `${grown.length > 1 ? `${grown.length} babies are` : `${grown[0].name} is`} all grown up`, text: 'A bigger exhibit makes room for more babies.', tone: 'good' })
   // Small everyday luck fills quieter days, taking turns.
   const small = luck.filter((e) => ['snack', 'toy', 'friends'].includes(e.kind)), tale = small[before.day % Math.max(1, small.length)]
   if (tale && before.day % 2) stories.push(tale.kind === 'friends' ? { icon: 'friends', title: 'Guests brought their friends', text: `${tale.amount} more came along today.`, tone: 'good' } : tale.kind === 'toy' ? { icon: 'balloon', title: 'Balloons were a hit', text: `Guests spent ${tale.amount} coins on them.`, tone: 'good' } : { icon: 'snack', title: 'The snack cart was busy', text: `Hungry guests spent ${tale.amount} ${tale.amount === 1 ? 'coin' : 'coins'}.`, tone: 'good' })
@@ -62,7 +64,7 @@ export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
     day: before.day, season: before.season, sandbox: before.phase === 'sandbox', guests: end.guests,
     more: before.day === 1 && before.season === 1 ? null : after.lastGuests - before.lastGuests,
     extra: end.guests - after.lastGuests,
-    coins: after.coins - before.coins, purse: after.coins, points: score.care + score.family + score.crowd, toStar: next ? next - total : 0,
+    coins: after.coins - before.coins, purse: after.coins, points: score.care + score.family + score.crowd, score: { care: score.care, family: score.family, crowd: score.crowd }, toStar: next ? next - total : 0,
     stories: stories.slice(0, 2),
   }
 }
