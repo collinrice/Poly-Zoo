@@ -6,6 +6,10 @@ A one-thumb, low-poly zoo game for phones. Fence homes of any shape, paint what 
 
 **Three things decide how many guests an exhibit draws:** its animals, whether their home is finished, and the path beside it. The number on its tag is the result. Upgrades work on the whole zoo, and some bring a little luck each day.
 
+**Every animal has a personality** that shows in how it moves. Babies often take after a parent, and a few are born golden. Traits never change the numbers.
+
+**Some mornings deal two cards.** Both are good, and one tap plays one.
+
 ## Run it
 
 ```bash
@@ -26,7 +30,7 @@ npm run dev
 - `src/data`: animals, land, research, wishes, names and every balance number
 - `src/render`: the 3D board, animals and guests
 - `src/guide.ts`: Pip the penguin, who walks new players through their first two exhibits
-- `src/ui`, `src/input`, `src/save`: dock and panels, gestures, saves (older saves are converted on load)
+- `src/ui`, `src/input`, `src/save`: dock, panels and the research map (`tree.ts`), gestures, saves (older saves are converted on load)
 - `scripts/art.mjs`: redraws the app icons and splash screens
 
 ## Publish it

@@ -2,48 +2,46 @@
 import { BAL } from '../data/balance.ts'
 import { BIOMES } from '../data/biomes.ts'
 import { GAME_NAME } from '../config.ts'
-import { RESEARCH, RESEARCH_BY_ID, type ArmId, type ResearchNode } from '../data/research.ts'
+import { INVITE_BY_ID } from '../data/invites.ts'
 import { SECRET_HINTS, SPECIES, SPECIES_BY_ID } from '../data/species.ts'
-import { cap, esc, type Game, type SheetId } from '../game.ts'
+import { TRAITS } from '../data/traits.ts'
+import { esc, type Game, type SheetId } from '../game.ts'
 import { thumb } from '../render/thumbs.ts'
 import { profile, zooStars, zooTotal } from '../save/store.ts'
-import { available, canResearch, crowdPoints, sendPrice, starTargets } from '../sim/reduce.ts'
-import type { Zoo } from '../sim/types.ts'
-import { price } from './dock.ts'
+import { available, crowdPoints, sendPrice, starTargets } from '../sim/reduce.ts'
+import type { Invite, Zoo } from '../sim/types.ts'
 import { icon, needIcon, stars } from './icons.ts'
 
 export const ui = { node: 'keepers', albumPick: '', confirm: '', message: '', titleBack: false }
 
 const head = (title: string, close = true) => `<header><h2>${title}</h2>${close ? `<button class="x" data-act="close" aria-label="Close">${icon('close')}</button>` : ''}</header>`
 
-/* ---------- research ---------- */
-const ANGLE = { care: -90, family: 150, crowd: 30 }
-/** Distance from the hub: first upgrades, then their three choices, then the finale. */
-const REACH = [56, 110, 161]
-function research(g: Game): string {
-  const z = g.z, cx = 180, cy = 150, h = 332
-  const ring = (n: ResearchNode): number => (n.from ? ring(RESEARCH_BY_ID[n.from]) + 1 : 0)
-  const spot = (deg: number, r: number) => { const a = (deg * Math.PI) / 180; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r] }
-  const at = (n: ResearchNode) => spot(ANGLE[n.arm] + n.side * (ring(n) > 1 ? 53 : 40), REACH[ring(n)])
-  const rings = REACH.map((r) => `<circle cx="${cx}" cy="${cy}" r="${r}" class="ring"/>`).join('')
-  const lines = RESEARCH.map((n) => { const [a, b] = n.from ? at(RESEARCH_BY_ID[n.from]) : [cx, cy], [c, d] = at(n), s = canResearch(z, n.id); return `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" class="${n.arm} ${s === 'owned' ? 'own' : s}"/>` }).join('')
-  const nodes = RESEARCH.map((n) => {
-    const [x, y] = at(n), s = canResearch(z, n.id)
-    return `<button class="node ${n.arm} ${s} ${ui.node === n.id ? 'on' : ''}" style="left:${(x / 360) * 100}%;top:${(y / h) * 100}%" data-act="node:${n.id}" aria-label="${n.name}">${icon(n.icon)}${s === 'owned' ? `<i>${icon('check')}</i>` : s === 'ready' ? `<u class="${n.cost > z.coins ? '' : 'can'}">${n.cost}</u>` : ''}</button>`
-  }).join('')
-  const n = RESEARCH_BY_ID[ui.node], s = canResearch(z, n.id)
-  const label = (arm: ArmId, deg: number, r: number) => { const [x, y] = spot(deg, r); return `<span class="arm ${arm}" style="left:${(x / 360) * 100}%;top:${(y / h) * 100}%">${cap(arm)}</span>` }
-  return `${head('Research')}<div class="tree" style="aspect-ratio:360/${h}"><svg viewBox="0 0 360 ${h}">${rings}${lines}</svg>
-    <span class="hub" style="left:50%;top:${(cy / h) * 100}%">${icon('paw')}</span>${nodes}
-    ${label('care', -111, 152)}${label('family', 130, 152)}${label('crowd', 12, 152)}</div>
-    <div class="info ${n.arm}"><div><b>${n.name}</b><p>${n.text}</p>${s === 'locked' ? `<p class="after">${icon('lock')}Opens after ${RESEARCH_BY_ID[n.from!].name}</p>` : ''}</div>
-    ${s === 'owned' ? `<span class="own">${icon('check')}Yours</span>` : `<button class="buy ${s === 'locked' || n.cost > z.coins ? 'off' : ''}" data-act="research:${n.id}">${price(n.cost, z)}</button>`}</div>`
-}
-
 /* ---------- the day in one card ---------- */
+/** What a card gives, in a few plain words. */
+export function rewardText(c: Invite, plain = false): [string, string] {
+  const p = SPECIES_BY_ID[c.species]
+  switch (c.reward) {
+    case 'coins': return ['coin', `+${c.n} coins`]
+    case 'guests': return ['guest', `+${c.n} guests today`]
+    case 'baby': return ['baby', plain ? `Baby ${p.name.toLowerCase()} coming today` : 'A baby today']
+    case 'join': return ['heart', `${c.names[0]} moves in`]
+    case 'sale': return ['tag', 'Half-price animals']
+    case 'rainbow': return ['rainbow', 'Golden baby next']
+  }
+}
+function cards(g: Game): string {
+  const m = g.z.morning
+  if (!m) return ''
+  return `<div class="pick"><h3>Pick one for day ${g.z.day}</h3><div>${m.map((c, i) => {
+    const p = SPECIES_BY_ID[c.species], [ic, text] = rewardText(c)
+    return `<button class="invite ${c.reward}" data-act="pick:${i}">${c.reward === 'sale' ? icon('send', 'art') : `<img src="${thumb(c.species, c.reward === 'rainbow')}" class="${c.reward === 'join' ? 'small' : ''}" alt="">`}
+      <b>${esc(INVITE_BY_ID[c.id].title({ n: c.names[0], m: c.names[1], s: p.name.toLowerCase(), p: p.plural }))}</b><span>${icon(ic)}${esc(text)}</span></button>`
+  }).join('')}</div></div>`
+}
 function day(g: Game): string {
-  const r = g.report
-  if (!r) return ''
+  const r = g.report, m = cards(g)
+  // Reopened in the morning: only the cards are left to deal with.
+  if (!r) return m && `<div class="ribbon">${icon('sun')}Good morning!</div>${m}`
   const tile = (art: string, n: string, name: string, small: string, tone = '') => `<div>${art}<b>${n}</b><span>${name}</span><small class="${tone}">${small}</small></div>`
   const trend = r.extra ? `${r.extra} by luck` : r.more === null ? 'your first!' : r.more > 0 ? `${r.more} more` : r.more < 0 ? `${-r.more} fewer` : 'same as before'
   const pips = r.sandbox ? '' : `<div class="pips" role="img" aria-label="Day ${r.day} of ${BAL.daysPerSeason}">${Array.from({ length: BAL.daysPerSeason }, (_, i) => `<i class="${i + 1 < r.day ? 'past' : i + 1 === r.day ? 'now' : ''}"></i>`).join('')}</div>`
@@ -51,19 +49,19 @@ function day(g: Game): string {
     <div class="tiles">${tile(`<img src="${thumb('guests')}" alt="">`, String(r.guests), r.guests === 1 ? 'guest' : 'guests', trend, r.extra ? 'up' : r.more ? (r.more > 0 ? 'up' : 'down') : '')}
       ${tile(icon('coin'), `+${r.coins}`, 'coins', `${r.purse} in all`)}
       ${r.sandbox ? '' : tile(icon('star'), `+${r.points}`, r.points === 1 ? 'point' : 'points', r.toStar ? `${r.toStar} to next star` : 'every star!')}</div>
-    <div class="stories">${r.stories.map((s) => `<div class="${s.tone}">${s.species ? `<img src="${thumb(s.species)}" alt="">` : icon(s.icon!)}<p><b>${esc(s.title)}</b><small>${esc(s.text)}</small></p></div>`).join('')}</div>
-    <button class="big go full" data-act="close">${icon('sun')}<span>${r.day === BAL.daysPerSeason - 1 && !r.sandbox ? 'Start the final day' : `Start day ${r.day + 1}`}</span></button>`
+    <div class="stories">${r.stories.slice(0, m ? 1 : 2).map((s) => `<div class="${s.tone}">${s.species ? `<img src="${thumb(s.species, s.golden)}" alt="">` : icon(s.icon!)}<p><b>${esc(s.title)}</b><small>${esc(s.text)}</small></p></div>`).join('')}</div>
+    ${m || `<button class="big go full" data-act="close">${icon('sun')}<span>${r.day === BAL.daysPerSeason - 1 && !r.sandbox ? 'Start the final day' : `Start day ${r.day + 1}`}</span></button>`}`
 }
 
 /* ---------- album ---------- */
 function album(g: Game): string {
   const groups = [...Object.values(BIOMES).map((b) => ({ id: b.id as string, name: b.name })), { id: 'secret', name: 'Secret' }]
-  const has = (id: string) => profile.album.includes(id)
+  const has = (id: string) => profile.album.includes(id), gold = (id: string) => profile.golden.includes(id)
   const p = SPECIES_BY_ID[ui.albumPick]
-  const card = p ? `<div class="info album-info"><img src="${thumb(p.id)}" class="${has(p.id) ? '' : 'shade'}" alt=""><div><b>${has(p.id) ? p.name : p.biome === 'secret' ? '???' : p.name}</b>
+  const card = p ? `<div class="info album-info"><img src="${thumb(p.id, gold(p.id))}" class="${has(p.id) ? '' : 'shade'}" alt=""><div><b>${has(p.id) ? p.name : p.biome === 'secret' ? '???' : p.name}</b>
       <p>${has(p.id) ? p.fact : p.biome === 'secret' ? SECRET_HINTS[p.id] : available(g.z, p) ? 'Ready to welcome to your zoo.' : `Lives in the ${BIOMES[p.biome as 'home'].name}.`}</p>
-      ${p.biome !== 'secret' || has(p.id) ? `<span class="wants">${Object.entries(p.needs).map(([t, n]) => `<i>${needIcon(Number(t))}${n}</i>`).join('')}<i>${icon('paw')}${p.herd}</i><i>${icon('space')}${p.space} each</i></span>` : ''}</div></div>` : `<div class="info"><p>Tap an animal to learn about it.</p></div>`
-  return `${head(`Album <small>${profile.album.length}/${SPECIES.length}</small>`)}<div class="scroll album">${groups.map((b) => `<section><h3>${b.name}</h3><div>${SPECIES.filter((s) => s.biome === b.id).map((s) => `<button class="cell ${ui.albumPick === s.id ? 'on' : ''}" data-act="albumPick:${s.id}" aria-label="${has(s.id) ? s.name : 'Undiscovered'}"><img src="${thumb(s.id)}" class="${has(s.id) ? '' : 'shade'}" alt=""></button>`).join('')}</div></section>`).join('')}</div>${card}`
+      ${p.biome !== 'secret' || has(p.id) ? `<span class="wants">${Object.entries(p.needs).map(([t, n]) => `<i>${needIcon(Number(t))}${n}</i>`).join('')}<i>${icon('paw')}${p.herd}</i><i>${icon('space')}${p.space} each</i></span>` : ''}${has(p.id) ? `<p class="gilt">${icon('spark')}${gold(p.id) ? 'You met a golden one!' : 'Babies are sometimes born golden'}</p>` : ''}</div></div>` : `<div class="info"><p>Tap an animal to learn about it.</p></div>`
+  return `${head(`Album <small>${profile.album.length}/${SPECIES.length}</small>${profile.golden.length ? ` <small class="gilt">${icon('spark')}${profile.golden.length} golden</small>` : ''}`)}<div class="scroll album">${groups.map((b) => `<section><h3>${b.name}</h3><div>${SPECIES.filter((s) => s.biome === b.id).map((s) => `<button class="cell ${ui.albumPick === s.id ? 'on' : ''}" data-act="albumPick:${s.id}" aria-label="${has(s.id) ? s.name : 'Undiscovered'}"><img src="${thumb(s.id, gold(s.id))}" class="${has(s.id) ? '' : 'shade'}" alt="">${gold(s.id) ? icon('spark', 'gem') : ''}</button>`).join('')}</div></section>`).join('')}</div>${card}`
 }
 
 /* ---------- family ---------- */
@@ -72,8 +70,8 @@ function family(g: Game): string {
   if (!e?.species) return head('Family')
   const s = SPECIES_BY_ID[e.species], pay = sendPrice(s.id), i = g.d.byId[e.id]
   const next = i.canBreed ? (e.nest > 1 ? 'A baby could come any day now' : 'Settling in. Babies come after a few days') : i.full ? 'Full house. More room brings more babies' : i.face === 'green' ? 'Two adults are needed for babies' : 'Finish their home to welcome babies'
-  return `${head(`${s.name} family`)}<div class="nest">${icon('baby')}<p>${next}</p></div><div class="scroll list">${e.animals.map((a) => `<div class="who"><img src="${thumb(s.id)}" class="${a.baby ? 'small' : ''}" alt="">
-    <label><input value="${esc(a.name)}" maxlength="14" data-name="${a.id}" aria-label="Name" autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</label>
+  return `${head(`${s.name} family`)}<div class="nest">${icon('baby')}<p>${next}</p></div><div class="scroll list">${e.animals.map((a) => `<div class="who"><img src="${thumb(s.id, a.golden)}" class="${a.baby ? 'small' : ''}" alt="">
+    <div><label><input value="${esc(a.name)}" maxlength="14" data-name="${a.id}" aria-label="Name" autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</label><small><b>${a.golden ? `${icon('spark')}Golden · ` : ''}${TRAITS[a.trait].name}</b>${a.golden ? '' : ` ${TRAITS[a.trait].text.toLowerCase()}`}</small></div>
     ${a.baby ? `<span class="tag">${icon('heart')}${a.baby}d</span>` : ''}<button class="send" data-act="send:${a.id}" aria-label="Send ${esc(a.name)} to a partner zoo">${icon('send')}<span class="price">+${pay}${icon('coin')}</span></button></div>`).join('')}</div><p class="note">The truck takes an animal to a partner zoo.</p>`
 }
 
@@ -123,7 +121,7 @@ function settings(g: Game): string {
     <h3>How it works</h3><ul class="help">
       <li>${icon('newFence')}Build an exhibit, pick a herd, then paint what it needs.</li><li>${icon('faceGreen')}A finished home draws twice the guests, and brings babies.</li>
       <li>${icon('guest')}The number on each tag is its guests a day. More animals draw more.</li><li>${icon('path')}Every path tile beside a fence lets more guests in.</li><li>${icon('fence')}Edit fence moves a home, or draws it into any shape.</li>
-      <li>${icon('zoomIn')}Pinch to zoom, or tap Closer and See all.</li></ul>${ui.message ? `<p class="note">${ui.message}</p>` : ''}
+      <li>${icon('paw')}Everyone has a personality. Open a home and tap an animal.</li><li>${icon('zoomIn')}Pinch to zoom, or tap Closer and See all.</li></ul>${ui.message ? `<p class="note">${ui.message}</p>` : ''}
     ${ui.confirm === 'restore' ? confirm('Replace all zoos and records with this backup?', 'Replace') : ''}`
 }
 
@@ -140,6 +138,7 @@ function install(): string {
     <button class="big plain full" data-act="skipInstall"><span>Play in the browser</span></button>`
 }
 
-const SHEETS: Record<SheetId, (g: Game) => string> = { research, day, album, family, season, plot, finale, settings, title, install, zoos, records: () => records() }
+/** Research is a map of its own, drawn in tree.ts. */
+const SHEETS: Record<SheetId, (g: Game) => string> = { research: () => '', day, album, family, season, plot, finale, settings, title, install, zoos, records: () => records() }
 export const FIXED: SheetId[] = ['season', 'plot', 'finale', 'title']
 export const sheet = (g: Game) => (g.sheet ? SHEETS[g.sheet](g) : '')

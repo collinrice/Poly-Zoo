@@ -91,7 +91,30 @@ await act('sheet:plot'); await t.wait(350); await act(`plot:${end.offer[0]}`); a
 check((await t.z()).season === 2 && (await t.z()).plots.length === 2, 'new land opens season 2')
 await act('sheet:research'); await t.wait(350)
 check((await p.evaluate(() => game.sheet)) === 'research', 'a tap opens a panel and it stays open')
- await act('node:nests'); await act('research:nests')
-check((await t.z()).research.includes('nests') || (await t.z()).coins < 15, 'research can be bought')
+// The map opens close enough to read, and moves like the board does.
+const seen = () => p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), n = r('[data-act="node:keepers"]'), b = r('[data-act="node:keepers"] .plate b'); return { x: n.x, y: n.y, size: n.width, text: b.height } })
+await p.evaluate(() => { game.sheet = null; render(); game.z = { ...game.z, coins: 40 }; game.refresh(); game.sheet = 'research'; render() }); await t.wait(300)
+let at = await seen(); check(at.size > 80 && at.text > 18, `upgrades open large (${at.size.toFixed(0)} px circles)`)
+const taps = () => p.evaluate(() => ui.node), chosen = await taps(), rich = (await t.z()).coins
+await t.drag([[at.x + 40, at.y + 40], [at.x + 60, at.y + 55], [at.x + 85, at.y + 70], [at.x + 100, at.y + 80]]); await t.wait(700)
+let to = await seen(); check(to.x > at.x + 25 && to.y > at.y + 15 && await taps() === chosen, 'dragging moves the map without choosing anything')
+await t.touch('touchStart', [100, 250], [240, 330]); for (let i = 1; i < 9; i++) await t.touch('touchMove', [100 + i * 6, 250 + i * 3], [240 - i * 6, 330 - i * 3]); await t.touch('touchEnd'); await t.wait(100)
+at = await seen(); check(at.size < to.size * 0.75 && await taps() === chosen && (await t.z()).coins === rich, 'pinching zooms out and presses nothing')
+await act('treeZoom'); await t.wait(600); if (!(await p.evaluate(() => document.querySelector('.world').classList.contains('far')))) { await act('treeZoom'); await t.wait(600) }
+check(await p.evaluate(() => [...document.querySelectorAll('.node')].every((n) => { const r = n.getBoundingClientRect(), b = document.querySelector('.treebar').getBoundingClientRect().top; return r.left > -6 && r.right < innerWidth + 6 && r.top > 40 && r.bottom < b })), 'See all shows the whole tree')
+await act('node:nests'); await t.wait(600); at = await seen(); check(at.size > 80, 'a tap from far away flies in close'); await act('research:nests'); await t.wait(100)
+check((await t.z()).research.includes('nests') && (await t.z()).coins === 25 && await p.locator('.treebar .have').count() === 1, 'research can be bought')
+await act('close'); await t.wait(300); check(await p.evaluate(() => !game.sheet && !game.stage.covered), 'and Zoo leads back')
+// Morning cards: a tap meant for the old button does nothing, reloading keeps them, and one tap plays one.
+const deal = () => { const z = structuredClone(game.z), e = z.exhibits[0], c = (id, reward, n) => ({ id, reward, n, ex: e.id, species: e.species, names: [e.animals[0].name, e.animals[1].name] }); z.day = 5; z.today = null; z.morning = [c('cover', 'coins', 30), c('birthday', 'guests', 6)]; game.open(z, 0) }
+await p.evaluate(deal); await p.locator('[data-act="pick:1"]').dispatchEvent('click'); check(await p.evaluate(() => !!game.z.morning), 'a hasty tap does not choose a card')
+await p.evaluate(() => saved()); await p.reload(); await p.waitForFunction('window.game'); await t.wait(700)
+check(await p.evaluate(() => game.sheet === 'day' && document.querySelectorAll('.invite').length === 2), 'cards wait through a reload')
+await p.evaluate(() => { dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) }); await p.touchscreen.tap(200, 200); await t.wait(100); check(await p.evaluate(() => game.sheet === 'day'), 'and cannot be brushed aside')
+await act('pick:1'); await t.wait(400); check(await p.evaluate(() => !game.sheet && !game.z.morning && game.z.today.n === 6 && document.querySelector('.today').textContent === '+6 guests today'), 'one tap plays a card, and the top bar says so')
+const usual = await p.evaluate(() => game.d.guests); await act('open'); await p.waitForFunction(() => game.sheet === 'day'); check(await p.evaluate(() => game.report.guests) === (usual ? usual + 6 : 0) || (await p.evaluate(() => game.report.extra)) >= 6, 'the promised guests come'); await t.morning()
+// Tapping an animal in an open home shows its name and trait.
+await p.evaluate(() => game.select(game.z.exhibits[0].id)); await t.still(); const who = await p.evaluate(() => { const o = [...game.life.actors.values()].find((x) => x.ex === game.ex); return game.stage.screen(o.x, 0.3, o.z) })
+await t.touch('touchStart', who); await t.touch('touchEnd'); await t.wait(120); check(await p.evaluate(() => { const e = game.z.exhibits[0], h = document.querySelector('.pop.hello'); return !!h && e.animals.some((a) => h.textContent.startsWith(a.name)) }), 'tapping an animal says hello')
 check(!t.errors.length, `no console errors ${t.errors.join('; ')}`)
 await t.browser.close()

@@ -6,7 +6,7 @@ await t.begin()
 await t.open(JSON.parse(readFileSync(`${SHOTS}zoos/s2d9.json`)))
 await t.act('open'); await t.wait(200)
 // Close mid-animation: the day must already be saved.
-await p.evaluate(() => saved()); const z = await t.z()
+await p.evaluate(() => saved()); let z = await t.z()
 await p.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise((ok) => (r.active.state === 'activated' ? ok() : r.active.addEventListener('statechange', ok)))))
 await p.reload(); await p.waitForFunction('window.game')
 check(JSON.stringify(await t.z()) === JSON.stringify(z), 'a day in progress survives closing the game')
@@ -14,6 +14,8 @@ await t.ctx.setOffline(true)
 await p.reload(); await p.waitForFunction('window.game')
 check(JSON.stringify(await t.z()) === JSON.stringify(z), 'the game loads offline with the same zoo')
 check(await p.evaluate(() => document.fonts.check('700 20px "Fredoka Variable"')), 'its font works offline')
+// The report is gone after closing the game, but cards that were dealt still wait.
+if (z.morning) { await t.wait(700); await t.morning(); await t.still(); z = await t.z() }
 await t.act('open'); await t.morning(); check((await t.z()).day === z.day + 1, 'and plays on')
 // Backup round trip, and rejection of a bad file.
 const backup = await p.evaluate(() => JSON.stringify(profile()))

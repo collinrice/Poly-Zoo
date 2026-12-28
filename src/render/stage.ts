@@ -27,6 +27,8 @@ export class Stage {
   private goal: { x: number; z: number; zoom: number; t: number; dur: number; from: [number, number, number] } | null = null
   private vx = 0; private vz = 0
   private last = 0; private busyUntil = 0
+  /** True while something hides the whole board. */
+  covered = false
   frame: (dt: number, now: number) => void = () => {}
   moved: () => void = () => {}
 
@@ -132,7 +134,7 @@ export class Stage {
 
   private loop = (now: number) => {
     requestAnimationFrame(this.loop)
-    if (document.hidden) return
+    if (document.hidden || this.covered) { this.last = 0; return }
     const busy = now < this.busyUntil
     // Idle scenes breathe at a lower rate to save battery.
     if (!busy && now - this.last < 32) return

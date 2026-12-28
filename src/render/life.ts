@@ -3,10 +3,11 @@ import * as THREE from 'three'
 import type { Derived } from '../sim/derive.ts'
 import { GATES, GW, N4, xOf, yOf } from '../sim/grid.ts'
 import type { Event, Zoo } from '../sim/types.ts'
-import { MOVES, animalGeometry } from './animals.ts'
+import type { TraitId } from '../data/traits.ts'
+import { MOVES, animalGeometry, goldenGeometry } from './animals.ts'
 import { People, keeperLook, makeLook, type Look } from './people.ts'
 import { FORECOURT, noise } from './board.ts'
-import { busGeometry } from './scenery.ts'
+import { EMOTES, busGeometry, rainbowGeometry } from './scenery.ts'
 import { reducedMotion } from './stage.ts'
 
 interface Actor {
@@ -15,14 +16,21 @@ interface Actor {
   /** Progress of the current hop, 0 to 1. */
   hop: number; dur: number; wait: number
   face: number; size: number; sizeGoal: number; pop: number; leap: number
+  trait: TraitId; golden: boolean
+  /** Signature moves, each running from 1 down to 0: a backflip, a spin on the spot and a tumble. */
+  flip: number; spin: number; roll: number
+  /** Seconds of nap left, and until the next heart, Z or sparkle. */
+  nap: number; sign: number
 }
+type Sign = keyof typeof EMOTES
+interface Emote { kind: Sign; x: number; y: number; z: number; age: number }
 /** `joy` is how much cheering is left, `view` the way they face at the fence. */
 interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; view: number; look: Look; ex: number; leaving: number; joy: number }
 
 interface Keeper { ex: number; x: number; z: number; face: number; look: Look; feeding: boolean }
 
 const MAX_GUESTS = 90, MAX_KEEPERS = 24
-const HERD_MAX = 200
+const HERD_MAX = 200, MAX_SIGNS = 40
 
 export class Life {
   private actors = new Map<number, Actor>()
@@ -30,6 +38,10 @@ export class Life {
   private mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
   /** One batch per species keeps a full zoo cheap to draw. */
   private herds = new Map<string, THREE.InstancedMesh>()
+  private signs: Record<Sign, THREE.InstancedMesh>
+  private emotes: Emote[] = []
+  /** Stands over the exhibit whose next baby will be golden. */
+  private rainbow: THREE.Mesh
   private people: People
   private guests: Guest[] = []
   private keepers: Keeper[] = []
@@ -48,6 +60,13 @@ export class Life {
     this.bus = new THREE.Mesh(busGeometry(), this.mat)
     this.bus.castShadow = true; this.bus.visible = false
     this.group.add(this.bus)
+    this.rainbow = new THREE.Mesh(rainbowGeometry(), this.mat)
+    this.rainbow.visible = false
+    this.group.add(this.rainbow)
+    const sign = (k: Sign) => { const m = new THREE.InstancedMesh(EMOTES[k](), this.mat, MAX_SIGNS); m.frustumCulled = false; m.count = 0; m.visible = false; this.group.add(m); return m }
+    this.signs = { heart: sign('heart'), zzz: sign('zzz'), spark: sign('spark') }
+    // Flips and tumbles turn an animal about its own axes, whichever way it faces.
+    this.dummy.rotation.order = 'YXZ'
     scene.add(this.group)
   }
 
@@ -67,6 +86,8 @@ export class Life {
     for (const e of z.exhibits) for (const a of e.animals) {
       alive.add(a.id)
       let o = this.actors.get(a.id)
+      // Another zoo uses the same numbers for other animals.
+      if (o && (o.ex !== e.id || o.species !== e.species)) o = undefined
       const size = a.baby ? 0.58 : 1
       if (!o) {
         const spots = this.spots(e.id, e.species!)
@@ -75,15 +96,21 @@ export class Life {
         const pickFrom = free.length ? free : spots
         const t = pickFrom[Math.floor(noise(a.id, 20) * pickFrom.length)]
         const [x, zz] = this.home(t, a.id)
-        o = { ex: e.id, species: e.species!, tile: t, x, z: zz, fx: x, fz: zz, tx: x, tz: zz, hop: 1, dur: 1, wait: noise(a.id, 21) * 3, face: noise(a.id, 22) * 6.28, size: quiet ? size : 0.01, sizeGoal: size, pop: quiet ? 1 : 0, leap: 0 }
+        o = { ex: e.id, species: e.species!, tile: t, x, z: zz, fx: x, fz: zz, tx: x, tz: zz, hop: 1, dur: 1, wait: noise(a.id, 21) * 3, face: noise(a.id, 22) * 6.28, size: quiet ? size : 0.01, sizeGoal: size, pop: quiet ? 1 : 0, leap: 0, trait: a.trait, golden: !!a.golden, flip: 0, spin: 0, roll: 0, nap: 0, sign: noise(a.id, 25) * 3 }
         this.actors.set(a.id, o)
       }
-      o.sizeGoal = size
+      o.sizeGoal = size; o.trait = a.trait; o.golden = !!a.golden
     }
     for (const [id, o] of this.actors) {
       if (!alive.has(id)) { this.actors.delete(id); continue }
       const spots = this.spots(o.ex, o.species)
       if (!spots.includes(o.tile)) this.send(o, id, spots[Math.floor(Math.random() * spots.length)])
+    }
+    const arch = z.exhibits.find((e) => e.id === z.rainbow)
+    this.rainbow.visible = !!arch
+    if (arch) {
+      const xs = arch.tiles.map(xOf), ys = arch.tiles.map(yOf), w = Math.max(...xs) - Math.min(...xs) + 1, h = Math.max(...ys) - Math.min(...ys) + 1
+      this.rainbow.position.set(Math.min(...xs) + w / 2, 0, Math.min(...ys) + h / 2); this.rainbow.rotation.y = Math.PI / 4; this.rainbow.scale.setScalar(Math.max(2.2, (w + h) * 0.62))
     }
     this.guests = this.guests.filter((g) => g.leaving || g.route.every((t) => d.linked.has(t)))
     if (quiet) { this.fed.clear(); this.busHere = false }
@@ -116,15 +143,66 @@ export class Life {
     const dist = Math.hypot(x - o.x, z - o.z)
     o.dur = Math.max(0.5, dist * (o.species === 'dolphin' ? 0.55 : 0.85))
   }
-  private herd(species: string): THREE.InstancedMesh {
-    let h = this.herds.get(species)
+  private herd(species: string, golden: boolean): THREE.InstancedMesh {
+    const key = golden ? `${species}*` : species
+    let h = this.herds.get(key)
     if (!h) {
-      h = new THREE.InstancedMesh(animalGeometry(species), this.mat, HERD_MAX)
+      h = new THREE.InstancedMesh(golden ? goldenGeometry(species) : animalGeometry(species), this.mat, golden ? 40 : HERD_MAX)
       h.castShadow = true; h.frustumCulled = false; h.count = 0
-      this.herds.set(species, h)
+      this.herds.set(key, h)
       this.group.add(h)
     }
     return h
+  }
+  private emote(kind: Sign, o: Actor) {
+    const top = animalGeometry(o.species).boundingBox!.max.y * o.size, wet = this.z!.ground[o.tile] === 3
+    if (this.emotes.length < MAX_SIGNS) this.emotes.push({ kind, x: o.x, y: top + (wet ? 0 : 0.14), z: o.z, age: 0 })
+  }
+  /** The animal of an exhibit closest to a screen point, if one is within reach of a thumb. */
+  near(ex: number, px: number, py: number, screen: (x: number, y: number, z: number) => [number, number], reach: number): number {
+    let best = 0, least = reach
+    for (const [id, o] of this.actors) if (o.ex === ex) {
+      const [x, y] = screen(o.x, 0.3 * o.size, o.z), far = Math.hypot(x - px, y - py)
+      if (far < least) { least = far; best = id }
+    }
+    return best
+  }
+  /** One animal shows who it is. Returns where it stands. */
+  greet(id: number): [number, number, number] | null {
+    const o = this.actors.get(id)
+    if (!o) return null
+    this.perform(o, id)
+    if (o.trait !== 'sleepy' && o.trait !== 'shy') { this.emote('heart', o); if (!o.flip) o.leap = 1 }
+    return [o.x, 1.35, o.z]
+  }
+  /** The signature move of each trait. */
+  private perform(o: Actor, id: number) {
+    if (reducedMotion()) return
+    const wet = this.z!.ground[o.tile] === 3
+    if (o.trait === 'showoff') o.flip = 1
+    else if (o.trait === 'goofball') { if (wet || Math.random() < 0.5) o.spin = 1; else o.roll = 1 }
+    else if (o.trait === 'zoomer') { o.spin = 0.5; o.wait = 0 }
+    else if (o.trait === 'sleepy') { o.nap = 6; o.sign = 0.3 }
+    else if (o.trait === 'cuddler') { o.sign = 0 }
+    else if (o.trait === 'shy') { o.wait = 0; const t = this.wish(o, true); if (t >= 0 && t !== o.tile) this.send(o, id, t) }
+  }
+  /** Where an animal would like to go next, by its trait. -1 stays put. */
+  private wish(o: Actor, any = false): number {
+    const spots = this.spots(o.ex, o.species), mates = [...this.actors.values()].filter((x) => x !== o && x.ex === o.ex), busy = new Set(mates.map((x) => x.tile))
+    const near = (any ? spots : N4[o.tile].filter((t) => spots.includes(t))).filter((t) => !busy.has(t))
+    if (!near.length) return -1
+    const view = this.d?.byId[o.ex]?.spotTiles ?? [], gap = (t: number, to: number[]) => Math.min(...to.map((v) => Math.abs(xOf(t) - xOf(v)) + Math.abs(yOf(t) - yOf(v))))
+    const random = near[Math.floor(Math.random() * near.length)]
+    const best = (to: number[], sign: number) => { const t = near.reduce((a, b) => (gap(b, to) * sign < gap(a, to) * sign ? b : a)); return gap(t, to) * sign < gap(o.tile, to) * sign ? t : -1 }
+    if (o.trait === 'zoomer') {
+      // Keep running the way it was going, so laps look like laps.
+      const ahead = o.tile + Math.round(o.tx - o.fx) + Math.round(o.tz - o.fz) * GW
+      return near.includes(ahead) ? ahead : random
+    }
+    if (o.trait === 'shy' && view.length) return Math.random() < 0.85 ? best(view, -1) : random
+    if (o.trait === 'curious' && view.length) return Math.random() < 0.8 ? best(view, 1) : random
+    if (o.trait === 'cuddler' && mates.length && Math.random() < 0.9) { const t = best(mates.map((x) => x.tile), 1); return gap(o.tile, mates.map((x) => x.tile)) <= 1 ? -1 : t }
+    return random
   }
   /** Everyone in an exhibit jumps for joy, and the people watching cheer. */
   cheer(ex: number) { for (const o of this.actors.values()) if (o.ex === ex) o.leap = 1; for (const g of this.guests) if (g.ex === ex) g.joy = 1 }
@@ -178,14 +256,30 @@ export class Life {
         turn = Math.atan2(Math.sin(turn), Math.cos(turn))
         o.face += turn * Math.min(1, dt * 9)
       } else if ((o.wait -= dt) <= 0) {
-        o.wait = (how === 'swim' ? 0.4 : 1.6) + Math.random() * 3.4
-        const spots = this.spots(o.ex, o.species)
-        const busy = new Set([...this.actors.values()].filter((x) => x !== o && x.ex === o.ex).map((x) => x.tile))
-        const near = N4[o.tile].filter((t) => spots.includes(t) && !busy.has(t))
-        if (near.length && how !== 'still' && !calm) this.send(o, id, near[Math.floor(Math.random() * near.length)])
+        const swim = how === 'swim', r = Math.random()
+        o.wait = o.trait === 'zoomer' ? 0.05 + r * 0.5 : o.trait === 'sleepy' ? 2 + r * 3 : (swim ? 0.4 : 1.6) + r * 3.4
+        const to = how === 'still' || calm ? -1 : this.wish(o)
+        if (to >= 0) { this.send(o, id, to); if (o.trait === 'zoomer') o.dur *= 0.48 }
+        else if (o.trait === 'curious' && !calm) { const v = this.d?.byId[o.ex]?.spotTiles ?? [], t = v[Math.floor(r * v.length)]; if (t !== undefined) o.face = Math.atan2(-(yOf(t) + 0.5 - o.z), xOf(t) + 0.5 - o.x) }
+        else if (o.trait === 'cuddler' && !calm) { const m = [...this.actors.values()].filter((x) => x !== o && x.ex === o.ex).sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z))[0]; if (m) o.face = Math.atan2(-(m.z - o.z), m.x - o.x) }
         else o.face += (Math.random() - 0.5) * 1.6
-        if (mood === 'green' && Math.random() < 0.18) o.leap = Math.max(o.leap, 0.7)
+        if (o.trait === 'sleepy' && to < 0 && !calm) { o.nap = 5 + r * 6; o.wait = o.nap }
+        else if (!calm && mood === 'green' && ((o.trait === 'showoff' && Math.random() < 0.5) || (o.trait === 'goofball' && Math.random() < 0.4))) this.perform(o, id)
+        else if (mood === 'green' && Math.random() < 0.18) o.leap = Math.max(o.leap, 0.7)
       }
+      if (!calm) {
+        o.sign -= dt
+        if (o.sign <= 0) {
+          o.sign = 2.4 + Math.random() * 3
+          if (o.golden) this.emote('spark', o)
+          else if (o.trait === 'sleepy' && o.nap > 0) { this.emote('zzz', o); o.sign = 1.5 }
+          else if (o.trait === 'cuddler' && mood === 'green' && [...this.actors.values()].some((m) => m !== o && m.ex === o.ex && Math.hypot(m.x - o.x, m.z - o.z) < 1.35)) this.emote('heart', o)
+        }
+      }
+      if (o.nap > 0) o.nap = Math.max(0, o.nap - dt)
+      if (o.flip > 0) o.flip = Math.max(0, o.flip - dt * 1.25)
+      if (o.spin > 0) o.spin = Math.max(0, o.spin - dt * 0.9)
+      if (o.roll > 0) o.roll = Math.max(0, o.roll - dt * 1.1)
       const moving = o.hop < 1, wet = this.z!.ground[Math.floor(o.z) * GW + Math.floor(o.x)] === 3
       let y = wet ? -0.2 : 0, pitch = 0
       if (o.species === 'dolphin') {
@@ -199,17 +293,42 @@ export class Life {
       // A soft overshoot as an animal arrives.
       const spring = o.pop < 1 ? 1 + Math.sin(o.pop * Math.PI) * 0.28 : 1
       const breathe = calm ? 1 : 1 + Math.sin(now / 420 + id * 1.7) * 0.018
-      const k = o.size * spring
-      const m = this.dummy
-      m.position.set(o.x, y, o.z)
-      m.rotation.set(0, o.face, pitch)
-      m.scale.set(k, k * breathe, k)
+      const k = o.size * spring, m = this.dummy, ease = (t: number) => t * t * (3 - 2 * t)
+      // Napping animals sink down and breathe slowly.
+      const doze = Math.min(1, o.nap), squash = doze ? 1 - doze * (0.16 + Math.sin(now / 700 + id) * 0.04) : breathe
+      const flip = o.flip > 0 ? ease(1 - o.flip) * Math.PI * 2 : 0, roll = o.roll > 0 ? ease(1 - o.roll) * Math.PI * 2 : 0, spin = o.spin > 0 ? ease(1 - o.spin) * Math.PI * 4 : 0
+      let x = o.x, zz = o.z
+      if (flip || roll) {
+        // Turn about the middle of the body rather than the feet.
+        const mid = 0.3 * k, a = flip || roll, out = Math.sin(a) * mid, face = o.face + spin
+        y += mid * (1 - Math.cos(a)) + Math.sin((1 - (o.flip || o.roll)) * Math.PI) * (flip ? 0.75 : 0.16)
+        if (flip) { x += Math.cos(face) * out; zz -= Math.sin(face) * out } else { x -= Math.sin(face) * out; zz -= Math.cos(face) * out }
+      }
+      m.position.set(x, y, zz)
+      m.rotation.set(roll, o.face + spin, pitch + flip)
+      m.scale.set(k, k * squash, k)
       m.updateMatrix()
-      const herd = this.herd(o.species)
-      if (herd.count < HERD_MAX) herd.setMatrixAt(herd.count++, m.matrix)
+      const herd = this.herd(o.species, o.golden)
+      if (herd.count < herd.instanceMatrix.count) herd.setMatrixAt(herd.count++, m.matrix)
     }
     for (const h of this.herds.values()) { h.visible = h.count > 0; h.instanceMatrix.needsUpdate = true }
+    this.drawSigns(dt)
     this.drawGuests(dt, now, calm)
+  }
+  /** Hearts, Zs and sparkles drift up and shrink away. */
+  private drawSigns(dt: number) {
+    for (const s of Object.values(this.signs)) s.count = 0
+    const m = this.dummy
+    for (const e of this.emotes) {
+      e.age += dt / 1.6
+      const s = this.signs[e.kind], k = Math.min(1, e.age * 6) * Math.min(1, (1 - e.age) * 3)
+      m.position.set(e.x, e.y + e.age * 0.55, e.z)
+      m.rotation.set(-0.5, Math.PI / 4, Math.sin(e.age * 7) * 0.2); m.scale.setScalar(Math.max(0.001, k) * 1.25)
+      m.updateMatrix()
+      s.setMatrixAt(s.count++, m.matrix)
+    }
+    this.emotes = this.emotes.filter((e) => e.age < 1)
+    for (const s of Object.values(this.signs)) { s.visible = s.count > 0; s.instanceMatrix.needsUpdate = true }
   }
 
   private drawGuests(dt: number, now: number, calm: boolean) {

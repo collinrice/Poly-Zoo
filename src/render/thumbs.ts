@@ -1,11 +1,11 @@
 /** Renders each model once into a small picture, so cards and badges match the board. */
 import * as THREE from 'three'
 import { SPECIES } from '../data/species.ts'
-import { animalGeometry } from './animals.ts'
+import { animalGeometry, goldenGeometry } from './animals.ts'
 import { groupPortrait } from './people.ts'
 
 const urls: Record<string, string> = {}
-export const thumb = (id: string) => urls[id] ?? ''
+export const thumb = (id: string, golden = false) => urls[golden ? `${id}*` : id] ?? ''
 
 export function makeThumbs(size = 168) {
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
@@ -41,7 +41,7 @@ export function makeThumbs(size = 168) {
     r.render(scene, cam)
     urls[id] = r.domElement.toDataURL()
   }
-  for (const s of SPECIES) shoot(s.id, animalGeometry(s.id), -0.6)
+  for (const s of SPECIES) { shoot(s.id, animalGeometry(s.id), -0.6); shoot(`${s.id}*`, goldenGeometry(s.id), -0.6) }
   shoot('guests', groupPortrait(), -1.2)
   mat.dispose()
   r.dispose()

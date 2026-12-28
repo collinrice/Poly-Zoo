@@ -1,4 +1,6 @@
 import type { BiomeId } from '../data/species.ts'
+import type { Reward } from '../data/invites.ts'
+import type { TraitId } from '../data/traits.ts'
 
 /** 0 grass, 1 sand, 2 snow, 3 water, 4 tree, 5 rock */
 export type Terrain = 0 | 1 | 2 | 3 | 4 | 5
@@ -10,7 +12,27 @@ export interface Animal {
   name: string
   /** Days until grown. 0 means adult. */
   baby: number
+  trait: TraitId
+  /** A rare golden coat. */
+  golden?: true
 }
+
+/** One morning card, dealt for a certain exhibit and animal. */
+export interface Invite {
+  /** Entry in INVITES. */
+  id: string
+  reward: Reward
+  /** Coins or guests. */
+  n: number
+  ex: number
+  species: string
+  /** The star of the card, and a housemate. */
+  names: [string, string]
+  /** Who moves in, for a card that brings a baby. */
+  trait?: TraitId
+}
+
+export interface Kid { name: string; trait: TraitId; golden: boolean; /** The parent this baby takes after. */ after: string | null }
 
 export interface Exhibit {
   id: number
@@ -31,8 +53,8 @@ export type Phase = 'build' | 'seasonEnd' | 'finale' | 'sandbox'
 export interface SeasonResult { season: number; score: Score; total: number; stars: number }
 
 export interface Zoo {
-  /** Save format. 1 had 8 x 8 plots, 2 had buildings, 3 has neither. */
-  v: 3
+  /** Save format. 1 had 8 x 8 plots, 2 had buildings, 3 had animals without traits. */
+  v: 4
   seed: number
   rng: number
   nextId: number
@@ -62,6 +84,15 @@ export interface Zoo {
   wishesDone: number
   /** Guests on the last day, not counting luck. */
   lastGuests: number
+  /** Two cards waiting for a choice this morning. */
+  morning: [Invite, Invite] | null
+  /** The card that was chosen, while it lasts through the day. */
+  today: Invite | null
+  /** Exhibit whose next baby will be golden, or 0. */
+  rainbow: number
+  /** Days since the last morning cards, and the cards seen lately. */
+  quiet: number
+  dealt: string[]
 }
 
 export type Action =
@@ -77,16 +108,18 @@ export type Action =
   | { type: 'renameAnimal'; ex: number; animal: number; name: string }
   | { type: 'renameZoo'; name: string }
   | { type: 'openGates' }
+  | { type: 'choose'; card: 0 | 1 }
   | { type: 'choosePlot'; biome: BiomeId }
   | { type: 'finishFinale' }
 
-export type Luck = 'feeding' | 'friends' | 'bus' | 'snack' | 'toy'
+export type Luck = 'feeding' | 'friends' | 'bus' | 'visit' | 'snack' | 'toy'
 export type Event =
   | { type: 'coins'; amount: number; tile?: number; ex?: number }
   | { type: 'guests'; ex: number; amount: number }
-  /** A stroke of luck. Feeding, friends and bus count guests, snack and toy count coins. */
+  /** A stroke of luck. Feeding, friends, bus and visit count guests, snack and toy count coins. */
   | { type: 'luck'; kind: Luck; amount: number; ex?: number }
-  | { type: 'birth'; ex: number; names: string[]; species: string; gifts: number }
+  | { type: 'birth'; ex: number; kids: Kid[]; species: string; gifts: number }
+  | { type: 'chosen'; invite: Invite }
   | { type: 'grown'; ex: number; name: string }
   | { type: 'discover'; species: string }
   | { type: 'secret'; species: string }

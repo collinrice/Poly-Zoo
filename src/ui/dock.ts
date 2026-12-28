@@ -11,6 +11,7 @@ import { RESEARCH } from '../data/research.ts'
 import { TERRAINS, TERRAIN_NAMES } from '../sim/types.ts'
 import { thumb } from '../render/thumbs.ts'
 import { faceIcon, icon, needIcon } from './icons.ts'
+import { rewardText } from './sheets.ts'
 
 export const price = (n: number, z: { coins: number }) => `<span class="price ${n > z.coins ? 'short' : ''}">${n}${icon('coin')}</span>`
 
@@ -30,7 +31,7 @@ export function hud(g: Game): string {
     <div class="track"><i class="care" style="width:${pct(s.care)}%"></i><i class="family" style="width:${pct(s.family)}%"></i><i class="crowd" style="width:${pct(crowd)}%"></i>
     ${t.map((x, i) => `<em class="${total >= x ? 'on' : ''}" style="left:${pct(x)}%">${icon(total >= x ? 'star' : 'starOff', i < got ? 'lit' : '')}</em>`).join('')}</div>
     <b class="total">${total}</b>
-  </div>`}`
+  </div>`}${z.today ? `<span class="today ${z.today.reward}">${rewardText(z.today, true).map((t, i) => (i ? t : icon(t))).join('')}</span>` : ''}`
 }
 
 const tool = (act: string, ic: string, label: string, o: { hint?: boolean; on?: boolean; badge?: string; wide?: boolean } = {}) =>

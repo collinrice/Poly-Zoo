@@ -5,7 +5,7 @@ const size = process.argv[3] ?? 'iphone', t = await phone(process.argv[2], size)
 const zoo = (n) => JSON.parse(readFileSync(`${SHOTS}zoos/${n}.json`))
 await t.begin(); await t.open(zoo('s3d9'))
 const measure = () => p.evaluate(() => {
-  const out = { small: [], high: [], wide: [], clipped: [] }, root = game.sheet ? '#sheet' : '#dock'
+  const out = { small: [], high: [], wide: [], clipped: [] }, root = game.sheet === 'research' ? '.treebar' : game.sheet ? '#sheet' : '#dock'
   for (const b of document.querySelectorAll(`${root} button, ${root} input, #coach button`)) {
     const r = b.getBoundingClientRect(), id = b.dataset.act ?? 'input'
     if (!r.width || r.right < 0 || r.left > innerWidth) continue
@@ -31,7 +31,7 @@ await p.evaluate(() => { game.setMode('idle'); game.viewAll(1) }); await t.still
 check(await p.evaluate(() => { const n = [...document.querySelectorAll('.badge b')].map((b) => +b.textContent); return n.length === game.d.list.length && n.reduce((a, b) => a + b, 0) === game.d.guests && [...document.querySelectorAll('.badge b')].every((b) => b.getBoundingClientRect().height > 11) }), `${size} every exhibit shows its guests from far away`)
 await t.shot(`${size}-far`)
 const apart = () => p.evaluate(() => { const r = [...document.querySelectorAll('.badge')].map((b) => b.getBoundingClientRect()); let n = 0; r.forEach((a, i) => r.slice(0, i).forEach((b) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 6 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 6) n++ })); return [n, r.length] })
-await enter('help', () => { game.select(0); const z = structuredClone(game.z); z.exhibits[1].species = null; z.exhibits[1].animals = []; game.z = z; game.refresh(); profile().tips = ['baby', 'land', 'full', 'again', 'shape']; render() })
+await enter('help', () => { game.select(0); const z = structuredClone(game.z); z.exhibits[1].species = null; z.exhibits[1].animals = []; game.z = z; game.refresh(); profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape']; render() })
 await enter('tip', () => { profile().tips = []; render() })
 await enter('path', () => game.setMode('path'))
 await enter('species', () => { game.setMode('idle'); const e = game.z.exhibits[0]; const z = structuredClone(game.z); const x = z.exhibits[0]; x.species = null; x.animals = []; game.z = z; game.select(e.id) })
@@ -44,8 +44,14 @@ await enter('full', () => { game.finish() })
 // The report's button waits where Open gates was, so the thumb never moves.
 const gate = await p.locator('#dock .open').boundingBox(); await t.act('open'); await p.waitForFunction(() => game.sheet === 'day'); await t.wait(500)
 await audit('report in free play'); await t.shot(`${size}-report-free`); const next = await p.locator('#sheet .big.go').boundingBox(), y = gate.y + gate.height / 2
-check(y > next.y && y < next.y + next.height, 'the next day starts under the same thumb'); await t.act('close'); await t.still()
+check(y > next.y && y < next.y + next.height, 'the next day starts under the same thumb'); await t.morning(); await t.still()
 await t.open(zoo('s6d9')); await enter('late season', () => {}); { const [n, all] = await apart(); check(!n, `none of ${all} tags cover each other in a full zoo (${n})`) } await t.act('open'); await p.waitForFunction(() => game.sheet === 'day'); await t.wait(500); await audit('report'); await t.shot(`${size}-report`)
-await t.act('close'); await t.wait(350); await enter('researching', () => { game.z = { ...game.z, research: ['keepers', 'cozy', 'snacks', 'nests'], coins: 100 }; ui.node = 'fever'; game.sheet = 'research'; render() })
+await t.morning(); await t.wait(350); await enter('researching', () => { game.z = { ...game.z, research: ['keepers', 'cozy', 'snacks', 'nests'], coins: 100 }; ui.node = 'fever'; game.sheet = 'research'; render() })
+// The longest cards, reopened alone and under a full report.
+const long = () => { const z = structuredClone(game.z), e = z.exhibits[0], c = (id, reward, n) => ({ id, reward, n, ex: e.id, species: 'snowleopard', names: ['Christopher', 'Alexandria'], trait: 'shy' }); z.morning = [c('nest', 'baby', 0), c('snore', 'guests', 250)]; return z }
+await enter('cards', `game.open((${long})(), 0)`)
+await p.evaluate(`game.sheet = null; game.z = { ...(${long})(), morning: null }; game.refresh(); game.openGates(); game.skipDay()`); await p.waitForFunction(() => !game.running)
+await enter('report with cards', `game.z = (${long})(); game.sheet = 'day'; render()`)
+await t.act('pick:1'); await enter('today', () => {})
 check(!t.errors.length, `no console errors ${t.errors.join('; ')}`)
 await t.browser.close()

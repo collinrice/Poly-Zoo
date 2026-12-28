@@ -9,9 +9,10 @@ import { reduce } from './sim/reduce.ts'
 import { coach, dock, hud } from './ui/dock.ts'
 import { fillScreen, holdStill } from './ui/screen.ts'
 import { FIXED, isInstalled, sheet, ui } from './ui/sheets.ts'
+import { TreeMap, nextUp } from './ui/tree.ts'
 
 const $ = (id: string) => document.getElementById(id)!
-const els = { hud: $('hud'), dock: $('dock'), sheet: $('sheet'), shade: $('shade'), toast: $('toast'), coach: $('coach'), file: $('file') as HTMLInputElement }
+const els = { hud: $('hud'), dock: $('dock'), sheet: $('sheet'), shade: $('shade'), tree: $('tree'), toast: $('toast'), coach: $('coach'), file: $('file') as HTMLInputElement }
 
 fillScreen()
 holdStill()
@@ -20,6 +21,9 @@ makeThumbs()
 const g = new Game($('board') as HTMLCanvasElement, $('layer'))
 
 /* ---------- drawing the interface ---------- */
+const tree = new TreeMap(els.tree)
+/** When the open panel appeared, so a tap meant for what was there before cannot choose something in it. */
+let shownAt = 0
 const last = { hud: '', dock: '', sheet: '', coach: '', id: '' as string | null, guests: 0, zoo: -1 }
 function render() {
   g.guide.tick()
@@ -37,16 +41,26 @@ function render() {
     if (cards) cards.scrollLeft = scroll
   }
   if (c !== last.coach) els.coach.innerHTML = last.coach = c
-  if (g.sheet && s !== last.sheet) {
+  if (s && s !== last.sheet) {
     const scroll = last.id === g.sheet ? els.sheet.querySelector('.scroll')?.scrollTop ?? 0 : 0
     els.sheet.innerHTML = last.sheet = s
     const list = els.sheet.querySelector('.scroll')
     if (list) list.scrollTop = scroll
   }
   if (!g.sheet) last.sheet = ''
+  const map = g.sheet === 'research'
+  if (map) {
+    if (last.id !== 'research') { ui.node = nextUp(g.z); tree.fresh = '' }
+    tree.render(g, ui.node)
+    if (last.id !== 'research') { tree.open(g.z, ui.node); tree.render(g, ui.node) }
+  }
+  if (g.sheet !== last.id) shownAt = performance.now()
   last.id = g.sheet
-  els.sheet.classList.toggle('show', !!g.sheet)
-  els.shade.classList.toggle('show', !!g.sheet && g.sheet !== 'title')
+  els.tree.classList.toggle('show', map)
+  // The board rests while the map covers it.
+  g.stage.covered = map
+  els.sheet.classList.toggle('show', !!g.sheet && !map)
+  els.shade.classList.toggle('show', !!g.sheet && !map && g.sheet !== 'title')
   els.shade.classList.toggle('light', g.sheet === 'day')
   document.body.classList.toggle('fresh', !profile.zoos[profile.active])
   measure()
@@ -86,6 +100,7 @@ function nextToast() {
   toastTimer = window.setTimeout(() => { els.toast.classList.remove('show'); toastTimer = window.setTimeout(nextToast, 160) }, queue.length ? 1100 : 1900)
 }
 g.onChange = render
+tree.onZoom = () => { if (g.sheet === 'research') tree.render(g, ui.node) }
 g.onToast = (t) => { if (queue.at(-1) === t || (toastTimer && els.toast.innerHTML === t)) return; queue.push(t); if (queue.length > 3) queue.shift(); if (!toastTimer) nextToast() }
 
 /* ---------- buttons ---------- */
@@ -95,6 +110,8 @@ const acts: Record<string, (arg: string) => void> = {
   mode: (m) => g.setMode(m as Mode),
   sheet: (id) => { if (!g.running) show(id as SheetId) },
   close: () => {
+    // Cards on the table have to be played.
+    if (g.sheet === 'day' && g.z.morning) return
     if (!profile.zoos[profile.active]) return show('title')
     if (g.z.phase === 'finale' && g.sheet !== 'finale') return show('finale')
     if (g.z.phase === 'seasonEnd') return show('season')
@@ -108,8 +125,10 @@ const acts: Record<string, (arg: string) => void> = {
   demolish: () => { const ex = g.ex; g.setMode('idle'); if (g.act({ type: 'demolish', ex })) g.toast('Removed. Tap Undo to bring it back') },
   adopt: (s) => g.adopt(s),
   paint: (t) => g.setPaint(Number(t) as Terrain),
-  node: (id) => { ui.node = id; render() },
-  research: (id) => g.act({ type: 'research', id }),
+  node: (id) => { ui.node = id; render(); tree.reveal(id) },
+  treeZoom: () => tree.toggle(ui.node),
+  research: (id) => { tree.fresh = id; if (!g.act({ type: 'research', id })) tree.fresh = '' },
+  pick: (i) => { if (performance.now() - shownAt > 450) g.choose(Number(i) as 0 | 1) },
   albumPick: (id) => { ui.albumPick = id; render() },
   send: (id) => { if (g.act({ type: 'send', ex: g.ex, animal: Number(id) }) && !g.z.exhibits.find((e) => e.id === g.ex)?.animals.length) show(null) },
   plot: (b) => g.choosePlot(b as never),
@@ -151,13 +170,17 @@ const CLICK_ONLY = ['backup', 'restore']
 const actAt = (el: Element | null) => el?.closest<HTMLElement>('[data-act]')?.dataset.act ?? ''
 const fire = (act: string) => { const [name, ...arg] = act.split(':'); acts[name]?.(arg.join(':')) }
 let pressed = '', pressX = 0, pressY = 0
-document.addEventListener('pointerdown', (e) => { pressed = actAt(e.target as Element); pressX = e.clientX; pressY = e.clientY })
+document.addEventListener('pointerdown', (e) => {
+  // Pinching the research map never presses what is under the fingers.
+  if (!e.isPrimary && els.tree.contains(e.target as Node)) return void (pressed = '')
+  pressed = actAt(e.target as Element); pressX = e.clientX; pressY = e.clientY
+})
 document.addEventListener('pointercancel', () => { pressed = '' })
 document.addEventListener('pointerup', (e) => {
   if (!pressed || CLICK_ONLY.includes(pressed)) return
-  const act = pressed, moved = Math.hypot(e.clientX - pressX, e.clientY - pressY)
+  const act = pressed, moved = Math.hypot(e.clientX - pressX, e.clientY - pressY), reach = els.tree.contains(e.target as Node) ? 10 : 30
   pressed = ''
-  if (moved < 30 && actAt(document.elementFromPoint(e.clientX, e.clientY)) === act) fire(act)
+  if (moved < reach && actAt(document.elementFromPoint(e.clientX, e.clientY)) === act) fire(act)
 })
 document.addEventListener('click', (e) => {
   const act = actAt(e.target as Element)
@@ -191,7 +214,7 @@ els.sheet.addEventListener('change', (e) => {
   save(); g.refresh()
 })
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (g.sheet) dismiss(); else g.cancelTool() } })
-addEventListener('resize', () => { fillScreen(); measure(); g.viewAll(1) })
+addEventListener('resize', () => { fillScreen(); measure(); g.viewAll(1); if (g.sheet === 'research') tree.open(g.z, ui.node) })
 
 /* ---------- start ---------- */
 const mine = profile.zoos[profile.active] ?? profile.zoos.find(Boolean)

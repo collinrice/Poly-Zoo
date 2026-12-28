@@ -1,5 +1,5 @@
 /** All 24 animals. Each faces +x, stands on y = 0 and fits roughly one tile. */
-import type * as THREE from 'three'
+import * as THREE from 'three'
 import { ball, box, cone, merge, type Part } from './geo.ts'
 
 const INK = 0x2b2622, WHITE = 0xfbf6e9
@@ -179,6 +179,24 @@ export function animalGeometry(id: string): THREE.BufferGeometry {
     g.scale(s, s, s)
     g.computeBoundingBox()
     cache.set(id, g)
+  }
+  return g
+}
+/** The same animal in gold: light parts shine, dark parts turn to bronze, and the eyes stay as they are. */
+export function goldenGeometry(id: string): THREE.BufferGeometry {
+  const key = `${id}*`
+  let g = cache.get(key)
+  if (!g) {
+    g = animalGeometry(id).clone()
+    const c = g.attributes.color, ink = new THREE.Color(INK), dark = new THREE.Color(0xa8650f), mid = new THREE.Color(0xffc21f), light = new THREE.Color(0xfff0a0), v = new THREE.Color()
+    for (let i = 0; i < c.count; i++) {
+      v.fromBufferAttribute(c, i)
+      if (Math.abs(v.r - ink.r) + Math.abs(v.g - ink.g) + Math.abs(v.b - ink.b) < 0.002) continue
+      const l = Math.sqrt(v.r * 0.3 + v.g * 0.59 + v.b * 0.11)
+      if (l < 0.6) v.lerpColors(dark, mid, l / 0.6); else v.lerpColors(mid, light, (l - 0.6) / 0.4)
+      c.setXYZ(i, v.r, v.g, v.b)
+    }
+    cache.set(key, g)
   }
   return g
 }

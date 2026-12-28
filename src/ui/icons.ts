@@ -64,6 +64,10 @@ const P: Record<string, string> = {
   trophy: '<path fill="none" stroke="#d8941c" stroke-width="2.200" d="M7 5H3c0 4 1.500 6.500 5 7M17 5h4c0 4-1.500 6.500-5 7"/><path fill="#ffc936" d="M6.500 2.500h11V9c0 4-2.500 6.500-5.500 6.500S6.500 13 6.500 9z"/><path fill="#d8941c" d="M10.800 15h2.400v3.500h-2.400zM7 18.500h10v3H7z"/>',
   pencil: '<path fill="currentColor" d="M3 21l1.200-5L15.500 4.700l3.800 3.800L8 19.800zM17 3.200l1.300-1.200 3.700 3.700L20.800 7z"/>',
   share: '<path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M12 15V2.500M8 6l4-3.700L16 6M8 10H5.500v11h13V10H16"/>',
+  back: '<path fill="none" stroke="currentColor" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round" d="M14.500 5L7.500 12l7 7"/>',
+  tag: '<path fill="#e9584f" d="M3 4.500A1.500 1.500 0 014.500 3H12l9 9-8.500 8.500a1.500 1.500 0 01-2 0L3 13z"/><circle cx="7.500" cy="7.500" r="1.800" fill="#fff8e2"/><path stroke="#fff8e2" stroke-width="1.800" stroke-linecap="round" d="M10 14.500l4.500-4.500"/>',
+  rainbow: '<g fill="none" stroke-width="2.600"><path stroke="#e9584f" d="M2.500 18.500a9.500 9.500 0 0119 0"/><path stroke="#ffc936" d="M5.200 18.500a6.800 6.800 0 0113.600 0"/><path stroke="#4aa8e0" d="M7.900 18.500a4.100 4.100 0 018.200 0"/></g>',
+  spark: '<path fill="#ffc936" stroke="#a86400" stroke-width="1.200" stroke-linejoin="round" d="M12 1.800l2.600 7.600 7.600 2.600-7.600 2.600L12 22.200l-2.600-7.600L1.800 12l7.600-2.600z"/>',
   plus: '<path stroke="currentColor" stroke-width="3.500" stroke-linecap="round" d="M12 5v14M5 12h14"/>',
   addHome: '<rect x="3" y="3" width="18" height="18" rx="4.500" fill="none" stroke="currentColor" stroke-width="2.200"/><path stroke="currentColor" stroke-width="2.200" stroke-linecap="round" d="M12 8v8M8 12h8"/>',
 }

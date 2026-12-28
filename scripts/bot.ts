@@ -1,5 +1,6 @@
 /** A plain planner that plays like a sensible person: build a rectangle, link a path, fill it. */
 import { BAL } from '../src/data/balance.ts'
+import { GROUP } from '../src/data/invites.ts'
 import { RESEARCH } from '../src/data/research.ts'
 import { SPECIES, SPECIES_BY_ID, type Species } from '../src/data/species.ts'
 import { compute, hasRoom, perSpot, spaceOf } from '../src/sim/derive.ts'
@@ -137,6 +138,8 @@ export function play(seed: number, st: Style, watch?: (z: Zoo) => void): Log {
     if (rnd() < st.focus) turn(z, st, act, rnd)
     if (log.dolphin === 99 && z.exhibits.some((e) => e.species === 'dolphin' && e.animals.length >= 2)) log.dolphin = (z.season - 1) * 15 + z.day
     act({ type: 'openGates' })
+    const cards = z.morning?.map((c) => GROUP[c.reward])
+    if (cards) { const want = Math.max(cards.indexOf('family') >= 0 ? st.family : 0, cards.indexOf('crowd') >= 0 ? st.crowd : 0) > 1 ? (st.family > 1 ? 'family' : 'crowd') : '', i = cards.indexOf(want as never); act({ type: 'choose', card: (i < 0 ? Math.floor(rnd() * 2) : i) as 0 | 1 }) }
     if (log.treeSeason === 99 && z.research.length === RESEARCH.length) log.treeSeason = z.season
   }
   watch?.(z)

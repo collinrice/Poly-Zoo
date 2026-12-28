@@ -21,14 +21,15 @@ export async function phone(url, size = 'iphone', extra = {}) {
     async drag(pts) { await touch('touchStart', pts[0]); for (const q of pts.slice(1)) { await touch('touchMove', q); await p.waitForTimeout(12) } await touch('touchEnd') },
     tile: (i) => p.evaluate((i) => game.stage.screen((i % 40) + 0.5, 0, Math.floor(i / 40) + 0.5), i),
     async stroke(tiles) { const pts = []; for (const i of tiles) pts.push(await t.tile(i)); await t.drag(pts) },
-    act: (a) => p.locator(`[data-act="${a}"]`).first().tap({ timeout: 5000 }),
-    still: () => p.waitForFunction(() => { const s = game.stage, k = [s.x, s.z, s.zoom, s.midY].join(); const same = window.__k === k; window.__k = k; return same && !game.running }, null, { polling: 120 }),
+    act: (a) => p.locator(`[data-act="${a}"]:visible`).first().tap({ timeout: 5000 }),
+    /** Waits for the camera to stop: two equal readings in a row, never one left over from an earlier wait. */
+    still: async () => { await p.evaluate(() => { window.__k = '' }); await p.waitForFunction(() => { const s = game.stage, k = [s.x, s.z, s.zoom, s.midY].join(); const same = window.__k === k; window.__k = k; return same && !game.running }, null, { polling: 120 }) },
     z: () => p.evaluate(() => structuredClone(game.z)),
     shot: (n) => p.screenshot({ path: `${SHOTS}${n}.png` }),
     async open(zoo) { await p.evaluate((z) => game.open(z, 0), zoo); await t.still() },
     /** Opens the gates, skips ahead and turns the page to the next morning. */
     async day() { await t.act('open'); await p.waitForTimeout(60); await t.act('open'); await t.morning() },
-    async morning() { await p.waitForFunction(() => !game.running); if (await p.evaluate(() => game.sheet === 'day')) { await p.waitForTimeout(60); await t.act('close'); await p.waitForFunction(() => !game.sheet) } },
+    async morning() { await p.waitForFunction(() => !game.running); if (await p.evaluate(() => game.sheet === 'day')) { const cards = await p.evaluate(() => !!game.z.morning); await p.waitForTimeout(cards ? 480 : 60); await t.act(cards ? 'pick:0' : 'close'); await p.waitForFunction(() => !game.sheet) } },
     async begin() { await t.act('begin'); await t.act('skipInstall'); await t.still() },
   }
   return t

@@ -8,7 +8,7 @@ for (const seed of [11, 7919, 424242]) {
   let last = '', same = 0, n = 0, far = -1
   for (; await p.evaluate(() => game.guide.on); n++) {
     await p.waitForFunction(() => !game.running); await t.still(); await t.wait(320)
-    if (await p.evaluate(() => !!game.sheet)) { await t.act('close'); await t.wait(350); continue }
+    if (await p.evaluate(() => !!game.sheet)) { if (await p.evaluate(() => game.sheet === 'day')) await t.morning(); else await t.act('close'); await t.wait(350); continue }
     const c = await cue()
     if (!c) break
     const key = JSON.stringify(c)
