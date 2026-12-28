@@ -98,12 +98,14 @@ export class Overlay {
     const scale = Math.min(1, Math.max(0.62, s.zoom / 46))
     const far = s.zoom < 34, size = Math.min(1, Math.max(0.6, s.zoom / 34))
     const tags = [...this.badges.values()].map((b) => { const [x, y] = s.screen(...b.at); return { b, x, y } })
-    // In a crowded zoo, tags that would cover each other step apart a little.
-    for (let round = 0; round < 6; round++) for (let i = 0; i < tags.length; i++) for (let j = 0; j < i; j++) {
+    // In a crowded zoo, tags that would cover each other step apart, sideways first: the zoo is tall and narrow.
+    for (let round = 0, touching = true; touching && round < 60; round++) { touching = false; for (let i = 0; i < tags.length; i++) for (let j = 0; j < i; j++) {
       const p = tags[i], q = tags[j], dx = p.x - q.x, dy = p.y - q.y, ox = ((p.b.w + q.b.w) / 2) * scale - Math.abs(dx), oy = ((p.b.h + q.b.h) / 2) * scale - Math.abs(dy)
-      if (ox <= 0 || oy <= 0) continue
-      if (ox < oy) { const k = (dx < 0 ? -ox : ox) / 2; p.x += k; q.x -= k } else { const k = (dy < 0 ? -oy : oy) / 2; p.y += k; q.y -= k }
-    }
+      if (ox <= 0.5 || oy <= 0.5) continue
+      touching = true
+      if (ox < oy * 2) { const k = (dx < 0 ? -ox : ox) / 2; p.x += k; q.x -= k } else { const k = (dy < 0 ? -oy : oy) / 2; p.y += k; q.y -= k }
+    } }
+    if (far) for (const t of tags) { const half = (t.b.w * scale) / 2; t.x = Math.min(innerWidth - half, Math.max(half, t.x)) }
     for (const { b, x, y } of tags) {
       b.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${scale.toFixed(3)})`
       b.el.classList.toggle('far', far)

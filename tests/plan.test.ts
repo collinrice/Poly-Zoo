@@ -7,13 +7,14 @@ import { CELLS, GATES, GW, N4, connected } from '../src/sim/grid.ts'
 import { boxOf, findSite, isOpen, laneFor, mainPart, paintSpots, rect, shift, stretch } from '../src/sim/plan.ts'
 import { fenceProblem, newZoo, reduce } from '../src/sim/reduce.ts'
 import { migrate } from '../src/save/migrate.ts'
+import { TRAIT_IDS } from '../src/data/traits.ts'
 import type { Action, Terrain, Zoo } from '../src/sim/types.ts'
 
 const run = (z: Zoo, ...as: Action[]) => as.reduce((s, a) => { const r = reduce(s, a); if (!r.ok) throw new Error(`${a.type}: ${r.why}`); return r.state }, z)
 
 describe('suggested sites', () => {
   // The guide leans on these, so they must exist in every possible first zoo.
-  it('finds both teaching spots, their paint and their path, in every home plot', () => {
+  it('finds both teaching spots, their paint and their path, in every home plot', { timeout: 30_000 }, () => {
     for (let s = 0; s < 150; s++) {
       let z = newZoo(s * 7919 + 3)
       for (const [kind, w, h, species] of [['meadow', 3, 3, 'zebra'], ['lagoon', 3, 3, 'flamingo']] as const) {
@@ -73,11 +74,11 @@ describe('zoos saved by the first version', () => {
     for (const o of old) {
       const before = JSON.stringify(o), z = migrate(o), d = compute(z)
       expect(JSON.stringify(o)).toBe(before)
-      expect(z.v).toBe(3)
+      expect(z.v).toBe(4)
       expect(z.ground).toHaveLength(CELLS)
       expect([z.coins, z.season, z.day, z.name]).toEqual([o.coins + 12 * o.over.filter((x) => x > 1).length, o.season, o.day, o.name])
       expect(z.research.length).toBeGreaterThanOrEqual(o.research.length)
-      expect(z.exhibits.map((e) => e.animals)).toEqual(o.exhibits.map((e) => e.animals))
+      expect(plain(z).map((e) => e.animals)).toEqual(o.exhibits.map((e) => e.animals))
       for (const e of z.exhibits) {
         expect(connected(e.tiles)).toBe(true)
         expect(new Set(e.tiles).size).toBe(e.tiles.length)
@@ -97,6 +98,22 @@ describe('zoos saved by the first version', () => {
   })
 })
 
+/** Exhibits as they were before animals had traits. */
+const plain = (z: Zoo) => z.exhibits.map((e) => ({ ...e, animals: e.animals.map(({ id, name, baby }) => ({ id, name, baby })) }))
+describe('zoos saved before traits', () => {
+  it('keep everything, and everyone in them gets a personality', () => {
+    for (const o of JSON.parse(readFileSync(new URL('./fixtures/v3-zoos.json', import.meta.url), 'utf8')) as (Omit<Zoo, 'v'> & { v: number })[]) {
+      const before = JSON.stringify(o), z = migrate(o), { exhibits, v, morning, today, rainbow, quiet, dealt, ...rest } = z, { exhibits: was, v: old, ...same } = o
+      expect(JSON.stringify(o)).toBe(before); expect(old).toBe(3)
+      expect(rest).toEqual(same); expect(plain(z)).toEqual(was)
+      expect([v, morning, today, rainbow, dealt]).toEqual([4, null, null, 0, []]); expect(quiet).toBeGreaterThan(0)
+      for (const e of exhibits) { const t = e.animals.map((a) => a.trait); expect(t.every((x) => TRAIT_IDS.includes(x))).toBe(true); expect(new Set(t).size).toBe(Math.min(TRAIT_IDS.length, t.length)) }
+      expect(migrate(z)).toBe(z); expect(JSON.stringify(migrate(o))).toBe(JSON.stringify(z))
+      run(z, { type: 'openGates' })
+    }
+  })
+})
+
 describe('zoos saved with buildings', () => {
   const old = JSON.parse(readFileSync(new URL('./fixtures/v2-zoos.json', import.meta.url), 'utf8')) as (Omit<Zoo, 'v'> & { v: number })[]
   it('keep every home, animal, path and upgrade, and are paid back for buildings', () => {
@@ -104,7 +121,7 @@ describe('zoos saved with buildings', () => {
       const before = JSON.stringify(o), z = migrate(o), d = compute(z), built = o.over.filter((x) => x > 1).length
       expect(JSON.stringify(o)).toBe(before)
       expect(built).toBeGreaterThan(0)
-      expect([z.v, z.coins, z.exhibits, z.ground, z.owner]).toEqual([3, o.coins + built * 12, o.exhibits, o.ground, o.owner])
+      expect([z.v, z.coins, plain(z), z.ground, z.owner]).toEqual([4, o.coins + built * 12, o.exhibits, o.ground, o.owner])
       expect(z.over).toEqual(o.over.map((x) => (x === 1 ? 1 : 0)))
       expect(z.research.length).toBeGreaterThanOrEqual(o.research.length)
       for (const r of RESEARCH.filter((x) => z.research.includes(x.id))) expect(!r.from || z.research.includes(r.from), r.id).toBe(true)

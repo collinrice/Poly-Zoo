@@ -1,12 +1,14 @@
 import { BAL } from '../data/balance.ts'
 import { BIOMES, CHOICE_BIOMES } from '../data/biomes.ts'
 import { NAMES, ZOO_PLACES, ZOO_WORDS } from '../data/names.ts'
+import { GROUP, INVITES, type InviteDef } from '../data/invites.ts'
 import { RESEARCH_BY_ID } from '../data/research.ts'
 import { SPECIES_BY_ID, type BiomeId, type Species } from '../data/species.ts'
+import { TRAIT_IDS, traitFor } from '../data/traits.ts'
 import { TUTORIAL, WISHES } from '../data/wishes.ts'
 import { compute, hasRoom, spaceOf, tilesFor } from './derive.ts'
 import { CELLS, GATES, N4, PLOT, SLOTS, at, connected, inGrid, slotTiles, startPath, xOf, yOf } from './grid.ts'
-import type { Action, Animal, Event, Exhibit, Score, Terrain, Zoo } from './types.ts'
+import type { Action, Animal, Event, Exhibit, Invite, Kid, Score, Terrain, Zoo } from './types.ts'
 
 export type Result = { ok: true; state: Zoo; events: Event[] } | { ok: false; why: string }
 
@@ -71,10 +73,11 @@ function addPlot(z: Zoo, biome: Exclude<BiomeId, 'secret'>) {
 
 export function newZoo(seed: number): Zoo {
   const z: Zoo = {
-    v: 3, seed, rng: seed | 0, nextId: 1, name: '', season: 1, day: 1, phase: 'build', coins: BAL.startCoins,
+    v: 4, seed, rng: seed | 0, nextId: 1, name: '', season: 1, day: 1, phase: 'build', coins: BAL.startCoins,
     plots: [], offer: [], ground: Array(CELLS).fill(-1), over: Array(CELLS).fill(0), owner: Array(CELLS).fill(0),
     exhibits: [], research: [], births: 0, usedNames: [], seen: [], secrets: [],
     score: { care: 0, family: 0, crowd: 0 }, results: [], wish: null, wishesDone: 0, lastGuests: 0,
+    morning: null, today: null, rainbow: 0, quiet: BAL.cardChance.length, dealt: [],
   }
   addPlot(z, 'home')
   z.name = `${pick(z, ZOO_WORDS)} ${pick(z, ZOO_PLACES)}`
@@ -87,13 +90,15 @@ export const available = (z: Zoo, s: Species) => (s.biome === 'secret' ? z.secre
 /** Price of one animal for an exhibit. Prices grow with the zoo, and with every other home the species already has. */
 export const priceOf = (z: Zoo, speciesId: string, ex: number | null) => {
   const homes = z.exhibits.filter((e) => e.species === speciesId && e.id !== ex).length
-  return Math.round(SPECIES_BY_ID[speciesId].cost * BAL.priceByPlots[z.plots.length - 1] * (1 + homes * BAL.sameAgain))
+  const full = Math.round(SPECIES_BY_ID[speciesId].cost * BAL.priceByPlots[z.plots.length - 1] * (1 + homes * BAL.sameAgain))
+  return z.today?.reward === 'sale' ? Math.ceil(full / 2) : full
 }
 /** Chance that a baby comes on this day of waiting. */
 export const babyChance = (z: Zoo, day: number) => BAL.babyChance[Math.min(day - 1 + (z.research.includes('nests') ? 1 : 0), BAL.babyChance.length - 1)]
 export const refund = (cost: number) => Math.floor(cost / 2)
 export const sendPrice = (speciesId: string) => refund(SPECIES_BY_ID[speciesId].cost)
-export const demolishRefund = (e: Exhibit) => refund(e.tiles.length * BAL.tileCost + (e.species ? SPECIES_BY_ID[e.species].cost * e.animals.length : 0))
+/** Half of what a home cost. Fences that keepers put up for free pay nothing back. */
+export const demolishRefund = (z: Zoo, e: Exhibit) => refund((z.research.includes('handy') ? 0 : e.tiles.length * BAL.tileCost) + (e.species ? SPECIES_BY_ID[e.species].cost * e.animals.length : 0))
 /** Fencing costs a coin for every tile gained. Moving a home is free. */
 export const fenceCost = (z: Zoo, tiles: number, ex: number | null) => (z.research.includes('handy') ? 0 : Math.max(0, tiles - (z.exhibits.find((e) => e.id === ex)?.tiles.length ?? 0)) * BAL.tileCost)
 export const paintCost = (z: Zoo) => (z.research.includes('keepers') ? 0 : BAL.tileCost)
@@ -215,9 +220,10 @@ export function applyTo(z: Zoo, a: Action): Event[] {
     }
     case 'demolish': {
       const e = exhibit(z, a.ex)
-      gain(z, demolishRefund(e), ev, { tile: e.tiles[0] })
+      gain(z, demolishRefund(z, e), ev, { tile: e.tiles[0] })
       for (const t of e.tiles) z.owner[t] = 0
       z.exhibits = z.exhibits.filter((x) => x !== e)
+      if (z.rainbow === e.id) z.rainbow = 0
       break
     }
     case 'adopt': {
@@ -228,7 +234,7 @@ export function applyTo(z: Zoo, a: Action): Event[] {
       if (e.animals.length ? !hasRoom(z, e) : spaceOf(z, s) > e.tiles.length) refuse('Needs a bigger exhibit')
       pay(z, priceOf(z, s.id, e.id), ev, { ex: e.id })
       e.species = a.species
-      e.animals.push({ id: z.nextId++, name: nextName(z), baby: 0 })
+      e.animals.push({ id: z.nextId, name: nextName(z), baby: 0, trait: traitFor(z.seed, z.nextId++, e.animals.map((x) => x.trait)) })
       discover(z, a.species, ev)
       break
     }
@@ -238,7 +244,7 @@ export function applyTo(z: Zoo, a: Action): Event[] {
       if (i < 0) refuse('No animal there')
       e.animals.splice(i, 1)
       gain(z, sendPrice(e.species!), ev, { ex: e.id })
-      if (!e.animals.length) { e.species = null; e.nest = 0; e.greenDays = 0 }
+      if (!e.animals.length) { e.species = null; e.nest = 0; e.greenDays = 0; if (z.rainbow === e.id) z.rainbow = 0 }
       break
     }
     case 'paint': {
@@ -278,6 +284,19 @@ export function applyTo(z: Zoo, a: Action): Event[] {
     }
     case 'renameZoo': z.name = a.name.trim().slice(0, 24) || z.name; return ev
     case 'openGates': openGates(z, ev); break
+    case 'choose': {
+      const c = z.morning?.[a.card] ?? refuse('Nothing to choose'), e = z.exhibits.find((x) => x.id === c.ex)
+      z.morning = null
+      ev.push({ type: 'chosen', invite: c })
+      if (c.reward === 'coins') gain(z, c.n, ev, { ex: c.ex })
+      else if (c.reward === 'rainbow') z.rainbow = c.ex
+      else if (c.reward !== 'join') z.today = c
+      else if (e?.species === c.species) {
+        e.animals.push({ id: z.nextId++, name: c.names[0], baby: BAL.growDays, trait: c.trait! })
+        z.score.family += BAL.score.baby
+      }
+      break
+    }
     case 'choosePlot': {
       if (z.phase !== 'seasonEnd' || !z.offer.includes(a.biome)) refuse('Not on offer')
       addPlot(z, a.biome as Exclude<BiomeId, 'secret'>)
@@ -298,12 +317,50 @@ export function applyTo(z: Zoo, a: Action): Event[] {
   return ev
 }
 
+/** Two morning cards: often about the traits of animals in the zoo, and always with different kinds of reward. */
+function deal(z: Zoo): [Invite, Invite] | null {
+  const d = compute(z), options: { def: InviteDef; e: Exhibit; star: Animal }[] = []
+  const hosts = z.exhibits.filter((e) => d.byId[e.id].face === 'green' && d.byId[e.id].guests)
+  for (const def of INVITES) {
+    if (z.dealt.includes(def.id)) continue
+    const fits = hosts.flatMap((e) => {
+      const i = d.byId[e.id]
+      if (def.reward === 'baby' && (i.adults < 2 || i.full)) return []
+      if (def.reward === 'join' && !hasRoom(z, e)) return []
+      if (def.reward === 'rainbow' && (!i.canBreed || z.rainbow || e.animals.some((a) => a.golden))) return []
+      return e.animals.filter((a) => (!def.trait || a.trait === def.trait) && (def.reward !== 'baby' || !a.baby)).map((star) => ({ def, e, star }))
+    })
+    if (fits.length) options.push(pick(z, fits))
+  }
+  const draw = (list: typeof options) => { let r = rand(z) * list.reduce((n, o) => n + o.def.weight, 0); return list.find((o) => (r -= o.def.weight) < 0) ?? list[list.length - 1] }
+  const a = draw(options), other = a ? options.filter((o) => GROUP[o.def.reward] !== GROUP[a.def.reward]) : []
+  if (!a || !other.length) return null
+  // The second card is about someone else whenever it can be.
+  const apart = other.filter((o) => o.e !== a.e), b = draw(apart.length ? apart : other)
+  z.dealt = [...z.dealt, a.def.id, b.def.id].slice(-8)
+  const card = ({ def, e, star }: (typeof options)[0]): Invite => {
+    const mates = e.animals.filter((x) => x !== star && (def.reward !== 'baby' || !x.baby)), c = BAL.card
+    const n = def.reward === 'coins' ? Math.max(c.minCoins, Math.round((d.guests * c.coins) / 5) * 5) : def.reward === 'guests' ? Math.max(c.minGuests, Math.round(d.guests * c.guests)) : 0
+    const it: Invite = { id: def.id, reward: def.reward, n, ex: e.id, species: e.species!, names: [star.name, mates.length ? pick(z, mates).name : star.name] }
+    if (def.reward === 'join') { it.names = [nextName(z), star.name]; it.trait = pick(z, TRAIT_IDS) }
+    return it
+  }
+  return [card(a), card(b)]
+}
+/** A new day begins, now and then with two cards to choose from. */
+function nextDay(z: Zoo) {
+  z.day++
+  if (z.season === 1 && z.day < BAL.cardsFromDay) return
+  if (rand(z) < BAL.cardChance[Math.min(++z.quiet, BAL.cardChance.length - 1)] && (z.morning = deal(z))) z.quiet = 0
+}
+
 /** How many of `n` people do something that each does with this chance. */
 const some = (z: Zoo, n: number, chance: number) => { let k = 0; for (let i = 0; i < n; i++) if (rand(z) < chance) k++; return k }
 
 function openGates(z: Zoo, ev: Event[]) {
   const d = compute(z), has = (id: string) => z.research.includes(id), luck = BAL.luck
-  const before = { ...z.score }
+  const before = { ...z.score }, today = z.today
+  z.morning = z.today = null
   let guests = d.guests
   for (const i of d.list) if (i.guests) ev.push({ type: 'guests', ex: i.id, amount: i.guests })
   if (has('feeding')) for (const i of d.list) if (i.guests && i.face === 'green' && rand(z) < (has('famous') ? luck.famous : luck.feeding)) {
@@ -312,6 +369,7 @@ function openGates(z: Zoo, ev: Event[]) {
   }
   if (has('friends')) { const n = some(z, guests, luck.friend); guests += n; if (n) ev.push({ type: 'luck', kind: 'friends', amount: n }) }
   if (has('bus') && guests && rand(z) < luck.bus) { ev.push({ type: 'luck', kind: 'bus', amount: guests }); guests *= 2 }
+  if (today?.reward === 'guests' && guests) { guests += today.n; ev.push({ type: 'luck', kind: 'visit', amount: today.n, ex: today.ex }) }
   const snacks = has('snacks') ? some(z, guests, luck.snack) : 0, toys = has('toys') ? some(z, guests, luck.toy) * luck.toyCoins : 0
   if (snacks) ev.push({ type: 'luck', kind: 'snack', amount: snacks })
   if (toys) ev.push({ type: 'luck', kind: 'toy', amount: toys })
@@ -325,21 +383,26 @@ function openGates(z: Zoo, ev: Event[]) {
     const i = d.byId[e.id]
     e.greenDays = i.face === 'green' ? e.greenDays + 1 : 0
     for (const a of e.animals) if (a.baby && --a.baby === 0) ev.push({ type: 'grown', ex: e.id, name: a.name })
-    if (i.face !== 'green') { e.nest = 0; continue }
-    if (!i.canBreed) continue
-    if (rand(z) >= babyChance(z, ++e.nest)) continue
+    // A baby that was promised this morning comes no matter what.
+    if (today?.reward !== 'baby' || today.ex !== e.id || i.adults < 2) {
+      if (i.face !== 'green') { e.nest = 0; continue }
+      if (!i.canBreed) continue
+      if (rand(z) >= babyChance(z, ++e.nest)) continue
+    }
     e.nest = 0
-    const names: string[] = []
+    const kids: Kid[] = [], parents = e.animals.filter((a) => !a.baby), gold = parents.some((a) => a.golden) ? BAL.goldenParent : BAL.golden
     for (let n = has('twins') && rand(z) < BAL.twins ? 2 : 1; n > 0; n--) {
-      const name = nextName(z)
-      names.push(name)
-      e.animals.push({ id: z.nextId++, name, baby: BAL.growDays })
+      const parent = pick(z, parents), after = rand(z) < BAL.takesAfter, trait = after ? parent.trait : pick(z, TRAIT_IDS)
+      const golden = rand(z) < gold || z.rainbow === e.id, name = nextName(z)
+      if (z.rainbow === e.id) z.rainbow = 0
+      kids.push({ name, trait, golden, after: after ? parent.name : null })
+      e.animals.push({ id: z.nextId++, name, baby: BAL.growDays, trait, ...(golden && { golden: true as const }) })
     }
     z.births++
-    z.score.family += BAL.score.baby * names.length
-    const gifts = has('gifts') ? names.reduce((n) => n + BAL.gift + Math.floor(rand(z) * (BAL.giftMore + 1)), 0) : 0
+    z.score.family += BAL.score.baby * kids.length
+    const gifts = has('gifts') ? kids.reduce((n) => n + BAL.gift + Math.floor(rand(z) * (BAL.giftMore + 1)), 0) : 0
     gain(z, gifts, ev, { ex: e.id })
-    ev.push({ type: 'birth', ex: e.id, names, species: e.species!, gifts })
+    ev.push({ type: 'birth', ex: e.id, kids, species: e.species!, gifts })
   }
 
   const greenLong = z.exhibits.length >= 5 && z.exhibits.every((e) => e.greenDays >= 3)
@@ -353,8 +416,7 @@ function openGates(z: Zoo, ev: Event[]) {
   })
   ev.push({ type: 'dayEnd', guests, income })
 
-  if (z.phase === 'sandbox') { z.day++; return }
-  if (z.day < BAL.daysPerSeason) { z.day++; return }
+  if (z.phase === 'sandbox' || z.day < BAL.daysPerSeason) return nextDay(z)
   const total = totalScore(z.score)
   const result = { season: z.season, score: { ...z.score }, total, stars: starsFor(z.season, total) }
   z.results.push(result)

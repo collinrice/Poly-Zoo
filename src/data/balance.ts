@@ -14,6 +14,11 @@ export const BAL = {
   babyChance: [0, 0.15, 0.3, 0.45, 0.7, 1],
   /** How often a birth is twins, with that upgrade. */
   twins: 0.3,
+  /** How often a baby takes after a parent. */
+  takesAfter: 0.6,
+  /** How often a baby is born golden, and how often with a golden parent. */
+  golden: 0.04,
+  goldenParent: 0.2,
   growDays: 3,
   /** Extra guests per baby with Baby Fever. */
   fever: 6,
@@ -23,8 +28,14 @@ export const BAL = {
   /** Everyday luck. Chances are per guest, except feeding (per happy exhibit) and the bus (per day). */
   luck: { snack: 0.2, toy: 0.04, toyCoins: 5, friend: 0.1, feeding: 0.08, famous: 0.24, bus: 0.2 },
   researchFromDay: 3,
+  /** Morning cards begin on this day of the first season. */
+  cardsFromDay: 4,
+  /** Chance of cards on each day since the last ones. It averages three days. */
+  cardChance: [0, 0, 0.35, 0.6, 1],
+  /** Coins and guests on a card, as a share of a normal day's guests, and the least they can be. */
+  card: { coins: 0.5, minCoins: 10, guests: 0.3, minGuests: 4 },
   score: { care: 1, baby: 3, species: 6, guestsPerPoint: 12 },
   /** Season score that earns 3 stars. */
-  target: [85, 215, 390, 590, 800, 1050],
+  target: [90, 240, 440, 670, 910, 1190],
   starSteps: [0.35, 0.65, 1, 1.22, 1.5],
 }

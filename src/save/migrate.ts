@@ -3,18 +3,20 @@ import { BAL } from '../data/balance.ts'
 import { BIOMES } from '../data/biomes.ts'
 import { RESEARCH, RESEARCH_BY_ID } from '../data/research.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
+import { traitFor } from '../data/traits.ts'
 import { linkedPaths } from '../sim/derive.ts'
 import { CELLS, GATES, GW, N4, PLOT, at, slotTiles } from '../sim/grid.ts'
 import { isOpen, laneFor, paintSpots } from '../sim/plan.ts'
 import type { Terrain, Zoo } from '../sim/types.ts'
 
 type OldZoo = Omit<Zoo, 'v'> & { v: number }
+const V = 4 as const
 
 /** Version 1 had 8 x 8 plots on a 32 x 24 grid. Each one lands in the middle of a 10 x 10 plot. */
 function widen(old: OldZoo): Zoo {
   const W = 32, H = 24, P = 8
   const move = (t: number) => { const x = t % W, y = Math.floor(t / W); return at(Math.floor(x / P) * PLOT + 1 + (x % P), Math.floor(y / P) * PLOT + 1 + (y % P)) }
-  const z: Zoo = { ...structuredClone(old), v: 3, ground: Array(CELLS).fill(-1), over: Array(CELLS).fill(0), owner: Array(CELLS).fill(0) }
+  const z: Zoo = { ...structuredClone(old), v: V, ground: Array(CELLS).fill(-1), over: Array(CELLS).fill(0), owner: Array(CELLS).fill(0) }
   z.plots.forEach((b, slot) => { for (const t of slotTiles(slot)) z.ground[t] = BIOMES[b as 'home'].base; z.over[GATES[slot]] = 1 })
   for (let t = 0; t < W * H; t++) if (old.ground[t] >= 0) { const n = move(t); z.ground[n] = old.ground[t]; z.over[n] = old.over[t]; z.owner[n] = old.owner[t] }
   for (const e of z.exhibits) e.tiles = e.tiles.map(move)
@@ -55,7 +57,7 @@ const NOW: Record<string, string> = {
   snack: 'snacks', wide: 'wide', souvenirs: 'toys', treats: 'friends', gate: 'bus',
 }
 function clearBuildings(old: OldZoo): Zoo {
-  const z: Zoo = { ...structuredClone(old), v: 3 }, own = new Set(old.research.map((id) => NOW[id]))
+  const z: Zoo = { ...structuredClone(old), v: V }, own = new Set(old.research.map((id) => NOW[id]))
   // An upgrade is never left hanging: whatever leads up to it comes free.
   for (const id of [...own]) for (let n = RESEARCH_BY_ID[id].from; n; n = RESEARCH_BY_ID[n].from) own.add(n)
   z.research = RESEARCH.map((n) => n.id).filter((id) => own.has(id))
@@ -64,4 +66,11 @@ function clearBuildings(old: OldZoo): Zoo {
   return z
 }
 
-export const migrate = (z: OldZoo): Zoo => (z.v === 1 ? widen(clearBuildings(z)) : z.v === 2 ? clearBuildings(z) : (z as Zoo))
+/** Up to version 3, animals had names but no traits, and mornings had no cards. */
+function meetEveryone(old: OldZoo): Zoo {
+  const z: Zoo = { ...structuredClone(old), v: V, morning: null, today: null, rainbow: 0, quiet: BAL.cardChance.length, dealt: [] }
+  for (const e of z.exhibits) e.animals.forEach((a, i) => { a.trait = traitFor(z.seed, a.id, e.animals.slice(0, i).map((x) => x.trait)) })
+  return z
+}
+
+export const migrate = (z: OldZoo): Zoo => (z.v === V ? (z as Zoo) : meetEveryone(z.v === 1 ? widen(clearBuildings(z)) : z.v === 2 ? clearBuildings(z) : z))

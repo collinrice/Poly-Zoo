@@ -103,6 +103,7 @@ const LAST = STEPS.length
 
 /** One-time tips after the walkthrough. */
 const TIPS: { id: string; when: (g: Game) => boolean; text: (g: Game) => string }[] = [
+  { id: 'trait', when: (g) => g.z.exhibits.some((e) => e.animals.length), text: () => 'Every animal has a personality. Open a home, then tap one to say hello.' },
   { id: 'baby', when: (g) => g.d.list.some((i) => i.babies), text: () => 'A baby! Tap its exhibit, then Family, to see its name or change it. It grows up in 3 days.' },
   { id: 'land', when: (g) => g.z.plots.length > 1, text: () => 'New land! Drag to look around. Pinch to zoom, or tap Closer.' },
   { id: 'shape', when: (g) => g.z.exhibits.length > 2, text: () => 'Homes can be any shape. Tap an exhibit, then Edit fence, to move it or draw it bigger.' },

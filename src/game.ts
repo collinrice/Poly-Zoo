@@ -1,6 +1,7 @@
 /** Connects the rules, the board and the interface. */
 import { BAL } from './data/balance.ts'
 import { SPECIES_BY_ID } from './data/species.ts'
+import { TRAITS } from './data/traits.ts'
 import { WISHES } from './data/wishes.ts'
 import { Board, FORECOURT, forecourtSides, hasForecourt } from './render/board.ts'
 import { Life } from './render/life.ts'
@@ -15,6 +16,7 @@ import { fenceProblem, newZoo, reduce } from './sim/reduce.ts'
 import { type Action, type Event, type Terrain, type Zoo } from './sim/types.ts'
 import { profile, recordSeason, recordZoo, save } from './save/store.ts'
 import { Overlay, exhibitAnchor, type Anchor } from './ui/overlay.ts'
+import { rewardText } from './ui/sheets.ts'
 import { icon } from './ui/icons.ts'
 
 export type Mode = 'idle' | 'fence' | 'path' | 'erase' | 'exhibit'
@@ -80,7 +82,8 @@ export class Game {
     this.z = z; this.history = []; this.mode = 'idle'; this.ex = 0; this.paint = null; this.outline.clear();
     this.over.clear()
     this.shownCoins = z.coins
-    this.sheet = z.phase === 'seasonEnd' ? 'season' : z.phase === 'finale' ? 'season' : null
+    this.report = null
+    this.sheet = z.phase === 'seasonEnd' || z.phase === 'finale' ? 'season' : z.morning ? 'day' : null
     this.refresh(true)
     this.viewAll(1)
   }
@@ -178,6 +181,7 @@ export class Game {
     }
   }
   private announce(e: Event) {
+    if (e.type === 'birth') for (const k of e.kids) if (k.golden && !profile.golden.includes(e.species)) { profile.golden.push(e.species); save() }
     if (e.type === 'wish') { this.toast(`${icon('check')} ${this.guide.on ? 'Nice work' : 'Wish granted'} <b>+${e.wish.reward}</b>${icon('coin')}`) }
     if (e.type === 'discover' && !profile.album.includes(e.species)) {
       profile.album.push(e.species); save()
@@ -326,9 +330,16 @@ export class Game {
     const t = this.tileAt(x, y), low = this.tileAt(x, y + this.stage.zoom * 0.35)
     if (this.mode === 'fence') return this.bring(t)
     const hit = (t >= 0 && this.z.owner[t]) || (low >= 0 && !this.z.over[t] && this.z.owner[low]) || 0
-    if (hit) { if (hit !== this.ex) this.select(hit); else this.life.cheer(hit); this.stage.wake() } else if (this.mode === 'exhibit') this.select(0)
+    if (hit) { if (hit !== this.ex) this.select(hit); else this.greet(x, y); this.stage.wake() } else if (this.mode === 'exhibit') this.select(0)
     // Tapping bare land offers a new exhibit right there.
     else if (this.mode === 'idle' && t >= 0 && isOpen(this.z, t) && this.guide.allows('fence')) { this.startFence([xOf(t) + 0.5, yOf(t) + 0.5]); this.opened = performance.now() }
+  }
+  /** A tap in an open home says hello to the nearest animal, which shows its trait. */
+  private greet(x: number, y: number) {
+    const id = this.life.near(this.ex, x, y, (a, b, c) => this.stage.screen(a, b, c), Math.max(40, this.stage.zoom * 0.9))
+    const a = this.z.exhibits.find((e) => e.id === this.ex)?.animals.find((n) => n.id === id), at = a && this.life.greet(id)
+    if (!a || !at) return this.life.cheer(this.ex)
+    this.over.pop(at, `${a.golden ? icon('spark') : ''}<b>${esc(a.name)}</b><em>${TRAITS[a.trait].name}</em>`, 'hello', 'hello')
   }
   private opened = 0
   /** A tap on open land brings the outline over. */
@@ -482,7 +493,7 @@ export class Game {
     }))
     // A lucky day shows where it happened: at the exhibit being fed, or at the gate.
     luck.forEach((e, i) => this.later((1350 + i * Math.min(120, 450 / luck.length)) * k, () => {
-      this.over.pop(e.ex ? this.anchor(e.ex) : gate, `${icon({ feeding: 'bucket', friends: 'friends', bus: 'bus', snack: 'snack', toy: 'balloon' }[e.kind])}+${e.amount}`, e.kind === 'snack' || e.kind === 'toy' ? 'gain' : 'guests')
+      this.over.pop(e.ex ? this.anchor(e.ex) : gate, `${icon({ feeding: 'bucket', friends: 'friends', bus: 'bus', visit: 'guest', snack: 'snack', toy: 'balloon' }[e.kind])}+${e.amount}`, e.kind === 'snack' || e.kind === 'toy' ? 'gain' : 'guests')
       if (e.ex) this.life.cheer(e.ex)
       this.shownCoins = coins += e.amount
       this.onChange()
@@ -491,7 +502,7 @@ export class Game {
       this.shownCoins = this.z.coins
       this.refresh()
       for (const e of r.events) {
-        if (e.type === 'birth') { this.over.pop(this.anchor(e.ex), `${icon('baby')}${e.names.map(esc).join(' & ')}`, 'birth'); this.life.cheer(e.ex) }
+        if (e.type === 'birth') { this.over.pop(this.anchor(e.ex), `${icon(e.kids.some((k) => k.golden) ? 'spark' : 'baby')}${e.kids.map((k) => esc(k.name)).join(' & ')}`, 'birth'); this.life.cheer(e.ex) }
         // The report tells the rest, so nothing is said twice.
         if (end || !this.report!.stories.some((s) => s.about === e.type)) this.announce(e)
       }
@@ -502,6 +513,19 @@ export class Game {
       this.sheet = end ? 'season' : 'day'
       this.refresh()
     })
+  }
+  /** Plays one of the two morning cards. */
+  choose(card: 0 | 1) {
+    const c = this.z.morning?.[card]
+    if (!c || this.running) return
+    this.sheet = null
+    if (!this.act({ type: 'choose', card }, false)) return
+    const p = SPECIES_BY_ID[c.species], [ic, text] = rewardText(c, true), name = esc(c.names[0])
+    // What lasts all day is shown under the top bar instead.
+    const news = { join: `${name} moved in with the ${p.plural}`, rainbow: `The next baby ${p.name.toLowerCase()} will be golden`, coins: text } as Partial<Record<typeof c.reward, string>>
+    this.life.cheer(c.ex)
+    if (c.reward === 'join') this.over.pop(this.anchor(c.ex), `${icon('baby')}${name}`, 'birth')
+    if (news[c.reward]) this.toast(`${icon(ic)} ${news[c.reward]}`)
   }
   /** Light swings from morning to evening gold, then back. */
   private daylight() {

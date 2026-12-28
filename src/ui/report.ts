@@ -1,12 +1,12 @@
 /** The card between two days: what changed, and the one or two things worth remembering. */
-import { BAL } from '../data/balance.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
+import { TRAITS } from '../data/traits.ts'
 import { derive } from '../sim/derive.ts'
 import { starTargets, totalScore } from '../sim/reduce.ts'
 import type { Event, Zoo } from '../sim/types.ts'
 import { advise } from './advice.ts'
 
-export interface Story { about?: 'secret' | 'wish'; species?: string; icon?: string; title: string; text: string; tone: 'good' | 'care' }
+export interface Story { about?: 'secret' | 'wish'; species?: string; golden?: boolean; icon?: string; title: string; text: string; tone: 'good' | 'care' }
 export interface DayReport {
   day: number; season: number; sandbox: boolean
   guests: number
@@ -30,16 +30,20 @@ export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
   const d = derive(after), stories: Story[] = []
 
   for (const e of of('secret')) stories.push({ about: 'secret', species: e.species, title: `Surprise! ${cap(SPECIES_BY_ID[e.species].plural)}`, text: 'A secret animal wants to move in.', tone: 'good' })
-  const births = of('birth'), names = births.flatMap((b) => b.names), gifts = births.reduce((n, b) => n + b.gifts, 0)
-  if (names.length) {
-    const kinds = new Set(births.map((b) => b.species)), s = SPECIES_BY_ID[births[0].species]
+  const births = of('birth'), kids = births.flatMap((b) => b.kids), names = kids.map((k) => k.name), gifts = births.reduce((n, b) => n + b.gifts, 0)
+  for (const b of births) for (const k of b.kids) if (k.golden) stories.push({ species: b.species, golden: true, title: `${k.name} was born golden!`, text: `A rare golden ${SPECIES_BY_ID[b.species].name.toLowerCase()}, now in your album.`, tone: 'good' })
+  if (names.length && !stories.some((s) => s.golden && names.length === 1)) {
+    const kinds = new Set(births.map((b) => b.species)), s = SPECIES_BY_ID[births[0].species], one = kids[0]
     stories.push({
       species: births[0].species, tone: 'good',
       title: names.length < 3 ? `${and(names)} ${names.length > 1 ? 'were' : 'was'} born!` : `${names.length} babies were born!`,
-      text: gifts ? `Visitors brought ${gifts} coins in presents.` : names.length > 2 ? and(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names) : kinds.size > 1 ? `Baby ${and([...kinds].map((k) => SPECIES_BY_ID[k].name.toLowerCase()))}` : names.length > 1 ? `Two baby ${s.plural}` : `Baby ${s.name.toLowerCase()}, all grown up in ${BAL.growDays} days`,
+      text: names.length === 1 ? `${cap(TRAITS[one.trait].a)}${one.after ? ` like ${one.after}` : ''}.${gifts ? ` Presents: ${gifts} coins.` : ''}`
+        : gifts ? `Visitors brought ${gifts} coins in presents.` : names.length > 2 ? and(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names) : kinds.size > 1 ? `Baby ${and([...kinds].map((k) => SPECIES_BY_ID[k].name.toLowerCase()))}` : `Two baby ${s.plural}`,
     })
   }
   const luck = of('luck'), bus = luck.find((e) => e.kind === 'bus'), feeding = luck.filter((e) => e.kind === 'feeding').sort((a, b) => b.amount - a.amount)[0], fed = feeding && plural(feeding.ex!)
+  const visit = luck.find((e) => e.kind === 'visit')
+  if (visit && before.today) stories.push({ species: before.today.species, title: before.today.id === 'school' ? 'The school class had a ball' : `They all came for ${before.today.names[0]}`, text: `${visit.amount} extra guests stopped by.`, tone: 'good' })
   if (bus) stories.push({ icon: 'bus', title: 'A tour bus pulled up!', text: `${bus.amount} extra guests came pouring out.`, tone: 'good' })
   if (fed) stories.push({ species: fed.id, title: `Feeding time for the ${fed.plural}!`, text: `${feeding.amount} extra ${feeding.amount === 1 ? 'guest' : 'guests'} came to watch.`, tone: 'good' })
   for (const e of of('wish')) stories.push({ about: 'wish', icon: 'check', title: 'Visitor wish granted', text: `They thanked you with ${e.wish.reward} coins.`, tone: 'good' })
