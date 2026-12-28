@@ -224,7 +224,8 @@ export class Game {
     if (e.type === 'wish') { this.toast(`${icon('check')} ${this.guide.on ? 'Nice work' : 'Wish granted'} <b>+${e.wish.reward}</b>${icon('coin')}`) }
     if (e.type === 'discover' && !profile.album.includes(e.species)) {
       profile.album.push(e.species); save()
-      this.toast(`${icon('album')} New in your album: <b>${SPECIES_BY_ID[e.species].name}</b>`)
+      // The numbers float up first, so the note never covers them.
+      setTimeout(() => this.toast(`${icon('album')} New in your album: <b>${SPECIES_BY_ID[e.species].name}</b>`), 1100)
     }
     if (e.type === 'discover' && this.z.phase !== 'sandbox') { const home = this.z.exhibits.findLast((x) => x.species === e.species); if (home) this.over.pop(this.anchor(home.id), `+${BAL.score.species}${icon('star')}`, 'birth') }
     if (e.type === 'secret') this.toast(`${icon('star')} A secret animal appeared: <b>${SPECIES_BY_ID[e.species].name}</b>`)

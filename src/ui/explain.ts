@@ -7,7 +7,7 @@ import { derive, perSpot, tilesFor, type Derived } from '../sim/derive.ts'
 import { crowdPoints, starTargets, starsFor, totalScore } from '../sim/reduce.ts'
 import { TERRAIN_NAMES, type Zoo } from '../sim/types.ts'
 import { advise, type Advice } from './advice.ts'
-import { faceIcon, icon, needIcon, stars } from './icons.ts'
+import { faceIcon, icon, stars } from './icons.ts'
 
 const head = (title: string) => `<header><h2>${title}</h2><button class="x" data-act="close" aria-label="Close">${icon('close')}</button></header>`
 const some = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -55,7 +55,7 @@ export function whySheet(g: Game): string {
     ${row(icon(i.spots ? 'path' : 'noPath'), i.spots ? `${some(i.spots, 'path tile')} by the fence` : 'No path by the fence', i.spots ? `Room for ${some(room, 'guest')}${i.spots > 1 ? `, ${per} on each` : ''}` : a.fix === 'path' || a.fix === 'block' ? a.text : 'Guests have nowhere to stand', i.guests < i.draw ? minus(i.draw - i.guests) : ok, i.guests < i.draw ? 'less' : 'ok')}
     <div class="total">${icon('guest')}<p><b>${some(i.guests, 'guest')} a day</b><small>${i.guests ? `They pay ${some(i.guests, 'coin')}` : 'No coins yet'}</small></p><b>${i.guests}</b></div></div>
     ${g.z.phase === 'sandbox' ? '' : `<p class="tip-star">${icon(happy ? 'star' : 'starOff')}${happy ? 'Happy exhibits also earn 1 point a day toward your stars.' : 'Once they are happy, they also earn 1 point a day toward your stars.'}</p>`}
-    ${label || land ? `<button class="big go full" data-act="fix:${a.fix}:${land?.kind ?? a.block ?? ''}">${land ? needIcon(land.kind) : icon(ic)}<span>${label || a.text}</span>${gainChip(a.gain)}</button>` : ''}`
+    ${label || land ? `<button class="big go full" data-act="fix:${a.fix}:${land?.kind ?? a.block ?? ''}">${land ? icon(`t${land.kind}`, 'chip') : icon(ic)}<span>${label || a.text}</span>${gainChip(a.gain)}</button>` : ''}`
 }
 
 /* ---------- research ---------- */
