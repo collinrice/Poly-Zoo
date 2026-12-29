@@ -53,18 +53,30 @@ export function roadInto(z: Zoo, slot: number): number[] {
 
 /** What a path may do about fences: go around them, or once tunnels are known, also run through at a price. */
 export const crossing = (z: Zoo, own?: Set<number>) => (z.research.includes('tunnel') ? (t: number) => (own?.has(t) ? 1 : 4) : undefined)
-/** Whether a path on a tile would cover ground that a favorite inside some home depends on, such as the only water beside its reeds. */
-function spoiler(z: Zoo): (t: number) => boolean {
+/**
+ * Tells where new path would cover ground that a favorite inside some home depends on, such as the only water beside its reeds.
+ * Two tiles that do no harm alone can still break up a forest together, so tiles that are planned already count as laid.
+ */
+function spoiler(z: Zoo) {
   const known = new Map<number, boolean>(), land = { ground: z.ground, over: [...z.over], owner: z.owner }
-  return (t) => {
-    let bad = known.get(t)
-    if (bad === undefined) {
-      const near = [...new Set(N4[t].flatMap((n) => [n, ...N4[n]]))].filter((n) => n !== t && z.owner[n] && isSpecial(z, n)), was = land.over[t]
-      land.over[t] = 1
-      bad = !z.owner[t] && !was && near.some((n) => !suits(land, n, z.ground[n] as Terrain))
-      land.over[t] = was; known.set(t, bad)
-    }
+  const harms = (t: number) => {
+    if (z.owner[t] || land.over[t]) return false
+    const near = [...new Set(N4[t].flatMap((n) => [n, ...N4[n]]))].filter((n) => n !== t && z.owner[n] && isSpecial(z, n))
+    land.over[t] = 1
+    const bad = near.some((n) => !suits(land, n, z.ground[n] as Terrain))
+    land.over[t] = 0
     return bad
+  }
+  return {
+    /** Whether one more tile does harm. */
+    bad: (t: number) => { let b = known.get(t); if (b === undefined) known.set(t, (b = harms(t))); return b },
+    /** The first of these tiles that does harm once the ones before it are laid. */
+    snag: (tiles: number[]) => {
+      const laid: number[] = [], t = tiles.find((t) => { if (harms(t)) return true; if (!land.over[t]) { land.over[t] = 1; laid.push(t) } return false })
+      for (const l of laid) land.over[l] = 0
+      return t
+    },
+    lay: (tiles: number[]) => { for (const t of tiles) land.over[t] ||= 1; known.clear() },
   }
 }
 /**
@@ -72,7 +84,7 @@ function spoiler(z: Zoo): (t: number) => boolean {
  * Once lookouts and tunnels are known, they are used wherever they save path.
  */
 export function laneFor(z: Zoo, linked: Set<number>, tiles: number[], guests: number): number[] | null {
-  const pen = new Set(tiles), tunnel = z.research.includes('tunnel'), spoils = spoiler(z)
+  const pen = new Set(tiles), tunnel = z.research.includes('tunnel'), spoils = spoiler(z), avoid = new Set<number>()
   const edge = new Set(tiles.flatMap((t) => N4[t]).filter((t) => !pen.has(t))), spot = (t: number) => edge.has(t) || pen.has(t)
   const out: number[] = [], land = { ...z, over: [...z.over], owner: [...z.owner] }
   for (const t of pen) land.owner[t] ||= -1
@@ -83,15 +95,21 @@ export function laneFor(z: Zoo, linked: Set<number>, tiles: number[], guests: nu
   for (let guard = 0; guard < 14 && room() < guests; guard++) {
     // A big crowd is worth a tunnel. A few more people fit along the fence.
     const inside = tunnel && guests - room() > BAL.fits.path * 2, goal = (t: number) => (inside ? pen.has(t) : edge.has(t)) && !have.has(t) && t !== GATE
-    const next = [...new Set(seats.flatMap((t) => N4[t]))].filter((t) => goal(t) && z.ground[t] >= 0 && (inside || !z.owner[t]) && !spoils(t))
-    let way: number[] | null
+    const next = [...new Set(seats.flatMap((t) => N4[t]))].filter((t) => goal(t) && z.ground[t] >= 0 && (inside || !z.owner[t]) && !spoils.bad(t))
+    let way: number[] | null = null
     if (next.length) {
       // One more tile will do: the one that makes the most room, and then the one deepest inside.
       const worth = (t: number) => { const was = land.over[t]; land.over[t] = 1; seats.push(t); const n = room(); seats.pop(); land.over[t] = was; return n + (inside ? N4[t].filter((n) => pen.has(n)).length * 0.1 : 0) }
       way = [next.reduce((a, b) => (worth(b) > worth(a) ? b : a))]
     } else {
       const shut = (t: number) => !inside && pen.has(t), through = crossing(z, pen)
-      way = wayTo(land, have, goal, { shut: (t) => shut(t) || spoils(t), through })
+      // A way that does harm as a whole is looked for again without the tile that did it.
+      for (let again = 0; again < 12; again++) {
+        way = wayTo(land, have, goal, { shut: (t) => shut(t) || avoid.has(t) || spoils.bad(t), through })
+        const snag = way ? spoils.snag(way) : undefined
+        if (snag === undefined) break
+        avoid.add(snag); way = null
+      }
       // Being seen at all matters more than keeping every favorite.
       if (!way && !seats.length) way = wayTo(land, have, goal, { shut, through })
     }
@@ -99,6 +117,7 @@ export function laneFor(z: Zoo, linked: Set<number>, tiles: number[], guests: nu
     const fresh = way.filter((t) => land.over[t] !== 1 && !have.has(t))
     out.push(...fresh)
     for (const t of fresh) land.over[t] = 1
+    spoils.lay(fresh)
     // Old paths that the new ones touch join in for free.
     have = spread(land, [...have, ...way]); seats = [...have].filter(spot)
     if (room() > most) { most = room(); good = out.length }
@@ -115,7 +134,7 @@ export function plazaSpot(z: Zoo, linked: Set<number>): number[] {
     const four = [c, c + 1, c + GW, c + GW + 1]
     if (c % GW > GW - 2 || !four.every((t) => z.ground[t] >= 0 && !z.owner[t] && !used.has(t))) continue
     const fresh = four.filter((t) => !z.over[t])
-    if (fresh.some(spoils)) continue
+    if (spoils.snag(fresh) !== undefined) continue
     // Meadow is easier to give up than water and trees, and a path that ends keeps its lookout.
     const cost = fresh.length + fresh.filter((t) => z.ground[t] > 2).length * 0.2 + four.filter((t) => linked.has(t) && fits(z, t) > BAL.fits.path).length * 0.5
     if (fresh.length && cost < least) { least = cost; best = fresh }

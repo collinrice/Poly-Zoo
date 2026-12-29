@@ -198,7 +198,9 @@ describe('advice', () => {
       const lane = a.fix === 'path' ? laneFor(z, derive(z).linked, e.tiles, i.best) : null
       expect(a.gain).toBe(i.draw - i.guests)
       if (!lane?.length) continue
-      const more = derive(run(z, { type: 'path', tiles: lane })).byId[e.id].guests - i.guests
+      const then = derive(run(z, { type: 'path', tiles: lane })), more = then.byId[e.id].guests - i.guests
+      // A way there never costs a happy home its favorite, unless it is the only way to be seen at all.
+      if (i.spots) for (const o of z.exhibits) if (derive(z).byId[o.id].face === 'green') expect(then.byId[o.id].face, `${o.species} beside the way to ${e.species}`).toBe('green')
       expect(more).toBeGreaterThan(0); expect(more).toBeLessThanOrEqual(a.gain); tried++
     }
     expect(tried).toBeGreaterThan(15)
