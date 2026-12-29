@@ -4,19 +4,22 @@ import { SHOTS, check, phone } from './lib.mjs'
 const size = process.argv[3] ?? 'iphone', t = await phone(process.argv[2], size), { p, act } = t, zoo = JSON.parse(readFileSync(`${SHOTS}zoos/s3d9.json`))
 zoo.morning = zoo.today = null; zoo.wish = null; zoo.photos = []; zoo.lanterns = false
 const start = async (z) => { await t.open(z); await p.evaluate(() => { game.sheet = null; game.quiet = 9; render() }) }
-const moment = () => p.waitForFunction(() => game.shot?.step === 'ready', null, { timeout: 15000 })
+/** Waits for the camera and stops the clock of the day, so that a slow computer has time to look around. */
+const moment = () => p.waitForFunction(() => { if (game.shot?.step !== 'ready') return false; game.hold(); return true }, null, { timeout: 15000 })
+const goOn = () => p.evaluate(() => game.resume())
 const report = () => p.waitForFunction(() => game.sheet === 'day' && !game.running, null, { timeout: 20000 })
 /** A tap goes where the camera is right now, and does not wait for it to stop bobbing. */
-const tapAt = async (f) => { const [x, y] = await p.evaluate(f); await p.touchscreen.tap(x, y) }
+const tapAt = async (f) => { await goOn(); const [x, y] = await p.evaluate(f); await p.touchscreen.tap(x, y) }
 const button = () => { const r = document.querySelector('.snap').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height] }
 await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great']; setPhotos([]) })
 
 // The first one, taken on the board itself.
-await start(zoo); const purse = zoo.coins; await act('open'); await moment()
+await start(zoo); const purse = zoo.coins; await act('open'); await moment(); await t.wait(350)
 const b = await p.evaluate(button); check(b[1] > (await p.evaluate(() => innerHeight)) * 0.64 && b[2] >= 44 && b[3] >= 44, 'the camera has a button under the thumb')
 const clear = await p.evaluate(() => { const a = document.querySelector('#toast').getBoundingClientRect(), c = document.querySelector('.lens span').getBoundingClientRect(); return [Math.max(0, Math.min(a.right, c.right) - Math.max(a.left, c.left)) * Math.max(0, Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top)), c.left >= 0 && c.right <= innerWidth] })
 check(clear[0] < 60 && clear[1], 'and a bubble over the animal, which the hint does not cover'); await t.shot(`${size}-photo-lens`)
-await tapAt(() => game.over.cameraPoint()); check(await p.evaluate(() => game.shot?.step === 'still'), 'one tap on it takes the picture')
+// On a slow computer the picture may be finished before the next look.
+await tapAt(() => game.over.cameraPoint()); const step = await p.evaluate(() => `${game.shot?.step} ${game.sheet} ${game.running}`); check(/^(still|card)/.test(step), `one tap on it takes the picture (${step})`)
 await act('open').catch(() => {}); check(await p.evaluate(() => game.running && !!game.shot), 'nothing skips the day while someone is posing')
 await p.waitForFunction(() => game.sheet === 'photo', null, { timeout: 9000 }); await t.wait(900); await t.shot(`${size}-photo-print`)
 const first = await t.z(), paid = await p.evaluate(() => game.photoCoins)
@@ -42,7 +45,7 @@ await start({ ...again, morning: null, today: null, photos: ['baby', 'nap', 'hug
 await act('open'); await moment(); await tapAt(button); await p.waitForFunction(() => game.sheet === 'photo', null, { timeout: 9000 })
 check(await p.evaluate(() => game.photoCoins === 0) && !(await p.locator('#sheet .note.big').count()), 'a moment that was paid for once is only for the album'); await act('close'); await report()
 check(await p.evaluate(() => { const n = {}; for (const x of photos()) n[x.id] = (n[x.id] ?? 0) + 1; return Math.max(...Object.values(n)) <= 4 }), 'which keeps the last four of each'); await t.morning()
-const count = await p.evaluate(() => photos().length); await p.evaluate(() => { game.sheet = null; game.quiet = 9; render() }); await act('open'); await moment(); await act('open'); await report()
+const count = await p.evaluate(() => photos().length); await p.evaluate(() => { game.sheet = null; game.quiet = 9; render() }); await act('open'); await moment(); await goOn(); await act('open'); await report()
 check(await p.evaluate(() => photos().length) === count && await p.evaluate(() => !game.shot && document.querySelector('.lens').hidden), 'skipping it costs nothing, and the camera goes away'); await t.morning()
 
 // A lantern night has its moment after dark.

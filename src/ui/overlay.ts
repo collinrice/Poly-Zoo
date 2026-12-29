@@ -42,7 +42,7 @@ export class Overlay {
   /** Called whenever the camera bubble is placed. */
   onMove = () => {}
   setCamera(at: Anchor | null) { this.lensAt = at; this.lens.hidden = !at; this.place() }
-  cameraPoint(): [number, number] | null { if (!this.lensAt) return null; const [x, y] = this.stage.screen(...this.lensAt); return [Math.min(innerWidth - 36, Math.max(36, x)), y - 44] }
+  cameraPoint(): [number, number] | null { if (!this.lensAt) return null; const [x, y] = this.stage.screen(...this.lensAt); return [Math.min(innerWidth - 36, Math.max(36, x)), Math.max(this.stage.top + 36, y - 44)] }
   setGrip(at: [number, number] | null) { this.gripAt = at; this.grip.hidden = !at; this.place() }
   /** Screen point of the grip, just outside the corner so a thumb does not hide it. */
   gripPoint(): [number, number] | null { if (!this.gripAt) return null; const [x, y] = this.stage.screen(this.gripAt[0], 0, this.gripAt[1]); return [x, y + 14] }
