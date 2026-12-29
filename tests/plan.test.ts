@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { CHOICE_BIOMES } from '../src/data/biomes.ts'
+import { PAIRS } from '../src/data/friends.ts'
 import { HABITATS } from '../src/data/habitats.ts'
 import { RESEARCH } from '../src/data/research.ts'
 import { SPECIES, SPECIES_BY_ID } from '../src/data/species.ts'
-import { derive, needsOf, spread } from '../src/sim/derive.ts'
+import { derive, kindsOf, needsOf, sharedSpace, spread } from '../src/sim/derive.ts'
 import { GATE, GW, N4, connected, slotTiles } from '../src/sim/grid.ts'
 import { boxOf, findSite, laneFor, mainPart, nextPaint, plazaSpot, rect, shift, stretch, wayTo } from '../src/sim/plan.ts'
 import { fenceProblem, newZoo, reduce } from '../src/sim/reduce.ts'
@@ -92,6 +93,18 @@ describe('the glow', () => {
       }
     }
   })
+  it.each(PAIRS)('always ends well for %s and %s in one home', { timeout: 30_000 }, (a, b) => {
+    for (let k = 0; k < 40; k++) {
+      const w = worlds[k % worlds.length], tiles = shape(w, sharedSpace(a, b)), one = (id: number) => [{ id, name: '', baby: 0, trait: 'shy' as const }]
+      const e: Exhibit = { id: 999, species: a, tiles, animals: one(1), nest: 0, greenDays: 0 }, z: Zoo = { ...w.z, research: known, ground: [...w.z.ground] }
+      // The first family settles in, and then its friends arrive.
+      for (const friend of [undefined, { species: b, animals: one(2), nest: 0 }]) {
+        e.friend = friend; let strokes = 0
+        for (let p = nextPaint(z, e); p; p = nextPaint(z, e)) { for (const t of p.tiles) { expect(tiles).toContain(t); z.ground[t] = p.paint }; if (++strokes > 12) break }
+        expect(strokes, 'strokes').toBeLessThanOrEqual(12); expect(needsOf(z, e, ...kindsOf(e)).every((n) => n.ok), `${k} ${JSON.stringify(needsOf(z, e, ...kindsOf(e)))}`).toBe(true)
+      }
+    }
+  })
 })
 
 describe('outlines', () => {
@@ -170,7 +183,7 @@ describe('advice', () => {
     for (const full of zoos) for (const e of full.exhibits) {
       if (!e.species) continue
       // Take away everything they need, and forget the habitats every other time. Then do as told until they are happy.
-      const wrong = ([2, 1, 0, 5] as Terrain[]).find((k) => !SPECIES_BY_ID[e.species!].needs[k])!
+      const wrong = ([2, 1, 0, 5] as Terrain[]).find((k) => kindsOf(e).every((s) => !SPECIES_BY_ID[s].needs[k]))!
       let z: Zoo = { ...run(full, { type: 'paint', tiles: e.tiles, terrain: wrong }), research: full.research.filter((r) => e.id % 2 || !HABITATS.some((h) => h.id === r)) }
       const me = () => derive(z).byId[e.id], home = () => z.exhibits.find((x) => x.id === e.id)!
       for (let i = 0; i < 16 && me().face !== 'green'; i++) {
@@ -185,6 +198,9 @@ describe('advice', () => {
       expect(me().face, `${e.species} ${JSON.stringify(me().needs)}`).toBe('green')
     }
     expect(tried.paint).toBeGreaterThan(40); expect(tried.learn).toBeGreaterThan(10)
+  })
+  it('also covers homes that friends share', () => {
+    expect(zoos.flatMap((z) => z.exhibits).filter((e) => e.friend).length).toBeGreaterThan(5)
   })
   it('about paths brings at least one guest, and never more than it says', () => {
     let tried = 0

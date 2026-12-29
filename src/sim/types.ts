@@ -36,14 +36,20 @@ export interface Invite {
 
 export interface Kid { name: string; trait: TraitId; golden: boolean; /** The parent this baby takes after. */ after: string | null }
 
-export interface Exhibit {
-  id: number
+/** Animals of one kind that live together. */
+export interface Family {
   species: string | null
-  tiles: number[]
   animals: Animal[]
   /** Days since the family settled in or last had a baby. */
   nest: number
+}
+/** A home is a family with land around it. */
+export interface Exhibit extends Family {
+  id: number
+  tiles: number[]
   greenDays: number
+  /** A second kind that shares the home. */
+  friend?: Family
 }
 
 export interface Wish { id: string; n: number; reward: number }
@@ -110,9 +116,10 @@ export type Action =
   /** Builds or changes an exhibit. `shift` says how far the home was carried, so its ground comes along. */
   | { type: 'fence'; ex: number | null; tiles: number[]; shift?: [number, number] }
   | { type: 'demolish'; ex: number }
+  /** Brings in one animal. A new kind can join a happy home if the two are friends. */
   | { type: 'adopt'; ex: number; species: string }
   | { type: 'send'; ex: number; animal: number }
-  /** Someone born here leaves for an empty home, and a partner joins them. */
+  /** Someone born here leaves for an empty home or one that friends live in, and a partner joins them. */
   | { type: 'move'; ex: number; to: number }
   | { type: 'nest'; ex: number }
   | { type: 'lanterns' }
@@ -140,7 +147,7 @@ export type Event =
   /** Grew up in a home with a nest and no room, and went to live in a partner zoo. */
   | { type: 'left'; ex: number; name: string; species: string }
   | { type: 'chosen'; invite: Invite }
-  | { type: 'grown'; ex: number; name: string }
+  | { type: 'grown'; ex: number; name: string; species: string }
   | { type: 'discover'; species: string }
   | { type: 'secret'; species: string }
   | { type: 'wish'; wish: Wish }

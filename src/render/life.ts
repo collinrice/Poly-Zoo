@@ -1,6 +1,6 @@
 /** Animals and guests: everything that moves. */
 import * as THREE from 'three'
-import { wayOf, type Derived } from '../sim/derive.ts'
+import { familiesOf, wayOf, type Derived } from '../sim/derive.ts'
 import { GATE, GW, N4, PLAZA, xOf, yOf } from '../sim/grid.ts'
 import type { Event, Zoo } from '../sim/types.ts'
 import type { TraitId } from '../data/traits.ts'
@@ -81,27 +81,27 @@ export class Life {
   sync(z: Zoo, d: Derived, quiet: boolean) {
     this.z = z; this.d = d
     const alive = new Set<number>()
-    for (const e of z.exhibits) for (const a of e.animals) {
+    for (const e of z.exhibits) for (const { species, animals } of familiesOf(e)) for (const a of animals) {
       alive.add(a.id)
       let o = this.actors.get(a.id)
       // Another zoo uses the same numbers for other animals.
-      if (o && (o.species !== e.species || (o.ex !== e.id && quiet))) o = undefined
+      if (o && (o.species !== species || (o.ex !== e.id && quiet))) o = undefined
       if (o && o.ex !== e.id) {
         // Moving day: off to the new home, in a hurry.
         o.ex = e.id
-        const to = this.spots(e.id, e.species!)
+        const to = this.spots(e.id, species)
         this.send(o, a.id, to[Math.floor(noise(a.id, 20) * to.length)])
         o.dur = Math.min(2.4, o.dur * 0.35); o.nap = 0
       }
       const size = a.baby ? 0.58 : 1
       if (!o) {
-        const spots = this.spots(e.id, e.species!)
+        const spots = this.spots(e.id, species)
         const used = new Set([...this.actors.values()].filter((x) => x.ex === e.id).map((x) => x.tile))
         const free = spots.filter((t) => !used.has(t))
         const pickFrom = free.length ? free : spots
         const t = pickFrom[Math.floor(noise(a.id, 20) * pickFrom.length)]
         const [x, zz] = this.home(t, a.id)
-        o = { ex: e.id, species: e.species!, tile: t, x, z: zz, fx: x, fz: zz, tx: x, tz: zz, hop: 1, dur: 1, wait: noise(a.id, 21) * 3, face: noise(a.id, 22) * 6.28, size: quiet ? size : 0.01, sizeGoal: size, pop: quiet ? 1 : 0, leap: 0, trait: a.trait, golden: !!a.golden, flip: 0, spin: 0, roll: 0, nap: 0, sign: noise(a.id, 25) * 3 }
+        o = { ex: e.id, species, tile: t, x, z: zz, fx: x, fz: zz, tx: x, tz: zz, hop: 1, dur: 1, wait: noise(a.id, 21) * 3, face: noise(a.id, 22) * 6.28, size: quiet ? size : 0.01, sizeGoal: size, pop: quiet ? 1 : 0, leap: 0, trait: a.trait, golden: !!a.golden, flip: 0, spin: 0, roll: 0, nap: 0, sign: noise(a.id, 25) * 3 }
         this.actors.set(a.id, o)
       }
       o.sizeGoal = size; o.trait = a.trait; o.golden = !!a.golden
@@ -179,8 +179,10 @@ export class Life {
     const near = (any ? spots : [...N4[o.tile], ...beyond, ...beyond].filter((t) => spots.includes(t))).filter((t) => !busy.has(t))
     if (!near.length) return -1
     const view = this.d?.byId[o.ex]?.spotTiles ?? [], gap = (t: number, to: number[]) => Math.min(...to.map((v) => Math.abs(xOf(t) - xOf(v)) + Math.abs(yOf(t) - yOf(v))))
-    const random = near[Math.floor(Math.random() * near.length)]
+    const random = near[Math.floor(Math.random() * near.length)], others = mates.filter((x) => x.species !== o.species)
     const best = (to: number[], sign: number) => { const t = near.reduce((a, b) => (gap(b, to) * sign < gap(a, to) * sign ? b : a)); return gap(t, to) * sign < gap(o.tile, to) * sign ? t : -1 }
+    // Friends of another kind like to look each other up.
+    if (others.length && !any && Math.random() < 0.3) return best(others.map((x) => x.tile), 1)
     if (o.trait === 'zoomer') {
       // Keep running the way it was going, so laps look like laps.
       const ahead = o.tile + Math.round(o.tx - o.fx) + Math.round(o.tz - o.fz) * GW
@@ -278,7 +280,13 @@ export class Life {
         o.sign -= dt
         if (o.sign <= 0) {
           o.sign = 2.4 + Math.random() * 3
+          const pal = mood === 'green' && o.nap <= 0 && Math.random() < 0.6 ? [...this.actors.values()].find((m) => m.ex === o.ex && m.species !== o.species && m.nap <= 0 && Math.hypot(m.x - o.x, m.z - o.z) < 1.5) : undefined
           if (o.golden) this.emote('spark', o)
+          else if (pal) {
+            // Two kinds that meet greet each other with a little jump.
+            this.emote('heart', o); o.leap = 1; pal.leap = 0.8
+            o.face = Math.atan2(-(pal.z - o.z), pal.x - o.x); pal.face = o.face + Math.PI
+          }
           else if (o.trait === 'sleepy' && o.nap > 0) { this.emote('zzz', o); o.sign = 1.5 }
           else if (o.trait === 'cuddler' && mood === 'green' && [...this.actors.values()].some((m) => m !== o && m.ex === o.ex && Math.hypot(m.x - o.x, m.z - o.z) < 1.35)) this.emote('heart', o)
         }

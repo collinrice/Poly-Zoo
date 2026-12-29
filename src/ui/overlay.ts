@@ -1,6 +1,6 @@
 /** Things that float over the board: exhibit tags with their guests, and number popups. */
 import { SPECIES_BY_ID } from '../data/species.ts'
-import type { Derived } from '../sim/derive.ts'
+import { kindsOf, type Derived } from '../sim/derive.ts'
 import { xOf, yOf } from '../sim/grid.ts'
 import type { Zoo } from '../sim/types.ts'
 import { reducedMotion, type Stage } from '../render/stage.ts'
@@ -66,7 +66,7 @@ export class Overlay {
       b.at = exhibitAnchor(e.tiles)
       // The tag says who lives there and how many guests they draw. A sign means more path would help.
       const flag = i.face !== 'none' && i.guests < i.draw ? icon('noPath', 'flag') : ''
-      const html = i.face === 'none' ? faceIcon('none') : `${i.face === 'green' ? '' : faceIcon(i.face)}<img src="${thumb(e.species!)}" alt="${SPECIES_BY_ID[e.species!].name}"><b>${i.guests}</b>${flag}`
+      const html = i.face === 'none' ? faceIcon('none') : `${i.face === 'green' ? '' : faceIcon(i.face)}${kindsOf(e).map((id) => `<img src="${thumb(id)}" alt="${SPECIES_BY_ID[id].name}">`).join('')}<b>${i.guests}</b>${flag}`
       if (html !== b.html) { b.el.innerHTML = html; if (b.html) { b.el.classList.remove('bump'); void b.el.offsetWidth; b.el.classList.add('bump') } b.html = html; b.w = b.el.offsetWidth + 7; b.h = b.el.offsetHeight + 7 }
       b.el.dataset.face = i.face !== 'none' && !i.guests ? 'zero' : i.face
       b.el.classList.toggle('on', e.id === selected)

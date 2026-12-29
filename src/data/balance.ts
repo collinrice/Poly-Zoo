@@ -1,7 +1,7 @@
 export const BAL = {
   startCoins: 85,
   /** Animal and upgrade prices grow with each plot, so coins keep mattering. */
-  priceByPlots: [1, 1.7, 2.7, 3.9, 5.3, 7],
+  priceByPlots: [1, 1.7, 2.7, 4.2, 6.2, 8.5],
   /** Each other home a species already has adds this much to its price, so variety pays. */
   sameAgain: 1,
   daysPerSeason: 15,
@@ -23,6 +23,10 @@ export const BAL = {
   golden: 0.04,
   goldenParent: 0.16,
   goldenNest: 0.2,
+  /** Spare tiles that a shared home needs on top of the ground its animals want. */
+  elbow: 3,
+  /** Extra guests who come to see two kinds of friends together, once both are happy. */
+  bond: 5,
   /** Extra guests a golden animal draws. */
   goldenDraw: 8,
   growDays: 3,
@@ -44,7 +48,13 @@ export const BAL = {
   /** Coins and guests on a card, as a share of a normal day's guests, and the least they can be. */
   card: { coins: 0.5, minCoins: 10, guests: 0.3, minGuests: 4 },
   score: { care: 1, baby: 3, species: 8, guestsPerPoint: 12 },
-  /** Season score that earns 3 stars. */
-  target: [95, 270, 600, 900, 1220, 1580],
-  starSteps: [0.35, 0.65, 1, 1.22, 1.5],
+  /** Season score that earns each star. The last two pull ahead in later seasons, when shared homes set a careful zoo apart. */
+  stars: [
+    [33, 62, 95, 116, 142],
+    [95, 175, 270, 335, 415],
+    [210, 390, 600, 780, 1000],
+    [340, 630, 970, 1330, 1720],
+    [500, 930, 1430, 1980, 2600],
+    [660, 1230, 1900, 2620, 3450],
+  ],
 }

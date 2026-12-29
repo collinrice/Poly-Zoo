@@ -143,7 +143,7 @@ export class TreeMap {
 }
 
 /** What the button says after learning something else than a habitat. */
-const TRY: Record<string, string> = { plaza: 'Make one', lookout: 'See them', boardwalk: 'See them', tunnel: 'Try it', lanterns: 'Hang them', nest: 'See the nests', move: 'Try it', pals: 'Good to know', twins: 'How sweet', golden: 'How lucky' }
+const TRY: Record<string, string> = { plaza: 'Make one', lookout: 'See them', boardwalk: 'See them', tunnel: 'Try it', lanterns: 'Hang them', nest: 'See the nests', share: 'Invite friends', move: 'Try it', pals: 'Good to know', twins: 'How sweet', golden: 'How lucky' }
 
 /** Who loves a habitat, starting with those whose land you have. */
 const lovers = (z: Zoo, id: string): [string, boolean][] => SPECIES.filter((s) => s.loves.includes(HABITAT_BY_ID[id].paint) && s.biome !== 'secret').map((s): [string, boolean] => [s.id, available(z, s)]).sort((a, b) => Number(b[1]) - Number(a[1]))

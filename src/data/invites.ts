@@ -11,6 +11,8 @@ export interface InviteDef {
   reward: Reward
   /** Only for animals with this trait. */
   trait?: TraitId
+  /** Only for friends of two kinds who share a home. */
+  pals?: true
   weight: number
   /** `n` is the star of the card, `m` a housemate, `s` one of the species and `p` many of them. */
   title: (w: { n: string; m: string; s: string; p: string }) => string
@@ -34,6 +36,8 @@ export const INVITES: InviteDef[] = [
   of('cuddler', 'hugs', 'guests', ({ n }) => `${n} is giving out free hugs`),
   of('curious', 'wallet', 'coins', ({ n }) => `${n} found a lost wallet`),
   of('curious', 'hat', 'guests', ({ n }) => `${n} borrowed a guest's hat`),
+  { ...any('duo', 'guests', 3, ({ n, m }) => `${n} and ${m} are best friends`), pals: true },
+  { ...any('game', 'coins', 3, ({ n, m }) => `${n} taught ${m} a new game`), pals: true },
   any('school', 'guests', 1.5, ({ p }) => `A school class loves ${p}`),
   any('birthday', 'guests', 1.5, ({ n }) => `It's ${n}'s birthday!`),
   any('cover', 'coins', 1.5, ({ n }) => `A magazine wants ${n} on the cover`),

@@ -3,7 +3,8 @@ import type { Game } from './game.ts'
 import { BAL } from './data/balance.ts'
 import { profile, save } from './save/store.ts'
 import type { Exhibit, Zoo } from './sim/types.ts'
-import { canLearn, fenceProblem, priceOf, researchCost, researchOpen } from './sim/reduce.ts'
+import { canLearn, fenceProblem, priceOf, researchCost, researchOpen, suitors } from './sim/reduce.ts'
+import { kindsOf } from './sim/derive.ts'
 import type { SiteKind } from './sim/plan.ts'
 import { GW } from './sim/grid.ts'
 import { boxOf } from './sim/plan.ts'
@@ -119,8 +120,10 @@ const TIPS: { id: string; when: (g: Game) => boolean; text: (g: Game) => string 
   { id: 'land', when: (g) => g.z.plots.length > 1, text: () => 'New land! A free road leads there from your paths. Drag to look around, or pinch to zoom.' },
   { id: 'why', when: (g) => g.z.day > 4 && g.d.list.some((i) => i.guests < i.best), text: () => 'Wondering about a number? Tap an exhibit, then its guests, to see what draws them.' },
   { id: 'shape', when: (g) => g.z.exhibits.length > 2, text: () => 'Exhibits can be any shape. Tap one, then Edit fence, to move it or draw it bigger.' },
+  { id: 'share', when: (g) => g.z.research.includes('share') && !g.z.exhibits.some((e) => e.friend) && g.d.list.some((i) => i.face === 'green' && suitors(g.z, g.z.exhibits.find((e) => e.id === i.id)!).length), text: () => 'Happy families can share their home now. Tap one, then Friends, to see who would like to move in.' },
+  { id: 'friends', when: (g) => g.z.exhibits.some((e) => e.friend), text: () => `Friends share the ground and the space. Once both are happy, ${BAL.bond} more guests come to see them together.` },
   { id: 'full', when: (g) => g.d.list.some((i) => i.full), text: () => 'The kids are grown, and that home is full. Give it more tiles with Edit fence, or send someone to a partner zoo from Family.' },
-  { id: 'again', when: (g) => new Set(g.z.exhibits.map((e) => e.species)).size < g.z.exhibits.length && g.z.exhibits.every((e) => e.species), text: () => 'A second exhibit of the same animal costs more to fill. New kinds are the better deal.' },
+  { id: 'again', when: (g) => new Set(g.z.exhibits.flatMap(kindsOf)).size < g.z.exhibits.reduce((n, e) => n + kindsOf(e).length, 0) && g.z.exhibits.every((e) => e.species), text: () => 'A second exhibit of the same animal costs more to fill. New kinds are the better deal.' },
 ]
 
 export class Guide {
