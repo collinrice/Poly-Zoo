@@ -74,16 +74,16 @@ export function worth(z: Zoo, d: Derived, id: string): string {
   if (id in HABITAT_BY_ID) {
     const n = change((x) => x.guests), who = fans(z, id).map((s) => SPECIES_BY_ID[s].plural)
     // With no spot for it yet, it still tells who is waiting.
-    return n ? `${some(n, own ? 'guest' : 'more guest')} a day` : who.length && !own ? `your ${who.slice(0, 2).join(' and ')} would love it` : ''
+    return n ? `${some(n, own ? 'guest' : 'more guest')} a day in your zoo` : who.length && !own ? `your ${who.slice(0, 2).join(' and ')} would love it` : ''
   }
   switch (id) {
     case 'plaza': { const n = Math.min(Math.max(1, d.plazas.length), plazasWanted(d.guests)), sold = Math.round(Math.min(d.guests, n * BAL.plaza.serves) * BAL.plaza.snack); return sold ? `about ${some(sold, 'coin')} a day from ${own && n > 1 ? `your ${n} plazas` : 'one plaza'}` : '' }
     case 'lookout': case 'boardwalk': {
       const n = change((x) => x.guests), known = own ? z : { ...z, research: [...z.research, id] }, k = [...d.linked].filter((t) => wayOf(known, t) === id).length
-      return n ? `${some(n, own ? 'guest' : 'more guest')} a day` : k ? `your paths ${own ? 'have' : 'would get'} ${some(k, id)}` : ''
+      return n ? `${some(n, own ? 'guest' : 'more guest')} a day in your zoo` : k ? `your paths ${own ? 'have' : 'would get'} ${some(k, id)}` : ''
     }
-    case 'lanterns': return d.guests ? `about ${some(lanternGuests(d.guests), 'more guest')} a night, for ${lanternCost(d.guests)} coins` : ''
-    case 'nest': { const n = new Set(here.filter((e) => d.byId[e.id].face === 'green').map(landOf)).size; return n ? `${some(n, 'nest')} in your zoo now` : '' }
+    case 'lanterns': return d.guests ? `${some(lanternGuests(d.guests), 'more guest')} tonight, for ${lanternCost(d.guests)} coins` : ''
+    case 'nest': { const n = new Set(here.filter((e) => d.byId[e.id].face === 'green').map(landOf)).size; return n ? (own ? `your zoo has ${some(n, 'nest')} now` : `${some(n, 'happy home')} could have one today`) : '' }
     case 'move': { const who = here.map(mover).filter(Boolean); return who.length ? `${who[0]!.name}${who.length > 1 ? ` and ${who.length - 1} more` : ''} could move out now` : '' }
     case 'pals': { const n = faraway(z).length; return n ? `your zoo has ${some(n, 'animal')} left to meet` : '' }
     case 'golden': { const n = here.reduce((k, e) => k + e.animals.filter((a) => a.golden).length, 0); return n ? `your zoo has ${some(n, 'golden animal')}` : '' }

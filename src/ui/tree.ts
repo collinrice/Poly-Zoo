@@ -133,7 +133,7 @@ export class TreeMap {
     put('world', draw(z, id, this.fresh))
     put('top', `<h2>Research</h2><span class="stat coins">${icon('coin')}<span><b>${z.coins}</b></span></span>`)
     const n = RESEARCH_BY_ID[id], s = canResearch(z, id), cost = researchCost(z, id), poor = cost > z.coins, home = HABITAT_BY_ID[id]
-    const now = worth(z, g.d, id), gain = now ? `<p class="worth">${icon('paw')}<span>${cap(now)}${now.startsWith('your') ? '' : ' in your zoo'}</span></p>` : ''
+    const now = worth(z, g.d, id), gain = now ? `<p class="worth">${icon('paw')}<span>${cap(now)}</span></p>` : ''
     // Whatever was just learned is one tap away from being used.
     const go = g.sprouts.includes(id) ? `<button class="open" data-act="${home ? 'close' : `try:${id}`}">${icon(n.icon)}<span>${home ? 'See it grow' : TRY[id]}</span></button>` : s === 'owned' ? `<span class="open have">${icon('check')}<span>Yours</span></span>` : s === 'locked' ? `<button class="open off" data-act="research:${id}">${icon('lock')}<span>Locked</span></button>`
       : `<button class="open ${poor ? 'off' : ''}" data-act="research:${id}"><span>Get it</span>${price(cost, z)}</button>`

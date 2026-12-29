@@ -122,11 +122,12 @@ export class Board {
     this.pools.under = new Pool(g, underGeometry(), this.painted, CELLS / 2, { receive: true })
     this.pools.plaza = new Pool(g, plazaGeometry(), this.painted, 60, { cast: true, receive: true })
     this.pools.lookout = new Pool(g, lookoutGeometry(), this.painted, 120, { cast: true, receive: true })
-    this.pools.rail = new Pool(g, railGeometry(), this.painted, 800, { cast: true })
+    this.pools.rail = new Pool(g, railGeometry(), this.painted, 800)
     this.pools.rib = new Pool(g, ribGeometry(), this.painted, 500, { cast: true })
     this.pools.nest = new Pool(g, nestGeometry(), this.painted, 12, { cast: true, receive: true })
-    this.pools.egg = new Pool(g, eggGeometry(), this.painted, 24, { cast: true })
-    this.pools.post = new Pool(g, postGeometry(), this.painted, 200, { cast: true })
+    // Small and thin things go without a shadow, which halves what they cost to draw.
+    this.pools.egg = new Pool(g, eggGeometry(), this.painted, 24)
+    this.pools.post = new Pool(g, postGeometry(), this.painted, 200)
     this.pools.vault = new Pool(g, vaultGeometry(), this.pane, 600)
     this.pools.dome = new Pool(g, domeGeometry(), this.pane, 160)
     this.pools.vault.mesh.renderOrder = this.pools.dome.mesh.renderOrder = 3

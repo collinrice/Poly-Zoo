@@ -95,8 +95,11 @@ button:not(.off):active { transform: translateY(2px); } .off { opacity: .45; } .
 
 /* What the Family branch adds to a home. */
 .perk { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 12px 6px 9px; border-radius: 14px; background: #fff8e2; text-align: left; box-shadow: inset 5px 0 0 var(--family); color: var(--ink); } button.perk { background: #ffe1ea; box-shadow: inset 5px 0 0 var(--family), 0 3px 0 #dba9b8; } .perk > .ic { width: 40px; height: 40px; margin-left: 3px; } .perk > .ic + p { flex: 1; min-width: 0; } .perk p + .ic { width: 22px; height: 22px; margin: 0; color: #a03560; } .perk b { display: block; font-size: 16px; line-height: 1.1; } .perk small { display: block; font-size: 13px; line-height: 1.2; color: var(--soft); margin-top: 2px; }
-.card.mover { background: #ffe1ea; box-shadow: 0 4px 0 #dba9b8; } #dock .card.mover em.new { left: auto; right: -2px; padding: 0 4px; } .card.mover em.new .ic { width: 17px; height: 17px; }
+.card.mover { background: #ffe1ea; box-shadow: 0 4px 0 #dba9b8; } #dock .card.mover em.new { padding: 0 4px; } .card.mover em.new .ic { width: 17px; height: 17px; }
 .tool.lamp.done { pointer-events: none; } .tool.lamp.done:not(.on) { opacity: .5; }
+
+/* A letter from someone who moved away. */
+.letter { position: relative; margin: 6px 6px 2px; padding: 20px 20px 16px; background: #fffaf0 repeating-linear-gradient(#0000 0 31px, #d9e7ee 31px 32px) 0 14px; border-radius: 5px; box-shadow: 0 0 0 1px #d8c193, 0 5px 0 #c9ad78; transform: rotate(-1.2deg); font-size: 18px; line-height: 32px; } .letter > img { float: right; width: 92px; height: 92px; object-fit: contain; margin: -2px -4px 6px 12px; padding: 5px; background: #bfe3f2; box-shadow: 0 0 0 4px #fff, 0 0 0 5px #d8c193; transform: rotate(4deg); } .letter p { font-weight: 500; } .letter .sign { clear: both; text-align: right; } .letter .sign small { display: block; font-size: 14px; line-height: 16px; color: var(--soft); }
 
 /* What this morning's card is doing, for as long as it lasts. */
 .tonight { position: absolute; left: 10px; top: calc(100% + 6px); display: flex; gap: 7px; }

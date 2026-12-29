@@ -248,7 +248,7 @@ describe('what paths turn into', () => {
   it('opens into plazas that never share a tile, and sells snacks to the crowd it can serve', () => {
     const wide = [at(40, 32), at(41, 32), at(40, 33), at(40, 34), at(40, 35)], z = run(zebras(), { type: 'path', tiles: wide })
     expect(derive(z).plazas).toEqual([]); expect(derive(with_(z, 'plaza')).plazas).toEqual([at(40, 32), at(40, 34)])
-    expect([0, 20, 21, 100].map(plazasWanted)).toEqual([1, 1, 2, 5])
+    const n = BAL.plaza.serves; expect([0, n, n + 1, n * 5].map(plazasWanted)).toEqual([1, 1, 2, 5])
     let sold = 0; const days = 600
     for (let i = 0; i < days; i++) {
       const s = { ...with_(z, 'plaza'), rng: i * 104729 }, r = reduce(s, { type: 'openGates' }); if (!r.ok) throw new Error(r.why)

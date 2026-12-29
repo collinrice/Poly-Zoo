@@ -10,7 +10,7 @@ export interface Story { about?: 'secret' | 'wish' | 'letter'; species?: string;
 export interface DayReport {
   day: number; season: number; sandbox: boolean
   guests: number
-  /** Guests who came by luck, on top of the regular crowd. */
+  /** Guests who came for lanterns, a card or a bus, on top of the regular crowd. */
   extra: number
   /** Change in guests since the day before, or null on the very first day. */
   more: number | null

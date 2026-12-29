@@ -25,7 +25,7 @@ import { BIOMES } from './data/biomes.ts'
 export type Mode = 'idle' | 'fence' | 'path' | 'erase' | 'exhibit'
 /** What a thumb does to an outline: carry it, add tiles or take tiles away. */
 export type Pen = 'move' | 'draw' | 'trim'
-export type SheetId = 'research' | 'day' | 'album' | 'family' | 'season' | 'plot' | 'finale' | 'settings' | 'title' | 'install' | 'zoos' | 'records' | 'stars' | 'guests' | 'why' | 'help'
+export type SheetId = 'research' | 'day' | 'album' | 'family' | 'season' | 'plot' | 'finale' | 'settings' | 'title' | 'install' | 'zoos' | 'records' | 'stars' | 'guests' | 'why' | 'help' | 'letter'
 
 const RANK = { none: 0, red: 1, yellow: 2, green: 3 }
 const inSlot = (slot: number) => { const own = new Set(slotTiles(slot)); return (t: number) => own.has(t) }
@@ -53,6 +53,8 @@ export class Game {
   /** Exhibit the path tool was opened for. */
   private watching = 0
   sheet: SheetId | null = null
+  /** The last letter from someone who moved away. */
+  mail: Extract<Event, { type: 'letter' }> | null = null
   running = false
   lastBest = false
   /** Yesterday in one card, shown until the next morning begins. */
@@ -296,7 +298,8 @@ export class Game {
       setTimeout(() => this.toast(`${icon('album')} New in your album: <b>${SPECIES_BY_ID[e.species].name}</b>`), 1100)
     }
     if (e.type === 'discover' && this.z.phase !== 'sandbox') { const home = this.z.exhibits.findLast((x) => x.species === e.species); if (home) this.over.pop(this.anchor(home.id), `+${BAL.score.species}${icon('star')}`, 'birth') }
-    if (e.type === 'letter') this.toast(`${icon('letter')} <b>${esc(e.from)}</b> wrote! You can welcome <b>${SPECIES_BY_ID[e.species].plural}</b> now`)
+    // One that comes at the end of a day is read in the report.
+    if (e.type === 'letter' && !this.running) { this.mail = e; this.sheet = 'letter'; this.onChange() }
     if (e.type === 'moved') this.toast(`${icon('send')} <b>${esc(e.names[0])}</b> and <b>${esc(e.names[1])}</b> have a new home`)
     if (e.type === 'secret') this.toast(`${icon('star')} A secret animal appeared: <b>${SPECIES_BY_ID[e.species].name}</b>`)
   }
@@ -336,7 +339,6 @@ export class Game {
     if (!this.act({ type: 'lanterns' })) return
     this.setMode('idle')
     this.viewAll()
-    this.toast(`${icon('lantern')} The lanterns are up! Open the gates tonight`)
   }
   /** Brings the nest to the open home. */
   nest() {
@@ -354,6 +356,12 @@ export class Game {
     if (this.mode !== 'fence') return
     this.from = e.id
     this.refresh()
+  }
+  /** A home for a kind of animal that has just been heard of. */
+  welcome(species: string) {
+    const s = SPECIES_BY_ID[species]
+    this.size = SIZES.find((k) => k.w * k.h >= s.herd * s.space) ?? SIZES[SIZES.length - 1]
+    this.startFence()
   }
   private size: (typeof SIZES)[number] = SIZES[0]
   /** Puts a ready-made outline on open land, near a point or the middle of the view. */
@@ -680,11 +688,12 @@ export class Game {
     // Evening: everyone walks home, the doors close, and the report comes up once the last of them have gone.
     const dusk = high + (births || luck.length ? 750 : 400)
     // About as long again as the way in: the walk home.
-    this.tally.length = dusk + noon * 0.8
+    this.tally.length = dusk + noon * 0.8 + (before.lanterns ? 1800 : 0)
     this.onChange()
     this.later(dusk, () => {
       this.evening = true
-      const gone = this.life.close() * 1000
+      // On a lantern night the report waits until the lanterns have had their moment.
+      const gone = Math.max(this.life.close() * 1000, before.lanterns && !reducedMotion() ? 4200 : 0)
       this.stage.wake(gone + 1500)
       this.onChange()
       this.later(gone, () => {

@@ -25,7 +25,7 @@ const g = new Game($('board') as HTMLCanvasElement, $('layer'))
 const tree = new TreeMap(els.tree)
 /** When the open panel appeared, so a tap meant for what was there before cannot choose something in it. */
 let shownAt = 0
-const last = { hud: '', dock: '', sheet: '', coach: '', id: '' as string | null, guests: 0, zoo: -1 }
+const last = { hud: '', dock: '', main: '', sheet: '', coach: '', id: '' as string | null, guests: 0, zoo: -1 }
 function render() {
   g.guide.tick()
   const h = hud(g), d = dock(g), s = sheet(g), c = coach(g)
@@ -37,7 +37,11 @@ function render() {
   }
   if (d !== last.dock) {
     const scroll = els.dock.querySelector('.cards')?.scrollLeft ?? 0
-    els.dock.innerHTML = last.dock = d
+    // The bottom row stays put unless it changes itself. A busy day counts guests many times a second, and a tap on Skip must not land on a button that is just being replaced.
+    const cut = d.indexOf('<div class="main'), main = d.slice(cut), body = els.dock.querySelector('.body')
+    if (body && main === last.main) body.outerHTML = d.slice(0, cut)
+    else els.dock.innerHTML = d
+    last.dock = d; last.main = main
     const cards = els.dock.querySelector('.cards')
     if (cards) cards.scrollLeft = scroll
   }
@@ -130,6 +134,7 @@ const acts: Record<string, (arg: string) => void> = {
   paint: (t) => g.setPaint(Number(t) as Terrain),
   node: (id) => { ui.node = id; render(); tree.reveal(id) },
   treeZoom: () => tree.toggle(ui.node),
+  welcome: (id) => { show(null); g.welcome(id) },
   try: (id) => { show(null); g.tryOut(id) },
   plaza: () => g.makePlaza(), lanterns: () => g.lanterns(),
   nest: () => { show(null); g.nest() }, moveOut: () => { show(null); g.moveOut() }, moveIn: (from) => { if (g.act({ type: 'move', ex: Number(from), to: g.ex })) g.life.cheer(g.ex) },
@@ -137,7 +142,7 @@ const acts: Record<string, (arg: string) => void> = {
   learn: (id) => { if (!researchOpen(g.z)) return g.toast(`Research opens on day ${BAL.researchFromDay}`); ui.want = id; show('research') },
   pick: (i) => { if (performance.now() - shownAt > 450) g.choose(Number(i) as 0 | 1) },
   albumPick: (id) => { ui.albumPick = id; render() },
-  send: (id) => { if (g.act({ type: 'send', ex: g.ex, animal: Number(id) }) && !g.z.exhibits.find((e) => e.id === g.ex)?.animals.length) show(null) },
+  send: (id) => { if (g.act({ type: 'send', ex: g.ex, animal: Number(id) }) && g.sheet !== 'letter' && !g.z.exhibits.find((e) => e.id === g.ex)?.animals.length) show(null) },
   plot: (b) => g.choosePlot(b as never),
   finish: () => g.finish(),
   begin: () => { ui.titleBack = false; if (!isInstalled() && !profile.installSeen) return show('install'); g.start(profile.active) },

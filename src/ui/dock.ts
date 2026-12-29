@@ -85,11 +85,11 @@ function path(g: Game): string {
   <div class="row tools">${tool('mode:path', 'path', 'Path', { on: true })}${tool('mode:erase', 'erase', 'Erase')}</div>`
   const plaza = !erase && g.square, d = g.d, knows = (id: string) => g.z.research.includes(id)
   const [text, small] = erase ? ['Slide over paths to clear them', 'Clearing is free'] : plaza ? [lane ? 'Slide over the glowing square' : 'No room for a plaza by your paths', `Snacks for ${BAL.plaza.serves} guests a day`]
-    : [lane ? 'Slide along the glowing tiles' : 'Slide to lay a path', `${BAL.fits.path} guests fit on each tile by a fence${knows('lookout') ? `, ${BAL.fits.lookout} where it ends` : ''}`]
+    : [lane ? 'Slide along the glowing tiles' : 'Slide to lay a path', knows('lookout') ? `A tile by a fence fits ${BAL.fits.path}, the end ${BAL.fits.lookout}` : `${BAL.fits.path} guests fit on each tile by a fence`]
   const cost = lanternCost(d.guests)
   return `<div class="ctx tip">${icon(erase ? 'erase' : plaza ? 'plaza' : 'path')}<p>${text}<small>${small}</small></p>${erase ? '' : `<span class="price">${BAL.tileCost}${icon('coin')} each</span>`}</div>
   <div class="row tools">${tool('mode:path', 'path', 'Path', { on: !erase && !plaza })}${tool('mode:erase', 'erase', 'Erase', { on: erase })}${knows('plaza') ? tool('plaza', 'plaza', 'Plaza', { on: plaza, badge: d.plazas.length < plazasWanted(d.guests) ? `${d.plazas.length}/${plazasWanted(d.guests)}` : '' }) : ''}
-    ${knows('lanterns') ? `<button class="tool lamp ${g.z.lanterns ? 'on' : ''} ${g.z.lanterns || !d.guests ? 'done' : cost > g.z.coins ? 'off' : ''}" data-act="lanterns">${icon('lantern')}<span>${g.z.lanterns ? 'Tonight!' : 'Lanterns'}</span>${g.z.lanterns || !d.guests ? '' : price(cost, g.z)}</button>` : ''}</div>`
+    ${knows('lanterns') ? `<button class="tool lamp ${g.z.lanterns ? 'on' : ''} ${g.z.lanterns || !d.guests ? 'done' : cost > g.z.coins ? 'off' : !lane && g.z.coins >= cost * 2.5 ? 'hint' : ''}" data-act="lanterns">${icon('lantern')}<span>${g.z.lanterns ? 'Tonight!' : 'Lanterns'}</span>${g.z.lanterns || !d.guests ? '' : price(cost, g.z)}</button>` : ''}</div>`
 }
 
 function exhibit(g: Game): string {
@@ -107,7 +107,7 @@ function exhibit(g: Game): string {
     const kids = z.research.includes('move') ? z.exhibits.flatMap((x) => { const a = mover(x); return a && g.d.byId[x.id].full ? [{ from: x.id, a, s: SPECIES_BY_ID[x.species!] }] : [] }).slice(0, 4) : []
     return `<div class="ctx tip">${icon('paw')}<p>Who should live here?<small>${list.some(fits) ? `${e.tiles.length} tiles of space` : `${e.tiles.length} tiles is too small. Tap Edit`}</small></p>
       <button class="mini" data-act="reshape">${icon('reshape')}<span>Edit</span></button></div>
-    <div class="row cards">${kids.map(({ from, a, s }) => `<button class="card mover ${2 * s.space <= e.tiles.length ? '' : 'dim'}" data-act="moveIn:${from}"><img src="${thumb(s.id, a.golden)}" alt=""><b>${esc(a.name)}<small>and a partner</small></b><em class="new">${icon('send')}</em>
+    <div class="row cards">${kids.map(({ from, a, s }) => `<button class="card mover ${2 * s.space <= e.tiles.length ? '' : 'dim'}" data-act="moveIn:${from}"><img src="${thumb(s.id, a.golden)}" alt=""><b>${esc(a.name)}<small>+ partner</small></b><em class="new">${icon('send')}</em>
       <span class="wants">${needsOf(z, e, s.id).map((n) => `<i class="${n.ok ? 'ok' : ''}">${icon(n.loved ? `h${n.kind}` : `t${n.kind}`)}${n.want}</i>`).join('')}<i class="${2 * s.space <= e.tiles.length ? 'ok' : 'miss'}">${icon('space')}${2 * s.space}</i></span>
       <span class="foot"><b>Free</b><span class="draw">${icon('guest')}+${s.draw + s.extra}</span></span></button>`).join('')}${list.map((s) => {
       const needs = needsOf(z, e, s.id)

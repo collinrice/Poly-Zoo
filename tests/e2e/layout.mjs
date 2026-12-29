@@ -34,6 +34,16 @@ const apart = () => p.evaluate(() => { const r = [...document.querySelectorAll('
 await enter('help', () => { game.select(0); const z = structuredClone(game.z); z.exhibits[1].species = null; z.exhibits[1].animals = []; game.z = z; game.refresh(); profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape']; render() })
 await enter('tip', () => { profile().tips = []; render() })
 await enter('path', () => game.setMode('path'))
+const learned = () => { game.setMode('idle'); game.z = { ...game.z, coins: 2000, research: ['reeds', 'forest', 'deep', 'den', 'beach', 'ice', 'nest', 'pals', 'move', 'twins', 'plaza', 'lookout', 'lanterns', 'boardwalk', 'tunnel'] }; game.refresh() }
+const crowd = () => { const z = structuredClone(game.z), e = z.exhibits.find((x) => x.animals.filter((a) => !a.baby).length > 2) ?? z.exhibits[0]; while (e.animals.length < 4) e.animals.push({ ...e.animals[0], id: z.nextId++, name: 'Christopher' }); for (const a of e.animals) { a.baby = 0; a.born = true; a.name = 'Christopher' } e.tiles = e.tiles.filter((t, i) => i < 9 || !(z.owner[t] = 0)); game.z = z; game.refresh(); return e.id }
+await enter('path-learned', `(${learned})(); game.setMode('path')`)
+await enter('plaza', () => game.makePlaza())
+await enter('lanterns', () => { game.lanterns(); game.setMode('path') })
+await enter('moving-out', `game.setMode('idle'); game.select((${crowd})())`)
+await enter('family-learned', () => { game.sheet = 'family'; render() })
+await enter('new-home', () => { game.sheet = null; render(); game.moveOut() })
+await enter('letter', () => { game.setMode('idle'); game.mail = { type: 'letter', from: 'Christopher', kind: 'zebra', species: 'snowleopard' }; game.sheet = 'letter'; render() }); await p.evaluate(() => { game.sheet = null; render() })
+await enter('species-kids', `game.setMode('idle'); { const z = structuredClone(game.z), id = (${crowd})(), e = game.z.exhibits.find((x) => x.id !== id); e.species = null; e.animals = []; game.refresh(); game.select(e.id) }`)
 await enter('species', () => { game.setMode('idle'); const e = game.z.exhibits[0]; const z = structuredClone(game.z); const x = z.exhibits[0]; x.species = null; x.animals = []; game.z = z; game.select(e.id) })
 for (const s of ['research', 'album', 'settings', 'zoos', 'records', 'stars', 'guests', 'help']) await enter(s, `game.sheet='${s}';render()`)
 await p.evaluate(() => { game.sheet = null; render() })
@@ -48,7 +58,7 @@ const gate = await p.locator('#dock .open').boundingBox(); await t.act('open'); 
 await audit('report in free play'); await t.shot(`${size}-report-free`); const next = await p.locator('#sheet .big.go').boundingBox(), y = gate.y + gate.height / 2
 check(y > next.y && y < next.y + next.height, 'the next day starts under the same thumb'); await t.morning(); await t.still()
 await t.open(zoo('s6d9')); await enter('late season', () => {}); { const [n, all] = await apart(); check(!n, `none of ${all} tags cover each other in a full zoo (${n})`) } await t.act('open'); await p.waitForFunction(() => game.sheet === 'day'); await t.wait(500); await audit('report'); await t.shot(`${size}-report`)
-await t.morning(); await t.wait(350); await enter('researching', () => { game.z = { ...game.z, research: ['reeds', 'forest', 'snacks', 'nests'], coins: 100 }; ui.node = 'fever'; game.sheet = 'research'; render() })
+await t.morning(); await t.wait(350); await enter('researching', () => { game.z = { ...game.z, research: ['reeds', 'forest', 'plaza', 'nest'], coins: 100 }; ui.node = 'golden'; game.sheet = 'research'; render() })
 // The longest cards, reopened alone and under a full report.
 const long = () => { const z = structuredClone(game.z), e = z.exhibits[0], c = (id, reward, n) => ({ id, reward, n, ex: e.id, species: 'snowleopard', names: ['Christopher', 'Alexandria'], trait: 'shy' }); z.morning = [c('nest', 'baby', 0), c('snore', 'guests', 250)]; return z }
 await enter('cards', `game.open((${long})(), 0)`)

@@ -27,7 +27,7 @@ export const BAL = {
   goldenDraw: 8,
   growDays: 3,
   /** Guests each plaza can serve, and how many of them buy a snack for a coin. */
-  plaza: { serves: 20, snack: 0.4 },
+  plaza: { serves: 60, snack: 0.33 },
   /** A lantern night: coins for each guest expected, the share that comes on top, and how often a bus brings as many again. */
   lantern: { price: 2, extra: 0.5, bus: 0.25 },
   /** How often a letter comes back from a faraway zoo, by how many sent before went without. One a day can bring one. */

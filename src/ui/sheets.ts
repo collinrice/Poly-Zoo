@@ -45,7 +45,7 @@ function day(g: Game): string {
   // Reopened in the morning: only the cards are left to deal with.
   if (!r) return m && `<div class="ribbon">${icon('sun')}Good morning!</div>${m}`
   const tile = (art: string, n: string, name: string, small: string, tone = '') => `<div>${art}<b>${n}</b><span>${name}</span><small class="${tone}">${small}</small></div>`
-  const trend = r.extra ? `${r.extra} by luck` : r.more === null ? 'your first!' : r.more > 0 ? `${r.more} more` : r.more < 0 ? `${-r.more} fewer` : 'same as before'
+  const trend = r.extra ? `${r.extra} extra` : r.more === null ? 'your first!' : r.more > 0 ? `${r.more} more` : r.more < 0 ? `${-r.more} fewer` : 'same as before'
   const pips = r.sandbox ? '' : `<div class="pips" role="img" aria-label="Day ${r.day} of ${BAL.daysPerSeason}">${Array.from({ length: BAL.daysPerSeason }, (_, i) => `<i class="${i + 1 < r.day ? 'past' : i + 1 === r.day ? 'now' : ''}"></i>`).join('')}</div>`
   return `<div class="ribbon">${icon('sun')}Day ${r.day} done</div>${pips}
     <div class="tiles">${tile(`<img src="${thumb('guests')}" alt="">`, String(r.guests), r.guests === 1 ? 'guest' : 'guests', trend, r.extra ? 'up' : r.more ? (r.more > 0 ? 'up' : 'down') : '')}
@@ -146,6 +146,15 @@ function install(): string {
 }
 
 /** Research is a map of its own, drawn in tree.ts. */
-const SHEETS: Record<SheetId, (g: Game) => string> = { research: () => '', day, album, family, season, plot, finale, settings, title, install, zoos, records: () => records(), stars: starSheet, guests: guestSheet, why: whySheet, help: helpSheet }
+/* ---------- a letter from someone who moved away ---------- */
+function letter(g: Game): string {
+  const m = g.mail
+  if (!m) return ''
+  const p = SPECIES_BY_ID[m.species], who = `<b>${p.plural}</b>`, lines = [`My new zoo is lovely. My best friends here are the ${who}!`, `Guess who lives next door? Some ${who}! They are so nice.`, `I made friends with the ${who} today. We watched the sun go down.`]
+  return `<div class="letter"><img src="${thumb(m.species)}" alt="${p.name}"><p>Dear ${esc(g.z.name)},</p><p>${lines[m.from.length % lines.length]} You should meet them.</p><p class="sign">Love, ${esc(m.from)}<small>your ${SPECIES_BY_ID[m.kind].name.toLowerCase()}</small></p></div>
+  <p class="note big">You can welcome ${p.plural} now.</p><div class="row two"><button class="big plain" data-act="close">How sweet</button><button class="big go" data-act="welcome:${m.species}"><span>Build a home</span></button></div>`
+}
+
+const SHEETS: Record<SheetId, (g: Game) => string> = { letter, research: () => '', day, album, family, season, plot, finale, settings, title, install, zoos, records: () => records(), stars: starSheet, guests: guestSheet, why: whySheet, help: helpSheet }
 export const FIXED: SheetId[] = ['season', 'plot', 'finale', 'title']
 export const sheet = (g: Game) => (g.sheet ? SHEETS[g.sheet](g) : '')
