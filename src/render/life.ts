@@ -1,6 +1,6 @@
 /** Animals and guests: everything that moves. */
 import * as THREE from 'three'
-import { familiesOf, wayOf, type Derived } from '../sim/derive.ts'
+import { familiesOf, isSpecial, wayOf, type Derived } from '../sim/derive.ts'
 import { GATE, GW, N4, PLAZA, xOf, yOf } from '../sim/grid.ts'
 import type { Event, Zoo } from '../sim/types.ts'
 import type { TraitId } from '../data/traits.ts'
@@ -169,9 +169,13 @@ export class Life {
     }
     return h
   }
-  private emote(kind: Sign, o: Actor) {
+  /** The home that a picture is being taken of. */
+  private focus = 0
+  private emote(kind: Sign, o: Actor, lift = 0) {
+    // Nobody else gets in the way of a picture.
+    if (this.hush && o.ex !== this.focus) return
     const top = animalGeometry(o.species).boundingBox!.max.y * o.size, wet = this.z!.ground[o.tile] === 3
-    if (this.emotes.length < MAX_SIGNS) this.emotes.push({ kind, x: o.x, y: top + (wet ? 0 : 0.14), z: o.z, age: 0 })
+    if (this.emotes.length < MAX_SIGNS) this.emotes.push({ kind, x: o.x, y: top + lift + (wet ? 0 : 0.14), z: o.z, age: 0 })
   }
   /** Water flies off to all sides. */
   private splash(x: number, y: number, z: number, n: number, push = 1) {
@@ -224,29 +228,45 @@ export class Life {
     if (k < 0.82) return { x: under[0], y: under[1] + Math.abs(Math.sin(now / 150)) * 0.05, z: under[2], face: away + Math.sin(now / 75) * 0.28, pitch: 0 }
     return { ...leap((k - 0.82) / 0.18, under, land, 0.25), face: away, pitch: 0 }
   }
+  /** Where an animal can be seen best: nothing tall in front of it, plenty of zoo behind it, and not far off. */
+  private stand(o: Actor, dry: boolean): number {
+    const z = this.z!, taken = this.props.get(o.ex)?.taken, x = Math.floor(o.x), y = Math.floor(o.z)
+    const tall = (t: number) => (z.ground[t] === 4 || z.ground[t] === 5 || taken?.has(t) || (z.over[t] && z.owner[t]) ? 1 : 0)
+    const cost = (t: number) => tall(t + 1 + GW) * 6 + (tall(t + 1) + tall(t + GW)) * 3 + tall(t) * 9 + (isSpecial(z, t) && z.ground[t] === 0 ? 1.5 : 0) + (dry && z.ground[t] === 3 ? 4 : 0) + (z.ground[t - 1 - GW] >= 0 ? 0 : 2) + Math.hypot(xOf(t) - x, yOf(t) - y) * 0.4
+    return this.spots(o.ex, o.species).reduce((a, b) => (cost(b) < cost(a) ? b : a))
+  }
   /** Gets everyone in place for a picture, as if by luck. Null if the star has left. */
   pose(m: Moment): Pose | null {
     const o = this.actors.get(m.animal), mate = m.mate ? this.actors.get(m.mate) : undefined
     if (!o) return null
     const size = Math.max(...[o, mate].map((a) => (a ? animalGeometry(a.species).boundingBox!.max.y * a.sizeGoal : 0))), p = this.props.get(o.ex), wet = this.z!.ground[o.tile] === 3, calm = reducedMotion()
-    const camera = -Math.PI / 4
-    o.hop = 1; o.x = o.tx; o.z = o.tz; o.wait = 6; o.nap = 0; o.face = camera + 0.55; o.play = 0
+    const camera = -Math.PI / 4, spot = this.stand(o, m.id === 'nap')
+    this.focus = o.ex; this.emotes = []
+    o.tile = spot; o.hop = 1; o.x = o.tx = o.fx = xOf(spot) + 0.5; o.z = o.tz = o.fz = yOf(spot) + 0.5; o.wait = 6; o.nap = 0; o.face = camera + 0.55; o.play = 0
     const shot: Pose = { x: o.x, y: size * 0.5, z: o.z, tiles: Math.max(2.1, size * 2.6), wait: 700 }
     const beside = (a: Actor, id: number) => {
       // Side by side as the camera sees it, and turned a little toward each other.
-      const gap = 0.36 + (o.sizeGoal + a.sizeGoal) * 0.14, [x, z] = [o.x + gap * 1.0, o.z - gap * 1.0]
+      const wide = (n: Actor) => { const b = animalGeometry(n.species).boundingBox!; return ((b.max.x - b.min.x) * 0.48 + (b.max.z - b.min.z) * 0.88) * 0.5 * n.sizeGoal }
+      const gap = (wide(o) + wide(a)) * 0.9 * Math.SQRT1_2, [x, z] = [o.x + gap, o.z - gap]
       a.fx = a.x; a.fz = a.z; a.tx = x; a.tz = z; a.hop = 0; a.dur = calm ? 0.05 : 0.5; a.wait = 6; a.nap = a.play = 0; a.tile = Math.floor(z) * GW + Math.floor(x)
       if (!this.z!.exhibits.find((e) => e.id === o.ex)!.tiles.includes(a.tile)) { a.tile = o.tile }
-      o.face = camera + 0.5; this.after(560, () => { a.face = camera - 0.6; if (this.actors.get(id) === a) this.emote('heart', a); o.sign = 0.05; if (!a.nap) a.leap = 0.7 })
-      shot.x += gap / 2; shot.z -= gap / 2; shot.tiles += 0.5; shot.wait = 950
+      o.face = camera + 0.5; this.after(560, () => { a.face = camera - 0.6; if (this.actors.get(id) === a) this.emote('heart', a, 0.1); this.emote('heart', o, 0.1); if (!a.nap) a.leap = 0.5 })
+      shot.x += gap / 2; shot.z -= gap / 2; shot.tiles = Math.max(shot.tiles, gap * 2.9 + 1); shot.wait = 950
+    }
+    // Everyone else in the home makes room.
+    if (m.id !== 'herd') for (const [id, a] of this.inHome(o.ex)) {
+      if (a === o || a === mate || Math.hypot(a.x - o.x, a.z - o.z) > 1.5) continue
+      const far = this.spots(a.ex, a.species).filter((t) => Math.hypot(xOf(t) + 0.5 - o.x, yOf(t) + 0.5 - o.z) > 1.5 && t !== spot + 1 + GW && t !== spot + 2 + 2 * GW), t = far[Math.floor(noise(id, 31) * far.length)]
+      if (t === undefined) continue
+      a.tile = t; a.hop = 1; a.play = 0; [a.x, a.z] = this.home(t, id); a.fx = a.tx = a.x; a.fz = a.tz = a.z
     }
     if (m.id === 'nap') { o.nap = 9; o.sign = 0.25; shot.wait = 850 }
     else if (m.id === 'flip') { this.after(250, () => { o.flip = 1 }); shot.y += 0.4; shot.tiles += 0.7; shot.wait = 620 }
     else if (m.id === 'tumble') { this.after(250, () => { o.roll = 1 }); shot.wait = 680 }
     else if (m.id === 'laps') { this.after(300, () => { o.spin = 1 }); shot.wait = 620 }
-    else if (m.id === 'splash') { this.after(250, () => { o.flip = 1; this.splash(o.x, 0, o.z, 12, 1.3) }); shot.y += 0.4; shot.tiles += 0.9; shot.wait = 680 }
+    else if (m.id === 'splash') { this.after(250, () => { o.flip = 1 }); this.after(470, () => this.splash(o.x, 0, o.z, 18, 1.3)); shot.y += 0.4; shot.tiles += 0.9; shot.wait = 680 }
     else if (m.id === 'gold' || m.id === 'secret') { for (const d of [350, 550, 700]) this.after(d, () => this.emote('spark', o)); o.leap = 0; shot.wait = 850 }
-    else if (m.id === 'hello') { this.after(300, () => { o.leap = 1; this.emote('heart', o) }); shot.wait = 620 }
+    else if (m.id === 'hello') { this.after(300, () => { o.leap = 1; this.emote('heart', o, 0.3) }); shot.y += 0.12; shot.wait = 640 }
     else if ((m.id === 'hug' || m.id === 'pals' || m.id === 'baby') && mate) beside(mate, m.mate!)
     else if (m.id === 'herd') {
       const s = p?.statues.find((x) => x.species === o.species) ?? p?.statues[0], t = s?.tile ?? o.tile
@@ -269,7 +289,7 @@ export class Life {
   }
   private soon: { at: number; f: () => void }[] = []
   /** Runs something a little later, in step with the animals. */
-  private after(ms: number, f: () => void) { this.soon.push({ at: ms, f }) }
+  after(ms: number, f: () => void) { this.soon.push({ at: ms, f }) }
   /** The animal of an exhibit closest to a screen point, if one is within reach of a thumb. */
   near(ex: number, px: number, py: number, screen: (x: number, y: number, z: number) => [number, number], reach: number): number {
     let best = 0, least = reach

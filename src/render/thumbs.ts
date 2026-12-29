@@ -3,9 +3,12 @@ import * as THREE from 'three'
 import { SPECIES } from '../data/species.ts'
 import { animalGeometry, goldenGeometry } from './animals.ts'
 import { groupPortrait } from './people.ts'
+import { beachBallGeometry, fallsGeometry, slideGeometry } from './scenery.ts'
 
 const urls: Record<string, string> = {}
 export const thumb = (id: string, golden = false) => urls[golden ? `${id}*` : id] ?? ''
+/** The same pictures ready to be painted onto a poster. */
+export const cutouts: Record<string, HTMLCanvasElement> = {}
 
 export function makeThumbs(size = 168) {
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
@@ -40,9 +43,14 @@ export function makeThumbs(size = 168) {
     cam.updateProjectionMatrix()
     r.render(scene, cam)
     urls[id] = r.domElement.toDataURL()
+    if (id.endsWith('*')) return
+    const own = cutouts[id] = document.createElement('canvas')
+    own.width = own.height = size
+    own.getContext('2d')!.drawImage(r.domElement, 0, 0)
   }
   for (const s of SPECIES) { shoot(s.id, animalGeometry(s.id), -0.6); shoot(`${s.id}*`, goldenGeometry(s.id), -0.6) }
   shoot('guests', groupPortrait(), -1.2)
+  shoot('ball', beachBallGeometry(), 1.9); shoot('slide', slideGeometry(), -0.5); shoot('falls', fallsGeometry(), -0.7)
   mat.dispose()
   r.dispose()
   r.forceContextLoss()

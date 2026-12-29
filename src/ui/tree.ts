@@ -15,6 +15,8 @@ import { icon } from './icons.ts'
 type Point = [number, number]
 const ANGLE: Record<ArmId, number> = { habitat: -90, family: 150, paths: 30 }
 const ARM: Record<ArmId, [string, string]> = { habitat: ['brush', 'Paint'], family: ['heart', 'Family'], paths: ['path', 'Paths'] }
+/** Where the big names stand once the whole map is in view. */
+const OUT: Record<ArmId, [number, number]> = { habitat: [-90, 490], family: [133, 640], paths: [48, 490] }
 /** How far each step lies from the hub, and how far its choices fan out. The map is squeezed sideways to suit a tall phone. */
 const REACH = [158, 345, 515], FAN = [0, 38, 52], SQUEEZE = 0.82
 const CLOSE = 1.06, MAX = 1.7
@@ -143,7 +145,7 @@ export class TreeMap {
 }
 
 /** What the button says after learning something else than a habitat. */
-const TRY: Record<string, string> = { plaza: 'Make one', lookout: 'See them', boardwalk: 'See them', tunnel: 'Try it', lanterns: 'Hang them', nest: 'See the nests', share: 'Invite friends', move: 'Try it', pals: 'Good to know', twins: 'How sweet', golden: 'How lucky' }
+const TRY: Record<string, string> = { plaza: 'Make one', lookout: 'See them', boardwalk: 'See them', tunnel: 'Try it', lanterns: 'Hang them', nest: 'See the nests', share: 'Invite friends', move: 'Try it', pals: 'Good to know', toys: 'Pick a toy', great: 'See how', twins: 'How sweet', golden: 'How lucky' }
 
 /** Who loves a habitat, starting with those whose land you have. */
 const lovers = (z: Zoo, id: string): [string, boolean][] => SPECIES.filter((s) => s.loves.includes(HABITAT_BY_ID[id].paint) && s.biome !== 'secret').map((s): [string, boolean] => [s.id, available(z, s)]).sort((a, b) => Number(b[1]) - Number(a[1]))
@@ -163,6 +165,6 @@ function draw(z: Zoo, on: string, fresh: string): string {
       <span class="disc">${icon(n.icon)}${s === 'owned' ? `<i>${icon('check')}</i>` : `<u>${s === 'locked' ? icon('lock') : icon('coin')}${cost}</u>`}</span><span class="plate"><b>${n.name}</b>${n.id in HABITAT_BY_ID ? `<small class="fans">${lovers(z, n.id).slice(0, 4).map(([s, here]) => `<img src="${thumb(s)}" class="${here ? '' : 'away'}" alt="">`).join('')}</small>` : `<small>${n.brief}</small>`}</span></button>`
   }).join('')
   // Each name stands by the hub, and again in big letters at the open edge of its field.
-  const labels = arms.flatMap((a) => [['near', ANGLE[a] - 48, 205], ['out', ANGLE[a] + (a === 'habitat' ? 0 : 18), 490]].map(([k, deg, r]) => `<span class="arm ${a} ${k}" style="${pos(spot(deg as number, r as number))}">${icon(ARM[a][0])}${ARM[a][1]}</span>`)).join('')
+  const labels = arms.flatMap((a) => [['near', ANGLE[a] - 48, 205], ['out', ...OUT[a]]].map(([k, deg, r]) => `<span class="arm ${a} ${k}" style="${pos(spot(deg as number, r as number))}">${icon(ARM[a][0])}${ARM[a][1]}</span>`)).join('')
   return `<svg width="1" height="1" aria-hidden="true">${fields}${rings}${lines}</svg><span class="hub">${icon('paw')}</span>${labels}${nodes}`
 }

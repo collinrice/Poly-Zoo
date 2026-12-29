@@ -2,16 +2,16 @@
 import { BAL } from '../data/balance.ts'
 import { HABITATS } from '../data/habitats.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
-import { familiesOf, kindsOf, knows, linkedPaths, mover, sharedSpace, type ExhibitInfo } from '../sim/derive.ts'
+import { familiesOf, greatSize, kindsOf, knows, linkedPaths, mover, sharedSpace, type ExhibitInfo } from '../sim/derive.ts'
 import { N4 } from '../sim/grid.ts'
 import { nextPaint, wayTo } from '../sim/plan.ts'
-import { bondGain, priceOf, suitors } from '../sim/reduce.ts'
+import { bondGain, priceOf, suitors, toyCost } from '../sim/reduce.ts'
 import { TERRAIN_NAMES, type Exhibit, type Terrain, type Zoo } from '../sim/types.ts'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 export interface Advice {
   text: string; short: string
-  fix: 'pick' | 'paint' | 'learn' | 'room' | 'move' | 'path' | 'block' | 'friends' | ''
+  fix: 'pick' | 'paint' | 'learn' | 'room' | 'move' | 'path' | 'block' | 'friends' | 'toy' | ''
   /** Guests a day that following it would add. */
   gain: number
   /** What to paint with, or the habitat to learn. */
@@ -66,10 +66,14 @@ export function advise(e: Exhibit, i: ExhibitInfo, z: Zoo): Advice {
   }
   if (i.guests < i.draw) return { text: `More path lets ${i.draw - i.guests} more guests in`, short: 'need more path', fix: 'path', gain: i.draw - i.guests }
   const kid = z.research.includes('move') ? mover(e, true)?.who : undefined, pal = guestFriend(z, e)
+  // A big family that has run out of room is on its way to becoming a great herd, so nobody is sent away.
+  const big = z.research.includes('great') && e.tiles.length < BAL.greatFence && i.families.some((f) => f.full && !f.great && f.adults * 3 >= greatSize(f.species) * 2)
+  if (big) return { text: 'More room makes a great herd', short: 'could become a great herd', fix: 'room', gain: 0 }
   if (kid) return { text: `${kid.name} is ready to move out`, short: 'have a kid moving out', fix: 'move', gain: 0 }
   if (pal) return { text: `Happy! ${cap(SPECIES_BY_ID[pal].plural)} could move in`, short: 'have room for friends', fix: 'friends', gain: 0 }
   if (i.full) return { text: 'Happy! More room brings more babies', short: 'are full', fix: 'room', gain: 0 }
+  if (z.research.includes('toys') && !e.toy && z.phase !== 'sandbox' && toyCost(z, e, 'ball') <= z.coins) return { text: 'Happy! They would love a ball', short: 'would love a ball', fix: 'toy', gain: 0 }
   if (i.babies && !i.canBreed) return { text: i.babies > 1 ? 'Happy, with little ones to raise' : 'Happy, with a little one to raise', short: 'are happy', fix: '', gain: 0 }
-  if (i.canBreed) return { text: familiesOf(e).some((f) => f.nest > 1) ? 'Happy! A baby could come any day' : 'Happy, and settling in', short: 'are happy', fix: '', gain: 0 }
+  if (i.canBreed) return { text: familiesOf(e).some((f) => f.nest > 1) ? 'Happy! A baby may come soon' : 'Happy, and settling in', short: 'are happy', fix: '', gain: 0 }
   return { text: 'Happy, with a great view', short: 'are happy', fix: '', gain: 0 }
 }

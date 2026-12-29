@@ -2,6 +2,7 @@
 import { BAL } from '../data/balance.ts'
 import { HABITATS } from '../data/habitats.ts'
 import { BIOMES } from '../data/biomes.ts'
+import { POSTER_BY_ID } from '../data/posters.ts'
 import { friendsOf } from '../data/friends.ts'
 import { SPECIES, SPECIES_BY_ID } from '../data/species.ts'
 import { WISHES } from '../data/wishes.ts'
@@ -31,7 +32,7 @@ export function hud(g: Game): string {
     <button class="cog" data-act="sheet:settings" aria-label="Settings">${icon('cog')}</button>
   </div>
   ${sandbox ? '' : `<button class="meter" data-act="sheet:stars" aria-label="Season ${z.season}: ${total} points, ${got} stars">
-    <span class="season">Season ${z.season}</span>
+    <span class="season">${z.poster ? icon(POSTER_BY_ID[z.poster].icon) : ''}Season ${z.season}</span>
     <div class="track"><i class="care" style="width:${pct(s.care)}%"></i><i class="family" style="width:${pct(s.family)}%"></i><i class="crowd" style="width:${pct(crowd)}%"></i>
     ${t.map((x, i) => `<em class="${total >= x ? 'on' : ''}" style="left:${pct(x)}%">${icon(total >= x ? 'star' : 'starOff', i < got ? 'lit' : '')}</em>`).join('')}</div>
     <span class="next">${next ? `<b>${next - total}</b> to ${icon('star')}` : `<b>All 5</b>${icon('star')}`}</span>
@@ -74,7 +75,7 @@ function fence(g: Game): string {
   const s = e?.species ? SPECIES_BY_ID[e.species] : null
   // Friends share the space, so there is room for this many of each.
   const each = e ? familiesOf(e).map((f) => `${Math.max(f.animals.length, sleeps({ ...e, tiles }, f.species))} ${SPECIES_BY_ID[f.species].plural}`).join(' and ') : ''
-  const room = family ? `Room for ${Math.floor(n / family.space)} ${family.plural}. They need 2` : s ? (g.pen === 'move' ? 'Paint and animals come along' : `Room for ${each}`) : fitsText(g, n)
+  const room = family ? `Room for ${Math.floor(n / family.space)} ${family.plural}. They need 2` : s ? (g.pen === 'move' ? 'Everything inside comes along' : `Room for ${each}`) : fitsText(g, n)
   const b = boxOf(tiles), pens = (['move', 'draw', 'trim'] as const).map((p) => tool(`pen:${p}`, p, PENS[p][1], { on: g.pen === p })).join('')
   // While a home is being moved, its guests are counted live.
   const chip = s && i ? `<span class="visit">${icon('guest')}<b>${i.guests}</b><small>a day</small></span>` : `<span class="chip ${problem ? 'miss' : 'ok'}">${icon('space')}<b>${n}</b></span>`
@@ -176,14 +177,14 @@ function exhibit(g: Game): string {
   return `<div class="ctx who">${faceIcon(i.face)}${says}<button class="visit draws ${i.guests < i.best ? 'less' : ''}" data-act="sheet:why" aria-label="Why ${i.guests} guests?">${icon('guest')}<b>${i.guests}</b><small>${i.guests < i.best ? `could be ${i.best}` : 'guests a day'}</small>${icon('info', 'why')}</button></div>
   <div class="row paints">${TERRAINS.map(paint).join('')}</div>
   <div class="row acts">${families.map((f, k) => slot(f, i.families[k])).join('')}${canInvite ? `<button class="act ${first ? 'hint' : i.face === 'green' ? '' : 'off'}" data-act="invite">${icon('friends')}<span>Friends</span>${a.fix === 'friends' ? '<em class="plain">+</em>' : ''}</button>` : ''}
-    <button class="act" data-act="sheet:family">${icon(hasNest(z, e.id) ? 'nest' : 'heart')}<span>Family</span><em class="plain">${everyone(e).length}</em></button>
+    <button class="act ${a.fix === 'toy' && !z.exhibits.some((x) => x.toy) ? 'hint' : ''}" data-act="sheet:family">${icon(hasNest(z, e.id) ? 'nest' : 'heart')}<span>Family</span><em class="plain">${everyone(e).length}</em></button>
     <button class="act ${a.fix === 'room' ? 'hint' : ''}" data-act="reshape">${icon('fence')}<span>${small ? 'Fence' : 'Edit fence'}</span></button>
     <button class="act ${a.fix === 'path' ? 'hint' : ''}" data-act="watch">${icon('path')}<span>Path</span>${i.draw ? count(i.spots, i.spotsWanted) : ''}</button></div>`
 }
 
 /** The big button on the right always finishes what you are doing. */
 function finish(g: Game): string {
-  if (g.running) return `<button class="open" data-act="open">${icon('skip')}<span>Skip</span></button>`
+  if (g.running) return `<button class="open ${g.shot && g.shot.step !== 'ready' ? 'off' : ''}" data-act="open">${icon('skip')}<span>Skip</span></button>`
   if (g.mode === 'idle') {
     const last = g.z.phase === 'build' && g.z.day === BAL.daysPerSeason
     return `<button class="open ${g.guide.allows('open') ? '' : 'off'}" data-act="open">${icon('gate')}<span>${last ? 'Final day' : 'Open gates'}</span></button>`
@@ -203,8 +204,8 @@ export function dock(g: Game): string {
   const body = g.running ? today(g) : g.mode === 'fence' ? fence(g) : g.mode === 'path' || g.mode === 'erase' ? path(g) : g.mode === 'exhibit' ? exhibit(g) : idle(g)
   return `<div class="body">${body}</div>
   <div class="main ${g.running ? 'busy' : ''}">
-    ${g.mode === 'fence' ? `<button class="round" data-act="cancel">${icon('close')}<span>Cancel</span></button>` : `<button class="round ${g.history.length ? '' : 'off'}" data-act="undo">${icon('undo')}<span>Undo</span></button>`}
-    <button class="round" data-act="zoom">${icon(g.zoomedIn ? 'zoomOut' : 'zoomIn')}<span>${g.zoomedIn ? 'See all' : 'Closer'}</span></button>
+    ${g.running && g.shot ? `<button class="snap ${g.shot.step}" data-act="photo">${icon('camera')}<span>${g.shot.step === 'ready' ? 'Photo!' : 'Smile!'}</span></button>` : `${g.mode === 'fence' ? `<button class="round" data-act="cancel">${icon('close')}<span>Cancel</span></button>` : `<button class="round ${g.history.length ? '' : 'off'}" data-act="undo">${icon('undo')}<span>Undo</span></button>`}
+    <button class="round" data-act="zoom">${icon(g.zoomedIn ? 'zoomOut' : 'zoomIn')}<span>${g.zoomedIn ? 'See all' : 'Closer'}</span></button>`}
     ${finish(g)}
   </div>`
 }

@@ -92,6 +92,8 @@ export class Stage {
     return [this.midX + (dx - dz) * Math.SQRT1_2 * this.zoom, this.midY + ((dx + dz) * Math.SQRT1_2 * SIN - y * COS) * this.zoom]
   }
 
+  /** The ground point to look at so that a point in the air lands in the middle of the view. */
+  under(x: number, y: number, z: number): [number, number] { const k = (y * COS) / SIN / Math.SQRT2; return [x - k, z - k] }
   private clamp() {
     const b = this.bounds
     this.x = Math.min(b.x1, Math.max(b.x0, this.x)); this.z = Math.min(b.z1, Math.max(b.z0, this.z))

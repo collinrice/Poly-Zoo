@@ -33,8 +33,14 @@ export class Overlay {
     this.root = root; this.stage = stage
     this.grip.className = 'grip'; this.grip.innerHTML = icon('stretch'); this.grip.hidden = true
     this.hand.className = 'hand'; this.hand.innerHTML = icon('hand'); this.hand.hidden = true
-    root.append(this.grip); root.after(this.hand)
+    this.lens.className = 'lens'; this.lens.innerHTML = `<span>${icon('camera')}</span>`; this.lens.hidden = true
+    root.append(this.grip, this.lens); root.after(this.hand)
   }
+  private lens = document.createElement('div')
+  private lensAt: Anchor | null = null
+  /** A camera floats over a home where something special is going on. */
+  setCamera(at: Anchor | null) { this.lensAt = at; this.lens.hidden = !at; this.place() }
+  cameraPoint(): [number, number] | null { if (!this.lensAt) return null; const [x, y] = this.stage.screen(...this.lensAt); return [Math.min(innerWidth - 36, Math.max(36, x)), y - 44] }
   setGrip(at: [number, number] | null) { this.gripAt = at; this.grip.hidden = !at; this.place() }
   /** Screen point of the grip, just outside the corner so a thumb does not hide it. */
   gripPoint(): [number, number] | null { if (!this.gripAt) return null; const [x, y] = this.stage.screen(this.gripAt[0], 0, this.gripAt[1]); return [x, y + 14] }
@@ -68,7 +74,7 @@ export class Overlay {
       b.at = exhibitAnchor(e.tiles)
       // The tag says who lives there and how many guests they draw. A sign means more path would help.
       const flag = i.face !== 'none' && i.guests < i.draw ? icon('noPath', 'flag') : ''
-      const html = i.face === 'none' ? faceIcon('none') : `${i.face === 'green' ? '' : faceIcon(i.face)}${kindsOf(e).map((id) => `<img src="${thumb(id)}" alt="${SPECIES_BY_ID[id].name}">`).join('')}<b>${i.guests}</b>${flag}`
+      const html = i.face === 'none' ? faceIcon('none') : `${i.face === 'green' ? '' : faceIcon(i.face)}${kindsOf(e).map((id) => `<img src="${thumb(id)}" alt="${SPECIES_BY_ID[id].name}">`).join('')}<b>${i.guests}</b>${i.families.some((f) => f.great) ? icon('statue', 'proud') : ''}${flag}`
       if (html !== b.html) { b.el.innerHTML = html; if (b.html) { b.el.classList.remove('bump'); void b.el.offsetWidth; b.el.classList.add('bump') } b.html = html; b.w = b.el.offsetWidth + 7; b.h = b.el.offsetHeight + 7 }
       b.el.dataset.face = i.face !== 'none' && !i.guests ? 'zero' : i.face
       b.el.classList.toggle('on', e.id === selected)
@@ -95,6 +101,8 @@ export class Overlay {
   place() {
     const grip = this.gripPoint()
     if (grip) this.grip.style.transform = `translate(${grip[0].toFixed(1)}px,${grip[1].toFixed(1)}px)`
+    const lens = this.cameraPoint()
+    if (lens) this.lens.style.transform = `translate(${lens[0].toFixed(1)}px,${lens[1].toFixed(1)}px)`
     this.moveHand(performance.now())
     const s = this.stage, now = performance.now()
     const scale = Math.min(1, Math.max(0.62, s.zoom / 46))

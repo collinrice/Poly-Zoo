@@ -51,6 +51,8 @@ export function parseBackup(text: string): Profile | null {
     const p = JSON.parse(text) as Profile
     if (p?.v !== 1 || !Array.isArray(p.zoos) || p.zoos.length !== SLOT_COUNT || !p.zoos.every((z) => z === null || typeof z === 'object')) return null
     if (!Array.isArray(p.album) || !Array.isArray(p.bestSeason)) return null
+    // Pictures travel in the same file but are kept apart: see photos.ts.
+    delete (p as { pictures?: unknown }).pictures
     return read(p)
   } catch { return null }
 }

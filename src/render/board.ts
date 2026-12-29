@@ -184,6 +184,8 @@ export class Board {
   }
 
   setHints(h: Hint[]) { this.hints = h; this.drawHints() }
+  /** Takes the dashed lines out of view, which are for the player and not part of the zoo. */
+  candid(on: boolean) { this.dash.mesh.visible = !on && this.dash.n > 0; this.ghost.mesh.visible = !on && this.ghost.n > 0 }
   setSelected(id: number) { if (id !== this.selected) { this.selected = id; this.drawFences() } }
   showGhostPlot(slot: number) { this.ghostSlot = slot; this.drawGhost() }
   drop(tiles: number[], now: number) { tiles.forEach((t, i) => this.drops.set(t, now + i * 25)) }

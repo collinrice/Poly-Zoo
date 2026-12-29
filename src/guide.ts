@@ -3,7 +3,7 @@ import type { Game } from './game.ts'
 import { BAL } from './data/balance.ts'
 import { profile, save } from './save/store.ts'
 import type { Exhibit, Zoo } from './sim/types.ts'
-import { canLearn, fenceProblem, priceOf, researchCost, researchOpen, suitors } from './sim/reduce.ts'
+import { babyPoints, canLearn, fenceProblem, priceOf, researchCost, researchOpen, suitors, toyCost } from './sim/reduce.ts'
 import { kindsOf } from './sim/derive.ts'
 import type { SiteKind } from './sim/plan.ts'
 import { GW } from './sim/grid.ts'
@@ -116,12 +116,15 @@ const LAST = STEPS.length
 const TIPS: { id: string; when: (g: Game) => boolean; text: (g: Game) => string }[] = [
   { id: 'trait', when: (g) => g.z.exhibits.some((e) => e.animals.length), text: () => 'Every animal has a personality. Open an exhibit, then tap one to say hello.' },
   { id: 'love', when: (g) => g.z.exhibits.some((e) => e.species && canLearn(g.z, advise(e, g.d.byId[e.id], g.z).learn ?? '')), text: () => 'A yellow face means they are comfy, but miss a habitat they love. Tap them to see which, then learn it in Research.' },
-  { id: 'baby', when: (g) => g.d.list.some((i) => i.babies), text: () => `A baby! That is ${BAL.score.baby} points toward your stars. Tap its exhibit, then Family, to see its name.` },
+  { id: 'baby', when: (g) => g.d.list.some((i) => i.babies), text: (g) => `A baby! That is ${babyPoints(g.z)} points toward your stars. Tap its exhibit, then Family, to see its name.` },
   { id: 'land', when: (g) => g.z.plots.length > 1, text: () => 'New land! A free road leads there from your paths. Drag to look around, or pinch to zoom.' },
+  { id: 'poster', when: (g) => !!g.z.poster, text: () => 'Your poster hangs by the gate. Whatever it shows earns double points all season. The star bar says what that is.' },
   { id: 'why', when: (g) => g.z.day > 4 && g.d.list.some((i) => i.guests < i.best), text: () => 'Wondering about a number? Tap an exhibit, then its guests, to see what draws them.' },
   { id: 'shape', when: (g) => g.z.exhibits.length > 2, text: () => 'Exhibits can be any shape. Tap one, then Edit fence, to move it or draw it bigger.' },
   { id: 'share', when: (g) => g.z.research.includes('share') && !g.z.exhibits.some((e) => e.friend) && g.d.list.some((i) => i.face === 'green' && suitors(g.z, g.z.exhibits.find((e) => e.id === i.id)!).length), text: () => 'Happy families can share their home now. Tap one, then Friends, to see who would like to move in.' },
   { id: 'friends', when: (g) => g.z.exhibits.some((e) => e.friend), text: () => `Friends share the ground and the space. Once both are happy, ${BAL.bond} more guests come to see them together.` },
+  { id: 'toys', when: (g) => g.z.research.includes('toys') && !g.z.exhibits.some((e) => e.toy) && g.d.list.some((i) => i.face === 'green' && toyCost(g.z, g.z.exhibits.find((e) => e.id === i.id)!, 'ball') <= g.z.coins), text: () => 'Toys turn coins into stars. Tap a happy home, then Family, to pick one.' },
+  { id: 'great', when: (g) => g.z.research.includes('great') && !g.d.list.some((i) => i.families.some((f) => f.great)), text: () => 'Dreaming of a great herd? Tap a big family, then Family, to see how close they are.' },
   { id: 'full', when: (g) => g.d.list.some((i) => i.full), text: () => 'The kids are grown, and that home is full. Give it more tiles with Edit fence, or send someone to a partner zoo from Family.' },
   { id: 'again', when: (g) => new Set(g.z.exhibits.flatMap(kindsOf)).size < g.z.exhibits.reduce((n, e) => n + kindsOf(e).length, 0) && g.z.exhibits.every((e) => e.species), text: () => 'A second exhibit of the same animal costs more to fill. New kinds are the better deal.' },
 ]

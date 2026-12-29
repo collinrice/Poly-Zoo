@@ -3,6 +3,9 @@ import './style.css'
 import { Game, type Mode, type Pen, type SheetId } from './game.ts'
 import { makeThumbs } from './render/thumbs.ts'
 import { load, parseBackup, profile, restore, save, saved, type Profile } from './save/store.ts'
+import { loadPictures, pictures, picturesSaved, readPictures, setPictures, type Picture } from './save/photos.ts'
+import { PHOTO_BY_ID } from './data/photos.ts'
+import type { ToyId } from './data/toys.ts'
 import type { Terrain } from './sim/types.ts'
 import { GW } from './sim/grid.ts'
 import { reduce, researchOpen } from './sim/reduce.ts'
@@ -17,7 +20,7 @@ const els = { hud: $('hud'), dock: $('dock'), sheet: $('sheet'), shade: $('shade
 
 fillScreen()
 holdStill()
-await load()
+await Promise.all([load(), loadPictures()])
 makeThumbs()
 const g = new Game($('board') as HTMLCanvasElement, $('layer'))
 
@@ -109,14 +112,22 @@ tree.onZoom = () => { if (g.sheet === 'research') tree.render(g, ui.node) }
 g.onToast = (t) => { if (queue.at(-1) === t || (toastTimer && els.toast.innerHTML === t)) return; queue.push(t); if (queue.length > 3) queue.shift(); if (!toastTimer) nextToast() }
 
 /* ---------- buttons ---------- */
-let incoming: Profile | null = null
+let incoming: { profile: Profile; pictures: Picture[] } | null = null
+/** Hands a file to the share menu, or saves it where there is none. */
+async function hand(file: File) {
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }) } catch { /* closed */ } return }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file); a.download = file.name; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+}
 const show = (id: SheetId | null) => { ui.confirm = ''; ui.message = ''; g.sheet = id; render() }
 const acts: Record<string, (arg: string) => void> = {
   mode: (m) => g.setMode(m as Mode),
   sheet: (id) => { if (!g.running) show(id as SheetId) },
   close: () => {
     // Cards on the table have to be played.
-    if (g.sheet === 'day' && g.z.morning) return
+    if ((g.sheet === 'day' && g.z.morning) || g.sheet === 'poster') return
+    if (g.sheet === 'photo') return g.shot ? g.putAway() : show('album')
     if (!profile.zoos[profile.active]) return show('title')
     if (g.z.phase === 'finale' && g.sheet !== 'finale') return show('finale')
     if (g.z.phase === 'seasonEnd') return show('season')
@@ -124,7 +135,7 @@ const acts: Record<string, (arg: string) => void> = {
     g.sprout()
   },
   undo: () => g.undo(), zoom: () => g.toggleZoom(), size: (id) => g.setSize(id), pen: (p) => g.setPen(p as Pen), watch: () => g.watch(), help: (id) => { if (g.sheet) show(null); g.select(Number(id)) },
-  road: () => g.road(), fix: (a) => { const [how, n] = a.split(':'); show(null); if (how === 'paint') { if (g.paint !== Number(n)) g.setPaint(Number(n) as Terrain) } else if (how === 'path') g.watch(); else if (how === 'learn') acts.learn(n); else if (how === 'room') g.reshape(); else if (how === 'move') g.moveOut(); else if (how === 'friends') g.invite(); else if (how === 'block') g.select(Number(n)) },
+  road: () => g.road(), fix: (a) => { const [how, n] = a.split(':'); show(null); if (how === 'paint') { if (g.paint !== Number(n)) g.setPaint(Number(n) as Terrain) } else if (how === 'path') g.watch(); else if (how === 'learn') acts.learn(n); else if (how === 'room') g.reshape(); else if (how === 'move') g.moveOut(); else if (how === 'friends') g.invite(); else if (how === 'toy') show('toys'); else if (how === 'block') g.select(Number(n)) },
   coach: () => { g.guide.next(); g.refresh() }, quitGuide: () => { g.guide.finish(); g.toast('You can turn the guide back on in Settings'); g.refresh() },
   replayGuide: () => { profile.guideDone = false; profile.tips = []; save(); show('zoos') },
   open: () => g.openGates(),
@@ -142,6 +153,15 @@ const acts: Record<string, (arg: string) => void> = {
   learn: (id) => { if (!researchOpen(g.z)) return g.toast(`Research opens on day ${BAL.researchFromDay}`); ui.want = id; show('research') },
   pick: (i) => { if (performance.now() - shownAt > 450) g.choose(Number(i) as 0 | 1) },
   albumPick: (id) => { ui.albumPick = id; render() },
+  albumTab: (id) => { ui.albumTab = id as 'animals' | 'photos'; render() },
+  photo: () => g.photo(),
+  photoOpen: (i) => { g.picture = pictures[Number(i)] ?? null; show('photo') },
+  sharePhoto: () => {
+    if (!g.picture) return
+    const bytes = Uint8Array.from(atob(g.picture.url.split(',')[1]), (c) => c.charCodeAt(0)), name = PHOTO_BY_ID[g.picture.id].title.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '')
+    void hand(new File([bytes], `poly-zoo-${name}.jpg`, { type: 'image/jpeg' }))
+  },
+  toy: (id) => g.toy(id as ToyId), poster: (i) => { if (performance.now() - shownAt > 450) g.choosePoster(Number(i) as 0 | 1) },
   send: (id) => { if (g.act({ type: 'send', ex: g.ex, animal: Number(id) }) && g.sheet !== 'letter' && !g.z.exhibits.find((e) => e.id === g.ex)?.species) show(null) },
   plot: (b) => g.choosePlot(b as never),
   finish: () => g.finish(),
@@ -162,23 +182,17 @@ const acts: Record<string, (arg: string) => void> = {
       }
       save(); render()
     } else if (incoming) {
-      restore(incoming); incoming = null; ui.confirm = ''
+      restore(incoming.profile); setPictures(incoming.pictures); incoming = null; ui.confirm = ''
       const z = profile.zoos[profile.active] ?? profile.zoos.find(Boolean)
       if (z) g.open(z, profile.zoos.indexOf(z)); else g.start(0)
     }
   },
-  backup: async () => {
-    const file = new File([JSON.stringify(profile)], 'poly-zoo-backup.json', { type: 'application/json' })
-    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }) } catch { /* closed */ } return }
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(file); a.download = file.name; a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-  },
+  backup: () => void hand(new File([JSON.stringify({ ...profile, pictures })], 'poly-zoo-backup.json', { type: 'application/json' })),
   restore: () => els.file.click(),
 }
 // Buttons fire on finger-up by position, so a redraw during the press can never swallow a tap.
 // Sharing and file picking need a real click event on iPhone.
-const CLICK_ONLY = ['backup', 'restore']
+const CLICK_ONLY = ['backup', 'restore', 'sharePhoto']
 const actAt = (el: Element | null) => el?.closest<HTMLElement>('[data-act]')?.dataset.act ?? ''
 const fire = (act: string) => { const [name, ...arg] = act.split(':'); acts[name]?.(arg.join(':')) }
 let pressed = '', pressX = 0, pressY = 0
@@ -210,7 +224,8 @@ els.file.addEventListener('change', async () => {
   const f = els.file.files?.[0]
   els.file.value = ''
   if (!f) return
-  incoming = parseBackup(await f.text())
+  const text = await f.text(), found = parseBackup(text)
+  incoming = found && { profile: found, pictures: readPictures((JSON.parse(text) as { pictures?: unknown }).pictures) }
   if (incoming) ui.confirm = 'restore'; else ui.message = 'That file is not a Poly Zoo backup.'
   render()
 })
@@ -233,4 +248,4 @@ const mine = profile.zoos[profile.active] ?? profile.zoos.find(Boolean)
 if (mine) g.open(mine, profile.zoos.indexOf(mine))
 else { g.sheet = 'title'; g.refresh(true); render(); g.viewAll(1) }
 document.fonts?.ready.then(measure)
-if (import.meta.env.DEV || location.search.includes('test')) Object.assign(window, { game: g, profile: () => profile, saved, ui, render })
+if (import.meta.env.DEV || location.search.includes('test')) Object.assign(window, { game: g, profile: () => profile, photos: () => pictures, setPhotos: setPictures, saved: () => Promise.all([saved(), picturesSaved()]), ui, render })
