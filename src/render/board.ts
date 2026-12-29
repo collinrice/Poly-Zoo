@@ -3,11 +3,12 @@ import * as THREE from 'three'
 import { BIOMES } from '../data/biomes.ts'
 import type { BiomeId } from '../data/species.ts'
 import { HABITATS } from '../data/habitats.ts'
-import { hasNest, isSpecial, knows, suits, wayOf, type Derived } from '../sim/derive.ts'
+import { familiesOf, hasNest, isSpecial, kindsOf, knows, suits, wayOf, type Derived } from '../sim/derive.ts'
 import { CELLS, GATE, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
 import type { Exhibit, Terrain, Zoo } from '../sim/types.ts'
 import { reducedMotion } from './stage.ts'
-import { DOORWAY, beachGeometry, denGeometry, domeGeometry, doorGeometry, eggGeometry, gateGeometry, glowGeometry, iceGeometry, lanternGeometry, lookoutGeometry, nestGeometry, plazaGeometry, postGeometry, railGeometry, reedsGeometry, ribGeometry, rockGeometry, treeGeometry, tuftGeometry, underGeometry, vaultGeometry } from './scenery.ts'
+import { MOVES } from './animals.ts'
+import { DOORWAY, POSTER, beachGeometry, denGeometry, domeGeometry, doorGeometry, easelGeometry, eggGeometry, fallsGeometry, gateGeometry, glowGeometry, iceGeometry, lanternGeometry, lookoutGeometry, nestGeometry, plazaGeometry, plinthGeometry, postGeometry, railGeometry, reedsGeometry, ribGeometry, rockGeometry, slideGeometry, treeGeometry, tuftGeometry, underGeometry, vaultGeometry } from './scenery.ts'
 
 export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, red: 0xf0614a, none: 0xfff3d2 } as const
 
@@ -20,6 +21,8 @@ const SAND: Partial<Record<BiomeId, [number, number]>> = { outback: [0xd98a55, 0
 /** Paved square outside the gate, where guests come and go. */
 export const FORECOURT = { x: xOf(GATE) + 0.5, z: yOf(GATE) + 1.92, d: 1.8 }
 const GATE_Z = yOf(GATE) + 1.2
+/** The poster stands to the right of the gate, turned a little toward whoever walks up. */
+const EASEL: [number, number, number, number, number] = [xOf(GATE) + 0.5 + 1.62, 0, yOf(GATE) + 1.92 + 0.1, 0xffffff, 0.35]
 /** How far the square reaches to either side of the gate. It grows when the bus needs a stop on lantern nights. */
 export const forecourtSides = (z: Zoo) => [z.research.includes('lanterns') ? 3.6 : 2.1, 2.3]
 
@@ -36,6 +39,29 @@ const PAPER = [0xffc14a, 0xff8f3f, 0xff7f9a, 0xffc14a, 0xb6dc6a]
 export function nestTile(z: Zoo, e: Exhibit): number {
   const free = e.tiles.filter((t) => !z.over[t]), rank = (t: number) => (z.ground[t] < 3 ? (isSpecial(z, t) ? 1 : 0) : z.ground[t] === 3 ? 2 : 3)
   return (free.length ? free : e.tiles).reduce((a, b) => (rank(b) < rank(a) ? b : a))
+}
+
+/** Everything that stands in a home, and where. A slide and a waterfall point at the tile they lead to, and statues are named by what they show. */
+export interface Props { nest: number; toy: number; toward: number; statues: { species: string; tile: number }[]; taken: Set<number> }
+export function propsOf(z: Zoo, e: Exhibit, d: Derived): Props {
+  const taken = new Set<number>(), out: Props = { nest: -1, toy: -1, toward: -1, statues: [], taken }, i = d.byId[e.id]
+  if (!i?.families.length) return out
+  const put = (t: number) => { taken.add(t); return t }, best = (list: number[], cost: (t: number) => number) => list.reduce((a, b) => (cost(b) < cost(a) ? b : a))
+  const free = () => { const left = e.tiles.filter((t) => !z.over[t] && !taken.has(t)); return left.length ? left : e.tiles }
+  // Plain soft ground first, so that nothing the animals love is covered up.
+  const plain = (t: number) => (z.ground[t] < 3 ? (isSpecial(z, t) ? 1 : 0) : z.ground[t] === 3 ? 2 : 3)
+  if (hasNest(z, e.id)) out.nest = put(nestTile(z, e))
+  // Statues stand up front, where guests see them.
+  for (const [k, f] of familiesOf(e).entries()) if (i.families[k].great) out.statues.push({ species: f.species, tile: put(best(free(), (t) => plain(t) * 50 - xOf(t) - yOf(t))) })
+  if (e.toy) {
+    const cx = e.tiles.reduce((n, t) => n + xOf(t), 0) / e.tiles.length, cy = e.tiles.reduce((n, t) => n + yOf(t), 0) / e.tiles.length, open = new Set(free())
+    // It leads down to where whoever lives here can stand, and faces the camera if it can.
+    const wet = kindsOf(e).some((id) => MOVES[id] === 'swim'), lands = (t: number) => [t + 1, t + GW, t - 1, t - GW].filter((n) => open.has(n) && N4[t].includes(n)).sort((a, b) => landing(a) - landing(b))
+    const landing = (n: number) => (wet ? (z.ground[n] === 3 ? 0 : 6) : z.ground[n] > 3 ? 6 : z.ground[n] === 3 ? 1 : 0)
+    const cost = (t: number) => { const to = lands(t)[0]; return (e.toy === 'falls' ? (z.ground[t] === 3 ? 0 : 0.5 + plain(t)) : plain(t)) * 3 + (to === undefined ? 40 : landing(to) * 3 + (to > t ? 0 : 2)) + Math.hypot(xOf(t) - cx, yOf(t) - cy) }
+    out.toy = put(best([...open], cost)); out.toward = lands(out.toy)[0] ?? out.toy + 1
+  }
+  return out
 }
 
 class Pool {
@@ -80,6 +106,10 @@ export class Board {
   private hung = false
   private flew = 0
   private dirt: Pool; private tops: Pool; private water: Pool; private path: Pool; private dash: Pool; private hint: Pool; private frame: Pool; private glint: Pool; private tuft: Pool; private ghost: Pool; private door: Pool
+  /** The picture on this season's poster, beside the gate. */
+  private paper: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+  /** Where water runs down in front of a waterfall, and the way it faces. */
+  private pours: [number, number, number, number][] = []
   /** 0 with the gate shut, 1 with both doors wide open. */
   private ajar = 0
   gateOpen = false
@@ -127,6 +157,13 @@ export class Board {
     this.pools.nest = new Pool(g, nestGeometry(), this.painted, 12, { cast: true, receive: true })
     // Small and thin things go without a shadow, which halves what they cost to draw.
     this.pools.egg = new Pool(g, eggGeometry(), this.painted, 24)
+    this.pools.slide = new Pool(g, slideGeometry(), this.painted, 80, { cast: true })
+    this.pools.falls = new Pool(g, fallsGeometry(), this.painted, 80, { cast: true })
+    this.pools.plinth = new Pool(g, plinthGeometry(), this.painted, 40, { cast: true, receive: true })
+    this.pools.easel = new Pool(g, easelGeometry(), this.painted, 1, { cast: true })
+    this.paper = new THREE.Mesh(new THREE.PlaneGeometry(POSTER.w, POSTER.h), new THREE.MeshBasicMaterial({ toneMapped: false }))
+    this.paper.visible = false
+    g.add(this.paper)
     this.pools.post = new Pool(g, postGeometry(), this.painted, 200)
     this.pools.vault = new Pool(g, vaultGeometry(), this.pane, 600)
     this.pools.dome = new Pool(g, domeGeometry(), this.pane, 160)
@@ -154,6 +191,7 @@ export class Board {
   bloom(z: Zoo, id: string, now: number, only?: Set<number>): number {
     const paint = HABITATS.findIndex((h) => h.id === id)
     const spots = paint >= 0 ? z.ground.flatMap((g, t) => (g === paint && isSpecial(z, t) ? [t] : [])) : id === 'nest' ? z.exhibits.filter((e) => hasNest(z, e.id)).map((e) => nestTile(z, e))
+      : id === 'props' ? z.exhibits.filter((e) => this.d?.byId[e.id]).flatMap((e) => [...propsOf(z, e, this.d!).taken])
       : id === 'plaza' ? (this.d?.plazas ?? []) : z.over.flatMap((o, t) => (o === 1 && wayOf(z, t) === id ? [t] : []))
     const near = (t: number) => !only || [t, t + 1, t + GW, t + GW + 1].some((n) => only.has(n)), all = spots.filter(near), far = (t: number) => Math.hypot(xOf(t) - xOf(GATE), yOf(t) - yOf(GATE))
     const pace = Math.min(70, 1500 / Math.max(1, ...all.map(far)))
@@ -191,10 +229,21 @@ export class Board {
     /** Things that just turned up grow a little too big, then settle. */
     const spring = (t: number) => { const k = this.blooms.has(t) ? Math.min(1, Math.max(0, (now - this.blooms.get(t)!) / GROW)) : 1; return k < 1 ? k * (0.6 + Math.sin(k * Math.PI) * 0.45) + k * k * 0.4 : 1 }
     for (const t of d.plazas) { const k = spring(t); if (k > 0) this.pools.plaza.add(xOf(t) + 1, 0, yOf(t) + 1, 0xffffff, 0, k) }
+    if (this.paper.visible) this.pools.easel.add(...EASEL)
     const nests = new Set<number>()
-    for (const e of z.exhibits) if (hasNest(z, e.id) && e.species) {
-      const t = nestTile(z, e), k = spring(t), wet = z.ground[t] === 3, y = wet ? -0.14 : isSpecial(z, t) && z.ground[t] === 2 ? 0.08 : 0
-      nests.add(t)
+    this.pours = []
+    for (const e of z.exhibits) {
+      const props = propsOf(z, e, d)
+      for (const t of props.taken) nests.add(t)
+      const low = (t: number) => (z.ground[t] === 3 ? -0.12 : 0), kt = spring(props.toy)
+      for (const { tile } of props.statues) { const k = spring(tile); if (k > 0) this.pools.plinth.add(xOf(tile) + 0.5, low(tile), yOf(tile) + 0.5, 0xffffff, 0, k) }
+      if ((e.toy === 'slide' || e.toy === 'falls') && props.toy >= 0 && kt > 0) {
+        const t = props.toy, x = xOf(t) + 0.5, zz = yOf(t) + 0.5, turn = Math.atan2(-(yOf(props.toward) - yOf(t)), xOf(props.toward) - xOf(t))
+        this.pools[e.toy].add(x, low(t), zz, 0xffffff, turn, kt)
+        if (e.toy === 'falls' && kt === 1) this.pours.push([x, low(t), zz, turn])
+      }
+      if (props.nest < 0) continue
+      const t = props.nest, k = spring(t), wet = z.ground[t] === 3, y = wet ? -0.14 : isSpecial(z, t) && z.ground[t] === 2 ? 0.08 : 0
       if (k <= 0) continue
       const x = xOf(t) + 0.5, zz = yOf(t) + 0.5, eggs = d.byId[e.id].canBreed ? (z.research.includes('twins') ? 2 : 1) : 0
       this.pools.nest.add(x, y, zz, 0xffffff, noise(e.id, 40) * 6, k * 1.12)
@@ -249,6 +298,8 @@ export class Board {
         }
         continue
       }
+      // Whatever stands here needs the ground to itself.
+      if (nests.has(i)) continue
       // Special ground springs up a little too big, then settles.
       const turn = noise(i, 5) * 6.28, up = grow * (bloom < 1 ? 0.35 + 0.65 * bloom + Math.sin(Math.min(1, Math.max(0, bloom)) * Math.PI) * 0.35 : 1)
       if (rich && t < 3) { this.pools[['reeds', 'beach', 'ice'][t]].add(x, lift, y, 0xffffff, t === 2 ? Math.floor(noise(i, 5) * 4) * (Math.PI / 2) : turn, up); continue }
@@ -381,6 +432,21 @@ export class Board {
       if (w < 0.25) continue
       this.glint.add(xOf(i) + 0.3 + noise(i, 12) * 0.4 + p * 0.12, -0.098, yOf(i) + 0.25 + noise(i, 13) * 0.5, 0xa9dcea, Math.PI / 4, 0.26 * w, 0.004, 0.035)
     }
+    // Bright streaks run down every waterfall.
+    if (!reducedMotion()) for (const [k, [x, y, z, turn]] of this.pours.entries()) for (let i = 0; i < 5; i++) {
+      const p = (now / 620 + noise(k * 7 + i, 14)) % 1, side = (noise(k * 7 + i, 15) - 0.5) * 0.24
+      this.glint.add(x + Math.cos(turn) * 0.13 + Math.sin(turn) * side, y + 0.72 - p * p * 0.62, z - Math.sin(turn) * 0.13 + Math.cos(turn) * side, 0xffffff, turn, 0.02, 0.1 + p * 0.06, 0.03)
+    }
     this.glint.end()
+  }
+  /** Hangs a picture beside the gate, or takes it down. */
+  setPoster(picture: HTMLCanvasElement | null) {
+    const m = this.paper.material
+    m.map?.dispose(); m.map = null
+    if (picture) { m.map = new THREE.CanvasTexture(picture); m.map.colorSpace = THREE.SRGBColorSpace; m.map.anisotropy = 4 }
+    m.needsUpdate = true
+    this.paper.visible = !!picture
+    this.paper.position.set(EASEL[0] + Math.sin(EASEL[4]) * 0.04, POSTER.y + POSTER.h / 2, EASEL[2] + Math.cos(EASEL[4]) * 0.04); this.paper.rotation.y = EASEL[4]
+    if (this.zoo) this.drawLand(performance.now())
   }
 }

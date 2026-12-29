@@ -32,11 +32,14 @@ const isZoo = (z: unknown): z is Zoo => {
 }
 /** What became of each upgrade from before the Family and Paths branches were about things you do. */
 const NOW: Record<string, string> = { nests: 'nest', gifts: 'pals', little: 'move', fever: 'golden', snacks: 'plaza', wide: 'lookout', friends: 'boardwalk', toys: 'boardwalk', bus: 'lanterns' }
+/** What zoos from before posters and photos do not have yet. */
+const EMPTY: Partial<Zoo> = { poster: null, posters: null, pastPosters: [], photos: [] }
 /** Brings a zoo from the version just before this one along. */
 function forward(z: unknown): unknown {
   const o = z as (Omit<Zoo, 'v'> & { v: number }) | null
+  if (o?.v === 7) return { ...EMPTY, ...o }
   if (o?.v !== 6 || !Array.isArray(o.research)) return z
-  return { ...o, v: 7, research: [...new Set(o.research.map((id) => NOW[id] ?? id))], nests: [], pals: [], unanswered: 0, mailed: false, lanterns: false }
+  return { ...EMPTY, ...o, v: 7, research: [...new Set(o.research.map((id) => NOW[id] ?? id))], nests: [], pals: [], unanswered: 0, mailed: false, lanterns: false }
 }
 const left = (p: Profile) => p.zoos.some((z) => z && !isZoo(forward(z)))
 /** Reads a saved profile. Zoos of an older kind cannot be opened, so their places are free again. */

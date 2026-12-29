@@ -27,6 +27,8 @@ export const WISHES: Record<string, WishDef> = {
   guests: { id: 'guests', icon: 'guest', text: (n) => `Draw ${n} guests in one day`, progress: (_, d) => d.guests },
   animals: { id: 'animals', icon: 'paw', text: (n) => `Care for ${n} animals`, progress: adults },
   share: { id: 'share', icon: 'friends', text: (n) => (n === 1 ? 'See two kinds share a home' : `Have ${n} shared homes`), progress: (z) => z.exhibits.filter((e) => e.friend).length },
+  toys: { id: 'toys', icon: 'toy', text: (n) => (n === 1 ? 'See animals play with a toy' : `Have ${n} homes with a toy`), progress: (z) => z.exhibits.filter((e) => e.toy && e.animals.length).length },
+  great: { id: 'great', icon: 'statue', text: (n) => (n === 1 ? 'See a great herd' : `Have ${n} great herds`), progress: (_, d) => d.list.reduce((n, i) => n + i.families.filter((f) => f.great).length, 0) },
   star: { id: 'star', icon: 'star', text: (n) => `Fill one exhibit with ${n} guests`, progress: (_, d) => Math.max(0, ...d.list.map((e) => e.guests)) },
 }
 

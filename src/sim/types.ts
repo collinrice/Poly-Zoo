@@ -1,6 +1,9 @@
 import type { BiomeId } from '../data/species.ts'
 import type { Reward } from '../data/invites.ts'
 import type { TraitId } from '../data/traits.ts'
+import type { PhotoId } from '../data/photos.ts'
+import type { PosterId } from '../data/posters.ts'
+import type { ToyId } from '../data/toys.ts'
 
 /** 0 grass, 1 sand, 2 snow, 3 water, 4 tree, 5 rock */
 export type Terrain = 0 | 1 | 2 | 3 | 4 | 5
@@ -50,6 +53,7 @@ export interface Exhibit extends Family {
   greenDays: number
   /** A second kind that shares the home. */
   friend?: Family
+  toy?: ToyId
 }
 
 export interface Wish { id: string; n: number; reward: number }
@@ -110,6 +114,12 @@ export interface Zoo {
   /** Days since the last morning cards, and the cards seen lately. */
   quiet: number
   dealt: string[]
+  /** This season's theme, the two on offer as a season begins, and all that were chosen before. */
+  poster: PosterId | null
+  posters: [PosterId, PosterId] | null
+  pastPosters: PosterId[]
+  /** Moments photographed in this zoo. */
+  photos: PhotoId[]
 }
 
 export type Action =
@@ -123,6 +133,11 @@ export type Action =
   | { type: 'move'; ex: number; to: number }
   | { type: 'nest'; ex: number }
   | { type: 'lanterns' }
+  | { type: 'toy'; ex: number; toy: ToyId }
+  /** Hangs one of the two posters on offer. */
+  | { type: 'poster'; pick: 0 | 1 }
+  /** A picture for the album. The first of each moment earns some coins. */
+  | { type: 'photo'; id: PhotoId }
   | { type: 'paint'; tiles: number[]; terrain: Terrain }
   | { type: 'path'; tiles: number[] }
   | { type: 'erase'; tiles: number[] }

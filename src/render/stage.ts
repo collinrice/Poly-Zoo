@@ -132,6 +132,22 @@ export class Stage {
     return { x: (a + c) * Math.SQRT1_2, z: (c - a) * Math.SQRT1_2, zoom }
   }
 
+  /** Takes a square picture of what is around a point, `tiles` wide. The board itself never flickers: both views are drawn within one frame. */
+  snap(x: number, y: number, z: number, tiles: number, out = 560): string {
+    const r = this.renderer, c = this.camera, el = r.domElement, side = Math.min(el.width, el.height), pr = r.getPixelRatio(), half = tiles / 2, picture = document.createElement('canvas')
+    this.place()
+    c.left = c.bottom = -half; c.right = c.top = half
+    c.position.set(x + DIR.x * 60, y + DIR.y * 60, z + DIR.z * 60); c.lookAt(x, y, z)
+    c.updateProjectionMatrix(); c.updateMatrixWorld()
+    r.setViewport(0, 0, side / pr, side / pr)
+    r.render(this.scene, c)
+    picture.width = picture.height = out
+    picture.getContext('2d')!.drawImage(el, 0, el.height - side, side, side, 0, 0, out, out)
+    r.setViewport(0, 0, this.w, this.h)
+    this.place(); r.render(this.scene, c)
+    return picture.toDataURL('image/jpeg', 0.84)
+  }
+
   private loop = (now: number) => {
     requestAnimationFrame(this.loop)
     if (document.hidden || this.covered) { this.last = 0; return }

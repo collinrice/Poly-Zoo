@@ -5,10 +5,13 @@ import { GROUP, INVITES, type InviteDef } from '../data/invites.ts'
 import { RESEARCH_BY_ID } from '../data/research.ts'
 import { HABITAT_BY_ID } from '../data/habitats.ts'
 import { friendsOf } from '../data/friends.ts'
+import { PHOTO_BY_ID } from '../data/photos.ts'
+import { POSTERS, type PosterId } from '../data/posters.ts'
+import { TOY_BY_ID, type ToyId } from '../data/toys.ts'
 import { SPECIES, SPECIES_BY_ID, type BiomeId, type Species } from '../data/species.ts'
 import { TRAIT_IDS, traitFor } from '../data/traits.ts'
 import { TUTORIAL, WISHES } from '../data/wishes.ts'
-import { compute, everyone, familiesOf, hasNest, hasRoom, kindsOf, landOf, mover, plazasWanted, sharedSpace, sleeps, tilesFor, welcomes, type FamilyInfo } from './derive.ts'
+import { compute, everyone, familiesOf, hasNest, hasRoom, kindsOf, landOf, maxFence, mover, plazasWanted, sharedSpace, sleeps, tilesFor, welcomes, type FamilyInfo } from './derive.ts'
 import { CELLS, GATE, N4, PLOT, SLOTS, START, at, connected, inGrid, slotTiles, xOf, yOf } from './grid.ts'
 import { roadInto } from './plan.ts'
 import type { Action, Animal, Event, Exhibit, Family, Invite, Kid, Score, Terrain, Zoo } from './types.ts'
@@ -82,6 +85,7 @@ export function newZoo(seed: number): Zoo {
     exhibits: [], research: [], births: 0, usedNames: [], seen: [], secrets: [], nests: [], pals: [], unanswered: 0, mailed: false, lanterns: false,
     score: { care: 0, family: 0, crowd: 0 }, results: [], wish: null, wishesDone: 0, lastGuests: 0,
     morning: null, today: null, rainbow: 0, quiet: BAL.cardChance.length, dealt: [],
+    poster: null, posters: null, pastPosters: [], photos: [],
   }
   addPlot(z, 'home')
   z.name = `${pick(z, ZOO_WORDS)} ${pick(z, ZOO_PLACES)}`
@@ -106,8 +110,14 @@ export const lanternCost = (guests: number) => Math.max(20, Math.ceil((guests * 
 export const lanternGuests = (guests: number) => Math.round(guests * BAL.lantern.extra)
 export const refund = (cost: number) => Math.floor(cost / 2)
 export const sendPrice = (speciesId: string) => refund(SPECIES_BY_ID[speciesId].cost)
+/** Points for each baby, which one of the posters doubles. */
+export const babyPoints = (z: Pick<Zoo, 'poster'>) => BAL.score.baby * (z.poster === 'baby' ? 2 : 1)
+/** Price of a toy for a home. The one that is there already is traded in for half of what it was worth. */
+export const toyCost = (z: Zoo, e: Exhibit, id: ToyId) => Math.round(TOY_BY_ID[id].cost * BAL.priceByPlots[z.plots.length - 1]) - (e.toy ? refund(TOY_BY_ID[e.toy].cost) : 0)
+/** What a magazine pays for the first picture of a moment. */
+export const photoPay = (guests: number) => Math.max(BAL.photo.min, Math.round((guests * BAL.photo.coins) / 5) * 5)
 /** Half of what a home cost. */
-export const demolishRefund = (e: Exhibit) => refund(e.tiles.length * BAL.tileCost + familiesOf(e).reduce((n, f) => n + SPECIES_BY_ID[f.species].cost * f.animals.length, 0))
+export const demolishRefund = (e: Exhibit) => refund(e.tiles.length * BAL.tileCost + (e.toy ? TOY_BY_ID[e.toy].cost : 0) + familiesOf(e).reduce((n, f) => n + SPECIES_BY_ID[f.species].cost * f.animals.length, 0))
 /** Guests a new herd of friends would add to a home once both are happy. */
 export const bondGain = (species: string, herd = SPECIES_BY_ID[species].herd) => SPECIES_BY_ID[species].draw + (herd - 1) * SPECIES_BY_ID[species].extra + BAL.bond
 /** Friends of whoever lives in a home who could move in, whether or not it suits them yet. */
@@ -140,7 +150,7 @@ export const canLearn = (z: Zoo, id: string) => id in RESEARCH_BY_ID && research
 /** Checks a drawn exhibit outline. Returns a reason if it cannot be fenced. */
 export function fenceProblem(z: Zoo, tiles: number[], ex: number | null): string | null {
   const set = new Set(tiles)
-  if (set.size > BAL.maxFence) return `Up to ${BAL.maxFence} tiles`
+  if (set.size > maxFence(z)) return `Up to ${maxFence(z)} tiles`
   for (const t of set) {
     if (z.ground[t] < 0) return 'Outside the zoo'
     // Paths can only run through a home as a glass tunnel.
@@ -173,7 +183,7 @@ function setWish(z: Zoo) {
     ['star', Math.ceil(now('star') * 1.2) + 2],
   ]
   if (now('species') < max) options.push(['species', now('species') + 1])
-  if (z.research.includes('share')) options.push(['share', now('share') + 1])
+  for (const id of ['share', 'toys', 'great']) if (z.research.includes(id)) options.push([id, now(id) + 1])
   const [id, n] = pick(z, options.filter((o) => o[0] !== last))
   z.wish = { id, n, reward: Math.max(10, Math.round((d.guests * 0.6) / 5) * 5) }
 }
@@ -214,7 +224,7 @@ function discover(z: Zoo, speciesId: string, ev: Event[]) {
 export function applyTo(z: Zoo, a: Action): Event[] {
   const ev: Event[] = []
   const building = z.phase === 'build' || z.phase === 'sandbox'
-  const freeNow = ['renameAnimal', 'renameZoo', 'choosePlot', 'finishFinale']
+  const freeNow = ['renameAnimal', 'renameZoo', 'choosePlot', 'finishFinale', 'photo']
   if (!building && !freeNow.includes(a.type)) refuse('The season is over')
 
   switch (a.type) {
@@ -307,6 +317,29 @@ export function applyTo(z: Zoo, a: Action): Event[] {
       z.lanterns = true
       break
     }
+    case 'toy': {
+      if (!z.research.includes('toys')) refuse('Research Toys first')
+      const e = exhibit(z, a.ex)
+      if (!TOY_BY_ID[a.toy]) refuse('No such toy')
+      if (!e.animals.length) refuse('Nobody lives here yet')
+      if (e.toy === a.toy) refuse('They have one already')
+      pay(z, Math.max(0, toyCost(z, e, a.toy)), ev, { ex: e.id })
+      e.toy = a.toy
+      break
+    }
+    case 'poster': {
+      z.poster = z.posters?.[a.pick] ?? refuse('Nothing to choose')
+      z.pastPosters.push(z.poster)
+      z.posters = null
+      return ev
+    }
+    case 'photo': {
+      if (!PHOTO_BY_ID[a.id]) refuse('No such picture')
+      if (z.photos.includes(a.id)) return ev
+      z.photos.push(a.id)
+      gain(z, photoPay(z.lastGuests), ev)
+      return ev
+    }
     case 'paint': {
       const tiles = [...new Set(a.tiles)].filter((t) => z.owner[t] && z.ground[t] !== a.terrain)
       if (!tiles.length) refuse('Nothing to paint')
@@ -355,7 +388,7 @@ export function applyTo(z: Zoo, a: Action): Event[] {
         const f = e && familiesOf(e).find((k) => k.species === c.species)
         if (!f) break
         f.animals.push({ id: z.nextId++, name: c.names[0], baby: BAL.growDays, trait: c.trait! })
-        z.score.family += BAL.score.baby
+        z.score.family += babyPoints(z)
       }
       break
     }
@@ -367,12 +400,15 @@ export function applyTo(z: Zoo, a: Action): Event[] {
       z.day = 1
       z.score = { care: 0, family: 0, crowd: 0 }
       z.phase = 'build'
+      z.poster = null
+      z.posters = twoPosters(z)
       ev.push({ type: 'plot', biome: a.biome })
       return ev
     }
     case 'finishFinale':
       if (z.phase !== 'finale') refuse('Not yet')
       z.phase = 'sandbox'
+      z.poster = null
       return ev
   }
   settleNests(z)
@@ -388,6 +424,13 @@ function settle(z: Zoo, e: Exhibit, species: string): Family {
   const why = joinProblem(z, e, species)
   if (why) refuse(why)
   return (e.friend = { species, animals: [], nest: 0 })
+}
+/** Two themes for the season ahead: one about animals you can have, and one about something you do, if there is one. */
+function twoPosters(z: Zoo): [PosterId, PosterId] {
+  const kinds = SPECIES.filter((s) => available(z, s)), makesSense = POSTERS.filter((p) => (p.paint === undefined ? !p.after || z.research.includes(p.after) : kinds.filter((s) => s.needs[p.paint!]).length >= 3))
+  const fresh = makesSense.filter((p) => !z.pastPosters.includes(p.id)), from = fresh.length > 1 ? fresh : makesSense
+  const doing = from.filter((p) => p.paint === undefined), a = pick(z, doing.length ? doing : from), rest = from.filter((p) => p !== a), living = rest.filter((p) => p.paint !== undefined), b = pick(z, living.length ? living : rest)
+  return rand(z) < 0.5 ? [a.id, b.id] : [b.id, a.id]
 }
 /** Once a day, someone born here who left for another zoo may write home about an animal you have never met. */
 function write(z: Zoo, who: Animal, kind: string, ev: Event[]) {
@@ -483,7 +526,7 @@ function growUp(z: Zoo, e: Exhibit, f: Family & { species: string }, i: FamilyIn
     f.animals.push({ id: z.nextId++, name, baby: BAL.growDays, trait, born: true, ...(golden && { golden: true as const }) })
   }
   z.births++
-  z.score.family += BAL.score.baby * kids.length
+  z.score.family += babyPoints(z) * kids.length
   ev.push({ type: 'birth', ex: e.id, kids, species: f.species })
 }
 
@@ -499,7 +542,9 @@ function openGates(z: Zoo, ev: Event[]) {
     if (bus) ev.push({ type: 'luck', kind: 'bus', amount: n })
     guests += bus ? n * 2 : n
   }
+  const lit = z.lanterns && z.poster === 'lights'
   z.lanterns = false
+  z.posters = null
   if (today?.reward === 'guests' && guests) { guests += today.n; ev.push({ type: 'luck', kind: 'visit', amount: today.n, ex: today.ex }) }
   // Each plaza feeds its share of the crowd, for as long as there are guests to go around.
   let income = guests
@@ -510,8 +555,8 @@ function openGates(z: Zoo, ev: Event[]) {
   }
   z.coins += income
   z.lastGuests = d.guests
-  z.score.crowd += guests
-  z.score.care += d.list.reduce((n, i) => n + i.families.filter((f) => f.face === 'green').length, 0) * BAL.score.care
+  z.score.crowd += guests * (lit ? 2 : 1)
+  z.score.care += d.list.reduce((n, i) => n + i.points, 0)
 
   for (const e of z.exhibits) {
     e.greenDays = d.byId[e.id].face === 'green' ? e.greenDays + 1 : 0

@@ -4,10 +4,11 @@ import { familiesOf, wayOf, type Derived } from '../sim/derive.ts'
 import { GATE, GW, N4, PLAZA, xOf, yOf } from '../sim/grid.ts'
 import type { Event, Zoo } from '../sim/types.ts'
 import type { TraitId } from '../data/traits.ts'
+import type { Moment } from '../sim/moments.ts'
 import { MOVES, animalGeometry, goldenGeometry } from './animals.ts'
 import { People, makeLook, type Look } from './people.ts'
-import { FORECOURT, noise } from './board.ts'
-import { EMOTES, busGeometry, rainbowGeometry } from './scenery.ts'
+import { FORECOURT, noise, propsOf, type Props } from './board.ts'
+import { EMOTES, PLINTH, SLIDE, beachBallGeometry, busGeometry, rainbowGeometry } from './scenery.ts'
 import { reducedMotion } from './stage.ts'
 
 interface Actor {
@@ -21,22 +22,31 @@ interface Actor {
   flip: number; spin: number; roll: number
   /** Seconds of nap left, and until the next heart, Z or sparkle. */
   nap: number; sign: number
+  /** Time on a slide or under a waterfall, from 1 down to 0, and where it set off from. */
+  play: number; px: number; pz: number
 }
+/** A ball in a home. `k` runs from 0 to 1 as it flies from `f` to `t`. */
+interface Ball { x: number; z: number; fx: number; fz: number; tx: number; tz: number; tile: number; k: number; dur: number; high: number; roll: number; turn: number; rest: number }
+/** What to point the camera at for a picture: a spot, how many tiles to show and how long until the best moment, in milliseconds. */
+export interface Pose { x: number; y: number; z: number; tiles: number; wait: number }
 type Sign = keyof typeof EMOTES
-interface Emote { kind: Sign; x: number; y: number; z: number; age: number }
+/** Drops fly off along `v`. Everything else drifts straight up. */
+interface Emote { kind: Sign; x: number; y: number; z: number; age: number; v?: [number, number, number] }
 /** `at` runs along the route and back again. `joy` is how much cheering is left, `view` the way they face at the fence, `sx` and `sz` where on the square they start, `lift` how high they stand at the end. */
 interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; sx: number; sz: number; lift: number; view: number; look: Look; ex: number; age: number; back: boolean; joy: number }
 /** Steps past the end of a route in which a guest moves up to the fence. */
 const SETTLE = 1.6
 
 const MAX_GUESTS = 90
-const HERD_MAX = 200, MAX_SIGNS = 40
+const HERD_MAX = 200, MAX_SIGNS = 80
+/** Seconds that a turn on the slide or under the waterfall takes. */
+const TURN = { slide: 2.5, falls: 3.2 }
 
 export class Life {
   private actors = new Map<number, Actor>()
   private group = new THREE.Group()
   private mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
-  /** Animals carry both of their colors, plain and golden, so that a whole kind is drawn in one go. */
+  /** Animals carry both of their colors, plain and golden, and turn to stone below zero, so that a whole kind and its statue are drawn in one go. */
   private coat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
   /** One batch per species keeps a full zoo cheap to draw. */
   private herds = new Map<string, THREE.InstancedMesh>()
@@ -53,18 +63,24 @@ export class Life {
   private z: Zoo | null = null
   private d: Derived | null = null
   private dummy = new THREE.Object3D()
+  /** What stands in each home, and when someone there next wants to play. */
+  private props = new Map<number, Props>()
+  private bored = new Map<number, number>()
+  private balls = new Map<number, Ball>()
+  private ballMesh = new THREE.InstancedMesh(beachBallGeometry(), this.mat, 80)
 
   constructor(scene: THREE.Scene) {
-    this.coat.onBeforeCompile = (s) => { s.vertexShader = `attribute vec3 gilt;\nattribute float golden;\n${s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(vColor.rgb, gilt, golden);')}` }
+    this.coat.onBeforeCompile = (s) => { s.vertexShader = `attribute vec3 gilt;\nattribute float golden;\n${s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nif (golden < 0.0) vColor.rgb = vec3(0.74, 0.71, 0.62) * (0.6 + 0.6 * sqrt(dot(vColor.rgb, vec3(0.3, 0.59, 0.11)))); else vColor.rgb = mix(vColor.rgb, gilt, golden);')}` }
     this.people = new People(this.group, this.mat, MAX_GUESTS)
     this.bus = new THREE.Mesh(busGeometry(), this.mat)
     this.bus.castShadow = true; this.bus.visible = false
     this.group.add(this.bus)
     this.rainbow = new THREE.Mesh(rainbowGeometry(), this.mat)
     this.rainbow.visible = false
-    this.group.add(this.rainbow)
+    this.ballMesh.castShadow = true; this.ballMesh.frustumCulled = false; this.ballMesh.count = 0
+    this.group.add(this.rainbow, this.ballMesh)
     const sign = (k: Sign) => { const m = new THREE.InstancedMesh(EMOTES[k](), this.mat, MAX_SIGNS); m.frustumCulled = false; m.count = 0; m.visible = false; this.group.add(m); return m }
-    this.signs = { heart: sign('heart'), zzz: sign('zzz'), spark: sign('spark') }
+    this.signs = { heart: sign('heart'), zzz: sign('zzz'), spark: sign('spark'), drop: sign('drop') }
     // Flips and tumbles turn an animal about its own axes, whichever way it faces.
     this.dummy.rotation.order = 'YXZ'
     scene.add(this.group)
@@ -75,7 +91,7 @@ export class Life {
     const g = this.z!.ground, how = MOVES[species] ?? 'walk'
     const ok = (t: number) => (how === 'swim' ? g[t] === 3 : how === 'both' ? g[t] <= 3 : g[t] <= 2)
     // A glass tunnel is for guests.
-    const open = e.tiles.filter((t) => !this.z!.over[t]), good = open.filter(ok)
+    const taken = this.props.get(ex)?.taken, clear = e.tiles.filter((t) => !this.z!.over[t]), room = clear.filter((t) => !taken?.has(t)), open = room.length ? room : clear, good = open.filter(ok)
     if (good.length) return good
     const dry = open.filter((t) => g[t] !== 3)
     return dry.length ? dry : open.length ? open : e.tiles
@@ -83,6 +99,15 @@ export class Life {
 
   sync(z: Zoo, d: Derived, quiet: boolean) {
     this.z = z; this.d = d
+    this.props = new Map(z.exhibits.map((e) => [e.id, propsOf(z, e, d)]))
+    for (const e of z.exhibits) {
+      const p = this.props.get(e.id)!, b = this.balls.get(e.id)
+      if (e.toy !== 'ball' || p.toy < 0) { this.balls.delete(e.id); continue }
+      if (b && e.tiles.includes(b.tile) && !quiet) continue
+      const x = xOf(p.toy) + 0.5, zz = yOf(p.toy) + 0.5
+      this.balls.set(e.id, { x, z: zz, fx: x, fz: zz, tx: x, tz: zz, tile: p.toy, k: quiet ? 1 : 0, dur: 0.9, high: 1.6, roll: noise(e.id, 70) * 6, turn: 0, rest: 1 })
+    }
+    for (const id of this.balls.keys()) if (!this.props.has(id)) this.balls.delete(id)
     const alive = new Set<number>()
     for (const e of z.exhibits) for (const { species, animals } of familiesOf(e)) for (const a of animals) {
       alive.add(a.id)
@@ -94,7 +119,7 @@ export class Life {
         o.ex = e.id
         const to = this.spots(e.id, species)
         this.send(o, a.id, to[Math.floor(noise(a.id, 20) * to.length)])
-        o.dur = Math.min(2.4, o.dur * 0.35); o.nap = 0
+        o.dur = Math.min(2.4, o.dur * 0.35); o.nap = o.play = 0
       }
       const size = a.baby ? 0.58 : 1
       if (!o) {
@@ -104,7 +129,7 @@ export class Life {
         const pickFrom = free.length ? free : spots
         const t = pickFrom[Math.floor(noise(a.id, 20) * pickFrom.length)]
         const [x, zz] = this.home(t, a.id)
-        o = { ex: e.id, species, tile: t, x, z: zz, fx: x, fz: zz, tx: x, tz: zz, hop: 1, dur: 1, wait: noise(a.id, 21) * 3, face: noise(a.id, 22) * 6.28, size: quiet ? size : 0.01, sizeGoal: size, pop: quiet ? 1 : 0, leap: 0, trait: a.trait, golden: !!a.golden, flip: 0, spin: 0, roll: 0, nap: 0, sign: noise(a.id, 25) * 3 }
+        o = { ex: e.id, species, tile: t, x, z: zz, fx: x, fz: zz, tx: x, tz: zz, hop: 1, dur: 1, wait: noise(a.id, 21) * 3, face: noise(a.id, 22) * 6.28, size: quiet ? size : 0.01, sizeGoal: size, pop: quiet ? 1 : 0, leap: 0, trait: a.trait, golden: !!a.golden, flip: 0, spin: 0, roll: 0, nap: 0, sign: noise(a.id, 25) * 3, play: 0, px: x, pz: zz }
         this.actors.set(a.id, o)
       }
       o.sizeGoal = size; o.trait = a.trait; o.golden = !!a.golden
@@ -112,7 +137,7 @@ export class Life {
     for (const [id, o] of this.actors) {
       if (!alive.has(id)) { this.actors.delete(id); continue }
       const spots = this.spots(o.ex, o.species)
-      if (!spots.includes(o.tile)) this.send(o, id, spots[Math.floor(Math.random() * spots.length)])
+      if (!spots.includes(o.tile) && !o.play) this.send(o, id, spots[Math.floor(Math.random() * spots.length)])
     }
     const arch = z.exhibits.find((e) => e.id === z.rainbow)
     this.rainbow.visible = !!arch
@@ -148,6 +173,103 @@ export class Life {
     const top = animalGeometry(o.species).boundingBox!.max.y * o.size, wet = this.z!.ground[o.tile] === 3
     if (this.emotes.length < MAX_SIGNS) this.emotes.push({ kind, x: o.x, y: top + (wet ? 0 : 0.14), z: o.z, age: 0 })
   }
+  /** Water flies off to all sides. */
+  private splash(x: number, y: number, z: number, n: number, push = 1) {
+    for (let i = 0; i < n && this.emotes.length < MAX_SIGNS; i++) { const a = Math.random() * 6.28, r = (0.35 + Math.random() * 0.5) * push; this.emotes.push({ kind: 'drop', x, y, z, age: 0, v: [Math.cos(a) * r, 0.9 + Math.random() * 0.7 * push, Math.sin(a) * r] }) }
+  }
+  private inHome = (ex: number) => [...this.actors].filter(([, o]) => o.ex === ex)
+  /** Sends the ball of a home flying to another tile, away from whoever kicked it. */
+  private kick(ex: number, b: Ball, by: Actor, high = 0) {
+    const e = this.z!.exhibits.find((x) => x.id === ex)!, g = this.z!.ground, taken = this.props.get(ex)?.taken, ok = e.tiles.filter((t) => t !== b.tile && !this.z!.over[t] && !(taken?.has(t) && t !== this.props.get(ex)!.toy) && g[t] <= 3)
+    const at = (t: number) => [xOf(t) + 0.5 - b.x, yOf(t) + 0.5 - b.z], near = ok.filter((t) => { const [x, z] = at(t); return Math.hypot(x, z) < 3.3 && x * (b.x - by.x) + z * (b.z - by.z) >= -0.3 }), list = near.length ? near : ok
+    if (!list.length) return
+    const t = list[Math.floor(Math.random() * list.length)]
+    b.fx = b.x; b.fz = b.z; b.tx = xOf(t) + 0.5; b.tz = yOf(t) + 0.5; b.tile = t; b.k = 0; b.rest = 0.8 + Math.random()
+    const far = Math.hypot(b.tx - b.fx, b.tz - b.fz)
+    b.dur = high ? 1.3 : 0.55 + far * 0.16; b.high = high || 0.35 + far * 0.2; b.turn = Math.atan2(b.tx - b.fx, b.tz - b.fz)
+  }
+  /** Every so often someone in a happy home with a toy has a go. */
+  private playtime(dt: number) {
+    for (const e of this.z?.exhibits ?? []) {
+      if (!e.toy || this.d?.byId[e.id]?.face !== 'green') continue
+      const left = (this.bored.get(e.id) ?? noise(e.id, 71) * 3) - dt
+      this.bored.set(e.id, left)
+      if (left > 0) continue
+      const all = this.inHome(e.id), idle = all.filter(([, o]) => o.nap <= 0 && !o.play && o.hop >= 1), ball = this.balls.get(e.id)
+      this.bored.set(e.id, e.toy === 'ball' ? 1.5 + Math.random() * 2 : 3 + Math.random() * 3.5)
+      if (!idle.length || (!ball && all.some(([, o]) => o.play))) continue
+      if (ball) {
+        // Whoever is closest runs after it.
+        const [id, o] = idle.reduce((a, b) => (Math.hypot(b[1].x - ball.x, b[1].z - ball.z) < Math.hypot(a[1].x - ball.x, a[1].z - ball.z) ? b : a)), can = this.spots(e.id, o.species), to = [ball.tile, ...N4[ball.tile]].find((t) => can.includes(t))
+        if (to !== undefined && ball.k >= 1) { if (to !== o.tile) { this.send(o, id, to); o.dur *= 0.6 } else { this.kick(e.id, ball, o); o.leap = 0.8 } }
+      } else { const [, o] = idle[Math.floor(Math.random() * idle.length)]; o.play = 1; o.px = o.x; o.pz = o.z }
+    }
+  }
+  /** Where someone is while they play: up, down the slide, and off again, or in and out of the waterfall. */
+  private playing(o: Actor, now: number): { x: number; y: number; z: number; face: number; pitch: number } {
+    const p = this.props.get(o.ex)!, e = this.z!.exhibits.find((x) => x.id === o.ex)!, cx = xOf(p.toy) + 0.5, cz = yOf(p.toy) + 0.5, ux = xOf(p.toward) + 0.5 - cx, uz = yOf(p.toward) + 0.5 - cz
+    const k = 1 - o.play, low = (t: number) => (this.z!.ground[t] === 3 ? -0.16 : 0), base = low(p.toy), out = low(p.toward), away = Math.atan2(-uz, ux)
+    const leap = (q: number, a: [number, number, number], b: [number, number, number], h: number) => ({ x: a[0] + (b[0] - a[0]) * q, y: a[1] + (b[1] - a[1]) * q + Math.sin(q * Math.PI) * h, z: a[2] + (b[2] - a[2]) * q })
+    const on = (along: number, y: number): [number, number, number] => [cx + ux * along, base + y, cz + uz * along], start: [number, number, number] = [o.px, low(Math.floor(o.pz) * GW + Math.floor(o.px)), o.pz], land: [number, number, number] = [cx + ux, out, cz + uz]
+    const there = (q: number, to: [number, number, number]) => { const w = Math.atan2(-(to[2] - o.pz), to[0] - o.px), t = away - w; return w + Math.atan2(Math.sin(t), Math.cos(t)) * Math.max(0, q * 2 - 1) }
+    if (e.toy === 'slide') {
+      const top = on(SLIDE.top[0], SLIDE.top[1]), end = on(SLIDE.end[0], SLIDE.end[1])
+      if (k < 0.3) return { ...leap(k / 0.3, start, top, 0.45), face: there(k / 0.3, top), pitch: 0 }
+      if (k < 0.42) return { x: top[0], y: top[1] + Math.abs(Math.sin(((k - 0.3) / 0.12) * Math.PI)) * 0.08, z: top[2], face: away, pitch: 0 }
+      if (k < 0.7) { const q = ((k - 0.42) / 0.28) ** 1.6; return { ...leap(q, top, end, 0), face: away, pitch: -Math.atan2(SLIDE.top[1] - SLIDE.end[1], SLIDE.end[0] - SLIDE.top[0]) * Math.min(1, q * 6) } }
+      return { ...leap((k - 0.7) / 0.3, end, land, 0.3), face: away, pitch: 0 }
+    }
+    const under = on(0.42, 0.04)
+    if (k < 0.2) return { ...leap(k / 0.2, start, under, 0.35), face: there(k / 0.2, under), pitch: 0 }
+    if (k < 0.82) return { x: under[0], y: under[1] + Math.abs(Math.sin(now / 150)) * 0.05, z: under[2], face: away + Math.sin(now / 75) * 0.28, pitch: 0 }
+    return { ...leap((k - 0.82) / 0.18, under, land, 0.25), face: away, pitch: 0 }
+  }
+  /** Gets everyone in place for a picture, as if by luck. Null if the star has left. */
+  pose(m: Moment): Pose | null {
+    const o = this.actors.get(m.animal), mate = m.mate ? this.actors.get(m.mate) : undefined
+    if (!o) return null
+    const size = Math.max(...[o, mate].map((a) => (a ? animalGeometry(a.species).boundingBox!.max.y * a.sizeGoal : 0))), p = this.props.get(o.ex), wet = this.z!.ground[o.tile] === 3, calm = reducedMotion()
+    const camera = -Math.PI / 4
+    o.hop = 1; o.x = o.tx; o.z = o.tz; o.wait = 6; o.nap = 0; o.face = camera + 0.55; o.play = 0
+    const shot: Pose = { x: o.x, y: size * 0.5, z: o.z, tiles: Math.max(2.1, size * 2.6), wait: 700 }
+    const beside = (a: Actor, id: number) => {
+      // Side by side as the camera sees it, and turned a little toward each other.
+      const gap = 0.36 + (o.sizeGoal + a.sizeGoal) * 0.14, [x, z] = [o.x + gap * 1.0, o.z - gap * 1.0]
+      a.fx = a.x; a.fz = a.z; a.tx = x; a.tz = z; a.hop = 0; a.dur = calm ? 0.05 : 0.5; a.wait = 6; a.nap = a.play = 0; a.tile = Math.floor(z) * GW + Math.floor(x)
+      if (!this.z!.exhibits.find((e) => e.id === o.ex)!.tiles.includes(a.tile)) { a.tile = o.tile }
+      o.face = camera + 0.5; this.after(560, () => { a.face = camera - 0.6; if (this.actors.get(id) === a) this.emote('heart', a); o.sign = 0.05; if (!a.nap) a.leap = 0.7 })
+      shot.x += gap / 2; shot.z -= gap / 2; shot.tiles += 0.5; shot.wait = 950
+    }
+    if (m.id === 'nap') { o.nap = 9; o.sign = 0.25; shot.wait = 850 }
+    else if (m.id === 'flip') { this.after(250, () => { o.flip = 1 }); shot.y += 0.4; shot.tiles += 0.7; shot.wait = 620 }
+    else if (m.id === 'tumble') { this.after(250, () => { o.roll = 1 }); shot.wait = 680 }
+    else if (m.id === 'laps') { this.after(300, () => { o.spin = 1 }); shot.wait = 620 }
+    else if (m.id === 'splash') { this.after(250, () => { o.flip = 1; this.splash(o.x, 0, o.z, 12, 1.3) }); shot.y += 0.4; shot.tiles += 0.9; shot.wait = 680 }
+    else if (m.id === 'gold' || m.id === 'secret') { for (const d of [350, 550, 700]) this.after(d, () => this.emote('spark', o)); o.leap = 0; shot.wait = 850 }
+    else if (m.id === 'hello') { this.after(300, () => { o.leap = 1; this.emote('heart', o) }); shot.wait = 620 }
+    else if ((m.id === 'hug' || m.id === 'pals' || m.id === 'baby') && mate) beside(mate, m.mate!)
+    else if (m.id === 'herd') {
+      const s = p?.statues.find((x) => x.species === o.species) ?? p?.statues[0], t = s?.tile ?? o.tile
+      this.after(450, () => { for (const [, a] of this.inHome(o.ex)) { a.leap = 1; a.nap = 0 } })
+      return { x: xOf(t) + 0.1, y: 0.55, z: yOf(t) + 0.1, tiles: 5, wait: 760 }
+    } else if (m.id === 'ball') {
+      const b = this.balls.get(o.ex)
+      if (b) { b.x = b.fx = b.tx = o.x + 0.42; b.z = b.fz = b.tz = o.z + 0.1; b.k = 1; this.after(300, () => { this.kick(o.ex, b, o, 1.1); b.tx = b.fx + 0.3; b.tz = b.fz - 0.1; o.leap = 1 }) }
+      shot.y += 0.45; shot.tiles += 0.9; shot.wait = 720
+    } else if ((m.id === 'slide' || m.id === 'falls') && p && p.toy >= 0) {
+      o.px = o.x; o.pz = o.z; o.play = m.id === 'slide' ? 0.72 : 0.84
+      const f = m.id === 'slide' ? 0.15 : 0.3, cx = xOf(p.toy) + 0.5, cz = yOf(p.toy) + 0.5
+      return { x: cx + (xOf(p.toward) + 0.5 - cx) * f, y: 0.5, z: cz + (yOf(p.toward) + 0.5 - cz) * f, tiles: 2.7, wait: m.id === 'slide' ? 700 : 900 }
+    } else if (m.id === 'tunnel') {
+      const e = this.z!.exhibits.find((x) => x.id === o.ex)!, t = e.tiles.filter((n) => this.z!.over[n]).sort((a, b) => Math.hypot(xOf(a) + 0.5 - o.x, yOf(a) + 0.5 - o.z) - Math.hypot(xOf(b) + 0.5 - o.x, yOf(b) + 0.5 - o.z))[0]
+      if (t !== undefined) { this.after(350, () => { o.leap = 1 }); return { x: (xOf(t) + 0.5 + o.x) / 2, y: 0.4, z: (yOf(t) + 0.5 + o.z) / 2, tiles: 3.6, wait: 650 } }
+    } else if (m.id === 'lights') { shot.tiles = 5.5; shot.wait = 900 }
+    if (wet) shot.y -= 0.15
+    return shot
+  }
+  private soon: { at: number; f: () => void }[] = []
+  /** Runs something a little later, in step with the animals. */
+  private after(ms: number, f: () => void) { this.soon.push({ at: ms, f }) }
   /** The animal of an exhibit closest to a screen point, if one is within reach of a thumb. */
   near(ex: number, px: number, py: number, screen: (x: number, y: number, z: number) => [number, number], reach: number): number {
     let best = 0, least = reach
@@ -167,7 +289,7 @@ export class Life {
   }
   /** The signature move of each trait. */
   private perform(o: Actor, id: number) {
-    if (reducedMotion()) return
+    if (reducedMotion() || o.play) return
     const wet = this.z!.ground[o.tile] === 3
     if (o.trait === 'showoff') o.flip = 1
     else if (o.trait === 'goofball') { if (wet || Math.random() < 0.5) o.spin = 1; else o.roll = 1 }
@@ -256,13 +378,27 @@ export class Life {
   private dressed(l: Look, chance: number, sold: boolean): Look { return { ...l, balloon: !sold ? 0 : l.balloon || (chance < 0.12 ? 0xe9584f : 0) } }
   /** The day is over at once: nobody is left in the zoo. */
   skip() { this.guests = []; this.busHere = false }
+  /** Holds everyone at the fence still while a picture is taken. */
+  hush = false
 
   tick(dt: number, now: number) {
     const calm = reducedMotion()
     for (const h of this.herds.values()) h.count = 0
+    if (this.soon.length) { for (const s of this.soon) s.at -= dt * 1000; const due = this.soon.filter((s) => s.at <= 0); this.soon = this.soon.filter((s) => s.at > 0); for (const s of due) s.f() }
+    if (!calm) this.playtime(dt)
+    this.drawBalls(dt, calm)
     for (const [id, o] of this.actors) {
       const how = MOVES[o.species] ?? 'walk', mood = this.d?.byId[o.ex]?.face ?? 'none'
-      if (o.hop < 1) {
+      const toy = o.play > 0 ? this.z?.exhibits.find((e) => e.id === o.ex)?.toy : undefined
+      if (o.play > 0) {
+        o.play = toy === 'slide' || toy === 'falls' ? Math.max(0, o.play - dt / TURN[toy]) : 0
+        if (toy === 'falls' && o.play > 0.18 && o.play < 0.8 && Math.random() < dt * 14) this.splash(o.x, 0.3 * o.size, o.z, 1, 0.8)
+        if (!o.play) {
+          // Back on the ground, and pleased with themselves.
+          const t = this.props.get(o.ex)?.toward ?? o.tile
+          if (toy) { o.tile = t; o.x = o.tx = o.fx = xOf(t) + 0.5; o.z = o.tz = o.fz = yOf(t) + 0.5; o.hop = 1; o.wait = 0.8; if (Math.random() < 0.5) this.emote('heart', o); if (this.z!.ground[t] === 3) this.splash(o.x, 0, o.z, 6) }
+        }
+      } else if (o.hop < 1) {
         o.hop = Math.min(1, o.hop + dt / o.dur)
         o.x = o.fx + (o.tx - o.fx) * o.hop; o.z = o.fz + (o.tz - o.fz) * o.hop
         const want = Math.atan2(-(o.tz - o.fz), o.tx - o.fx)
@@ -308,6 +444,9 @@ export class Life {
         y = -0.13 + arc * (far ? 1.15 : 0.55); pitch = moving ? Math.cos(o.hop * Math.PI) * (far ? 1 : 0.75) : Math.sin(now / 500 + id) * 0.05
       } else if (moving && !wet) y += Math.abs(Math.sin(o.hop * o.dur * (how === 'hop' ? 6 : 9))) * (how === 'hop' ? 0.24 : 0.07)
       else if (wet) y += Math.sin(now / 600 + id) * 0.02
+      if (o.species === 'dolphin' && o.hop >= 1 && o.dur > 0.9 && !calm) { o.dur = 0; this.splash(o.x, -0.05, o.z, 5, 0.7) }
+      const at = o.play > 0 && toy ? this.playing(o, now) : null
+      if (at) { o.x = at.x; o.z = at.z; o.face = at.face; y = at.y; pitch = at.pitch }
       if (o.leap > 0) { o.leap = Math.max(0, o.leap - dt * 1.7); if (!calm) y += Math.sin((1 - o.leap) * Math.PI) * 0.32 }
       if (o.pop < 1) o.pop = Math.min(1, o.pop + dt * 2.2)
       o.size += (o.sizeGoal - o.size) * Math.min(1, dt * 6)
@@ -332,9 +471,37 @@ export class Life {
       const herd = this.herd(o.species)
       if (herd.count < HERD_MAX) { (herd.geometry.attributes.golden as THREE.InstancedBufferAttribute).setX(herd.count, Number(o.golden)); herd.setMatrixAt(herd.count++, m.matrix) }
     }
+    // A great herd's statue is one more of its kind, in stone.
+    for (const p of this.props.values()) for (const { species, tile } of p.statues) {
+      const herd = this.herd(species), m = this.dummy
+      if (herd.count >= HERD_MAX) continue
+      m.position.set(xOf(tile) + 0.5, PLINTH + (this.z!.ground[tile] === 3 ? -0.12 : 0), yOf(tile) + 0.5); m.rotation.set(0, -0.35, 0); m.scale.setScalar(1.3); m.updateMatrix()
+      ;(herd.geometry.attributes.golden as THREE.InstancedBufferAttribute).setX(herd.count, -1); herd.setMatrixAt(herd.count++, m.matrix)
+    }
     for (const h of this.herds.values()) { h.visible = h.count > 0; h.instanceMatrix.needsUpdate = h.geometry.attributes.golden.needsUpdate = true }
     this.drawSigns(dt)
     this.drawGuests(dt, now, calm)
+  }
+  /** Balls bounce where they land, float on water and wait for the next kick. */
+  private drawBalls(dt: number, calm: boolean) {
+    const m = this.dummy
+    let n = 0
+    for (const [ex, b] of this.balls) {
+      if (b.k < 1) {
+        b.k = calm ? 1 : Math.min(1, b.k + dt / b.dur)
+        const q = b.k, x = b.fx + (b.tx - b.fx) * q, z = b.fz + (b.tz - b.fz) * q
+        b.roll += (Math.hypot(x - b.x, z - b.z) / 0.19) * 0.7 + dt * 2; b.x = x; b.z = z
+      } else if (!calm && (b.rest -= dt) <= 0) {
+        // Anyone who runs into it kicks it on.
+        const by = this.inHome(ex).find(([, o]) => !o.play && o.nap <= 0 && Math.hypot(o.x - b.x, o.z - b.z) < 0.5)?.[1]
+        if (by) { this.kick(ex, b, by); by.leap = Math.max(by.leap, 0.6) }
+      }
+      // One high arc, and one small bounce at the end.
+      const q = b.k, arc = q < 0.72 ? Math.sin((q / 0.72) * Math.PI) * b.high : Math.sin(((q - 0.72) / 0.28) * Math.PI) * b.high * 0.22, wet = this.z!.ground[Math.floor(b.z) * GW + Math.floor(b.x)] === 3
+      m.position.set(b.x, (wet ? -0.02 : 0.2) + arc, b.z); m.rotation.set(b.roll, b.turn, 0.4); m.scale.setScalar(1.05); m.updateMatrix()
+      if (n < 80) this.ballMesh.setMatrixAt(n++, m.matrix)
+    }
+    this.ballMesh.count = n; this.ballMesh.visible = n > 0; this.ballMesh.instanceMatrix.needsUpdate = true
   }
   /** Hearts, Zs and sparkles drift up and shrink away. */
   private drawSigns(dt: number) {
@@ -343,7 +510,8 @@ export class Life {
     for (const e of this.emotes) {
       e.age += dt / 1.6
       const s = this.signs[e.kind], k = Math.min(1, e.age * 6) * Math.min(1, (1 - e.age) * 3)
-      m.position.set(e.x, e.y + e.age * 0.55, e.z)
+      const t = e.age * 1.6
+      if (e.v) m.position.set(e.x + e.v[0] * t, Math.max(-0.15, e.y + e.v[1] * t - 2.6 * t * t), e.z + e.v[2] * t); else m.position.set(e.x, e.y + e.age * 0.55, e.z)
       m.rotation.set(-0.5, Math.PI / 4, Math.sin(e.age * 7) * 0.2); m.scale.setScalar(Math.max(0.001, k) * 1.25)
       m.updateMatrix()
       s.setMatrixAt(s.count++, m.matrix)
@@ -362,7 +530,7 @@ export class Life {
     }
     for (const g of this.guests) {
       const last = g.route.length - 1
-      if (g.delay > 0) g.delay -= dt
+      if (this.hush) { /* Everyone looks this way. */ } else if (g.delay > 0) g.delay -= dt
       else if (g.back) g.at -= dt * g.speed
       else g.at = Math.min(g.at + dt * g.speed, last + SETTLE)
       // People appear on the square a moment before they set off, and slip away there in the evening.
