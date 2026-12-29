@@ -39,6 +39,8 @@ export class Overlay {
   private lens = document.createElement('div')
   private lensAt: Anchor | null = null
   /** A camera floats over a home where something special is going on. */
+  /** Called whenever the camera bubble is placed. */
+  onMove = () => {}
   setCamera(at: Anchor | null) { this.lensAt = at; this.lens.hidden = !at; this.place() }
   cameraPoint(): [number, number] | null { if (!this.lensAt) return null; const [x, y] = this.stage.screen(...this.lensAt); return [Math.min(innerWidth - 36, Math.max(36, x)), y - 44] }
   setGrip(at: [number, number] | null) { this.gripAt = at; this.grip.hidden = !at; this.place() }
@@ -102,7 +104,7 @@ export class Overlay {
     const grip = this.gripPoint()
     if (grip) this.grip.style.transform = `translate(${grip[0].toFixed(1)}px,${grip[1].toFixed(1)}px)`
     const lens = this.cameraPoint()
-    if (lens) this.lens.style.transform = `translate(${lens[0].toFixed(1)}px,${lens[1].toFixed(1)}px)`
+    if (lens) { this.lens.style.transform = `translate(${lens[0].toFixed(1)}px,${lens[1].toFixed(1)}px)`; this.onMove() }
     this.moveHand(performance.now())
     const s = this.stage, now = performance.now()
     const scale = Math.min(1, Math.max(0.62, s.zoom / 46))

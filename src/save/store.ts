@@ -37,9 +37,10 @@ const EMPTY: Partial<Zoo> = { poster: null, posters: null, pastPosters: [], phot
 /** Brings a zoo from the version just before this one along. */
 function forward(z: unknown): unknown {
   const o = z as (Omit<Zoo, 'v'> & { v: number }) | null
-  if (o?.v === 7) return { ...EMPTY, ...o }
+  // New fields go last, so that a zoo that has them already comes back exactly as it was.
+  if (o?.v === 7) return { ...o, ...EMPTY, ...o }
   if (o?.v !== 6 || !Array.isArray(o.research)) return z
-  return { ...EMPTY, ...o, v: 7, research: [...new Set(o.research.map((id) => NOW[id] ?? id))], nests: [], pals: [], unanswered: 0, mailed: false, lanterns: false }
+  return { ...o, ...EMPTY, ...o, v: 7, research: [...new Set(o.research.map((id) => NOW[id] ?? id))], nests: [], pals: [], unanswered: 0, mailed: false, lanterns: false }
 }
 const left = (p: Profile) => p.zoos.some((z) => z && !isZoo(forward(z)))
 /** Reads a saved profile. Zoos of an older kind cannot be opened, so their places are free again. */

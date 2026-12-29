@@ -98,20 +98,25 @@ function measure() {
   const card = els.coach.querySelector('.say'), bottom = dockH + (card ? card.getBoundingClientRect().height + 8 : 0)
   if (top !== g.stage.top || bottom !== g.stage.bottom) { g.stage.top = top; g.stage.bottom = bottom; g.stage.wake() }
 }
-let toastTimer = 0
+let toastTimer = 0, toastBox = [0, 0]
+/** A message goes under the camera bubble when it would cover it, also while the view still moves. */
+function dodge() {
+  const c = g.over.cameraPoint(), [top, tall] = toastBox, to = c && c[1] > top - 40 && c[1] < top + tall + 40 ? `${Math.round(c[1] + 66)}px` : ''
+  if (els.toast.style.top !== to) els.toast.style.top = to
+}
 const queue: string[] = []
 function nextToast() {
   const t = queue.shift()
   els.toast.classList.toggle('show', !!t)
   if (!t) return void (toastTimer = 0)
   els.toast.innerHTML = t
-  // A hint about the camera goes under it when it would cover it.
   els.toast.style.top = ''
-  const c = g.over.cameraPoint(), { offsetTop: top, offsetHeight: tall } = els.toast
-  if (c && c[1] > top - 40 && c[1] < top + tall + 40) els.toast.style.top = `${c[1] + 66}px`
+  toastBox = [els.toast.offsetTop, els.toast.offsetHeight]
+  dodge()
   toastTimer = window.setTimeout(() => { els.toast.classList.remove('show'); toastTimer = window.setTimeout(nextToast, 160) }, queue.length ? 1100 : 1900)
 }
 g.onChange = render
+g.over.onMove = dodge
 tree.onZoom = () => { if (g.sheet === 'research') tree.render(g, ui.node) }
 g.onToast = (t) => { if (queue.at(-1) === t || (toastTimer && els.toast.innerHTML === t)) return; queue.push(t); if (queue.length > 3) queue.shift(); if (!toastTimer) nextToast() }
 

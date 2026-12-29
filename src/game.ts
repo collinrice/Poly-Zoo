@@ -709,7 +709,7 @@ export class Game {
   /** Stops the clock of the day while a picture is taken, and starts it again. */
   private hold() { this.held = performance.now(); this.pending.forEach((p) => clearTimeout(p.timer)); this.life.hush = true }
   private resume() { const gap = performance.now() - this.held; this.tally.start += gap; for (const p of this.pending) { p.due += gap; this.arm(p) } this.life.hush = false; this.stage.wake(9000) }
-  private stopDay() { this.pending.forEach((p) => clearTimeout(p.timer)); this.pending = []; this.shot = null; this.over.setCamera(null); this.running = this.evening = this.board.gateOpen = this.board.party = this.life.hush = false }
+  private stopDay() { this.pending.forEach((p) => clearTimeout(p.timer)); this.pending = []; this.shot = null; this.over.setCamera(null); document.body.classList.remove('framing', 'flash'); this.running = this.evening = this.board.gateOpen = this.board.party = this.life.hush = false }
   /** Everything left of the day happens at once, and the zoo is empty again. */
   skipDay() {
     // Not while someone is posing.

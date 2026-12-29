@@ -8,7 +8,7 @@ import { CELLS, GATE, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
 import type { Exhibit, Terrain, Zoo } from '../sim/types.ts'
 import { reducedMotion } from './stage.ts'
 import { MOVES } from './animals.ts'
-import { DOORWAY, POSTER, beachGeometry, denGeometry, domeGeometry, doorGeometry, easelGeometry, eggGeometry, fallsGeometry, gateGeometry, glowGeometry, iceGeometry, lanternGeometry, lookoutGeometry, nestGeometry, plazaGeometry, plinthGeometry, postGeometry, railGeometry, reedsGeometry, ribGeometry, rockGeometry, slideGeometry, treeGeometry, tuftGeometry, underGeometry, vaultGeometry } from './scenery.ts'
+import { DOORWAY, POSTER, beachGeometry, denGeometry, domeGeometry, doorGeometry, easelGeometry, eggGeometry, fallsGeometry, gateGeometry, glowGeometry, iceGeometry, lanternGeometry, lookoutGeometry, nestGeometry, plazaGeometry, plinthGeometry, postGeometry, railGeometry, reedsGeometry, stoneColor, stoneOf, ribGeometry, rockGeometry, slideGeometry, treeGeometry, tuftGeometry, underGeometry, vaultGeometry } from './scenery.ts'
 
 export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, red: 0xf0614a, none: 0xfff3d2 } as const
 
@@ -143,8 +143,11 @@ export class Board {
       // No kind of land has more than one plot, and a plot can be painted from edge to edge.
       const full = PLOT * PLOT
       this.pools[`tree-${b}`] = new Pool(g, treeGeometry(b), this.painted, full, { cast: true, receive: true })
-      this.pools[`rock-${b}`] = new Pool(g, rockGeometry(b), this.painted, full, { cast: true, receive: true })
-      this.pools[`den-${b}`] = new Pool(g, denGeometry(b), this.painted, full, { cast: true, receive: true })
+    }
+    for (const k of ['plain', 'arctic'] as const) {
+      const most = k === 'plain' ? CELLS : PLOT * PLOT
+      this.pools[`rock-${k}`] = new Pool(g, rockGeometry(k), this.painted, most, { cast: true, receive: true })
+      this.pools[`den-${k}`] = new Pool(g, denGeometry(k), this.painted, most, { cast: true, receive: true })
     }
     this.pools.reeds = new Pool(g, reedsGeometry(), this.painted, CELLS / 2, { cast: true, receive: true })
     this.pools.beach = new Pool(g, beachGeometry(), this.painted, CELLS / 2, { receive: true })
@@ -307,8 +310,8 @@ export class Board {
       if (rich && t < 3) { this.pools[['reeds', 'beach', 'ice'][t]].add(x, lift, y, 0xffffff, t === 2 ? Math.floor(noise(i, 5) * 4) * (Math.PI / 2) : turn, up); continue }
       const jx = (noise(i, 2) - 0.5) * 0.16, jz = (noise(i, 3) - 0.5) * 0.16, size = (0.88 + noise(i, 4) * 0.24) * (rich ? up : grow)
       if (t === 4) { this.pools[`tree-${b}`].add(x + jx, lift, y + jz, 0xffffff, turn, size * (rich ? 1.3 : 1)); if (rich) this.pools.under.add(x, lift, y, 0xffffff, turn, up) }
-      else if (t === 5 && rich) this.pools[`den-${b}`].add(x, lift, y, 0xffffff, (noise(i, 5) - 0.2) * 0.9, size)
-      else if (t === 5) this.pools[`rock-${b}`].add(x + jx * 0.5, lift, y + jz * 0.5, 0xffffff, turn, size * 1.05)
+      else if (t === 5 && rich) this.pools[`den-${stoneOf(b)}`].add(x, lift, y, stoneColor(b), (noise(i, 5) - 0.2) * 0.9, size)
+      else if (t === 5) this.pools[`rock-${stoneOf(b)}`].add(x + jx * 0.5, lift, y + jz * 0.5, stoneColor(b), turn, size * 1.05)
       else if (t === 0 && noise(i, 6) > 0.72) this.tuft.add(x + (noise(i, 7) - 0.5) * 0.6, 0, y + (noise(i, 8) - 0.5) * 0.6, noise(i, 9) > 0.7 && b !== 'savanna' ? [0xf6d653, 0xf5f0e2, 0xef8fae][Math.floor(noise(i, 10) * 3)] : tone[0] - 0x101808, turn)
     }
     this.hang(z.lanterns || this.party)

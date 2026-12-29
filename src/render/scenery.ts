@@ -18,12 +18,18 @@ const TREES: Record<string, () => Part[]> = {
 const ROCK_COLORS: Record<string, [number, number]> = {
   home: [0x9b9a94, 0xb5b3ab], savanna: [0xb08a62, 0xc9a67a], rainforest: [0x7f8a83, 0x9aa59b], arctic: [0x9fb4c2, 0xe9f1f4], bamboo: [0x8d9199, 0xabafb5], wetlands: [0x8a8a7a, 0xa5a592], outback: [0xb5583a, 0xd0734e],
 }
+/** Stone differs only in color from land to land, so nearly all of it is drawn in one go. Snowy peaks have white tops and stay apart. */
+export type Stone = 'plain' | 'arctic'
+export const stoneOf = (b: BiomeId): Stone => (b === 'arctic' ? 'arctic' : 'plain')
+export const stoneColor = (b: BiomeId) => (b === 'arctic' ? 0xffffff : ROCK_COLORS[b][1])
+/** Plain stone is white here, a little darker for the big lump, and takes its color from the land. */
+const STONES: Record<Stone, [big: number, small: number, hole: number]> = { plain: [0xd7d7d7, 0xffffff, 0x403835], arctic: [...ROCK_COLORS.arctic, 0x2c2522] }
 const cache = new Map<string, THREE.BufferGeometry>()
 const memo = (key: string, make: () => Part[]) => { let g = cache.get(key); if (!g) cache.set(key, (g = merge(make()))); return g }
 
 export const treeGeometry = (b: BiomeId) => memo(`tree-${b}`, TREES[b])
-export const rockGeometry = (b: BiomeId) => memo(`rock-${b}`, () => {
-  const [a, c] = ROCK_COLORS[b]
+export const rockGeometry = (k: Stone) => memo(`rock-${k}`, () => {
+  const [a, c] = STONES[k]
   return [ball(a, 0.27, -0.05, 0.13, 0.03, [1.1, 0.85, 1], 0, [0.3, 0.4, 0]), ball(c, 0.17, 0.2, 0.09, -0.13, [1, 0.9, 1], 0, [0.8, 0, 0.3]), ball(c, 0.13, 0.13, 0.07, 0.24, [1, 0.8, 1], 0)]
 })
 export const tuftGeometry = () => memo('tuft', () => [cone(0xffffff, 0.035, 0.15, 0, 0.07, 0, [0, 0, 0.15], 4), cone(0xffffff, 0.03, 0.12, 0.05, 0.05, 0.03, [0, 0, -0.35], 4), cone(0xffffff, 0.03, 0.1, -0.05, 0.05, -0.02, [0, 0, 0.5], 4)])
@@ -35,9 +41,9 @@ export const beachGeometry = () => memo('beach', () => [
   ...[0, 1, 2, 3, 4].map((i) => box(0xf08a6a, 0.055, 0.035, 0.17, -0.2 + Math.sin(i * 1.2566) * 0.07, 0, -0.16 + Math.cos(i * 1.2566) * 0.07, [0, i * 1.2566, 0], 0.5)),
   cone(0xfff6ea, 0.085, 0.12, 0.24, 0.05, 0.06, [0.5, 0, 0.6], 6), ball(0xf3cfd4, 0.06, 0.08, 0.03, 0.3, [1.2, 0.6, 1]), ball(0xd9c09a, 0.05, 0.32, 0.02, -0.3, [1.2, 0.6, 1]), tube(0xb08d62, 0.035, 0.045, 0.42, -0.22, 0.04, 0.24, [0, 0.5, Math.PI / 2], 5)])
 export const iceGeometry = () => memo('ice', () => [box(0xd6f1fb, 0.9, 0.09, 0.9, 0, 0, 0, undefined, 0.92), box(0xf7fdff, 0.34, 0.16, 0.28, -0.2, 0.06, -0.22, [0, 0.4, 0], 0.7), box(0xa9dff2, 0.2, 0.26, 0.2, 0.26, 0.06, 0.2, [0, 0.8, 0], 0.55), box(0xe9f8fd, 0.13, 0.13, 0.13, 0.06, 0.06, 0.32, [0, 0.2, 0], 0.6), box(0xffffff, 0.4, 0.005, 0.035, 0.12, 0.092, -0.06, [0, 0.7, 0])])
-export const denGeometry = (b: BiomeId) => memo(`den-${b}`, () => { const [a, c] = ROCK_COLORS[b]; return [
+export const denGeometry = (k: Stone) => memo(`den-${k}`, () => { const [a, c, hole] = STONES[k]; return [
   ball(a, 0.42, -0.04, 0.26, -0.06, [1.15, 1, 0.95], 0, [0.3, 0.4, 0]), ball(c, 0.27, 0.26, 0.3, -0.16, [1, 1.1, 1], 0, [0.8, 0, 0.3]), ball(c, 0.23, -0.26, 0.52, -0.12, [1.1, 0.8, 1], 0, [0.2, 0.7, 0]),
-  ball(0x2c2522, 0.17, 0.08, 0.13, 0.27, [1, 1.05, 0.7], 1), ball(a, 0.12, 0.36, 0.07, 0.26, [1, 0.8, 1], 0), ball(c, 0.1, -0.32, 0.06, 0.32, [1, 0.8, 1], 0)] })
+  ball(hole, 0.17, 0.08, 0.13, 0.27, [1, 1.05, 0.7], 1), ball(a, 0.12, 0.36, 0.07, 0.26, [1, 0.8, 1], 0), ball(c, 0.1, -0.32, 0.06, 0.32, [1, 0.8, 1], 0)] })
 export const underGeometry = () => memo('under', () => [ball(0x3f7a35, 0.12, -0.3, 0.07, 0.26, [1.2, 0.8, 1]), ball(0x5f9a45, 0.1, 0.3, 0.06, 0.3, [1.2, 0.8, 1]), ball(0x4a8a3c, 0.1, 0.32, 0.06, -0.24, [1, 0.9, 1]), tube(0xf6efe0, 0.02, 0.025, 0.09, 0.08, 0.045, 0.36, undefined, 5), cone(0xe2543f, 0.06, 0.06, 0.08, 0.11, 0.36, undefined, 6)])
 
 const wheel = (x: number, z: number, r = 0.1) => tube(0x4a3a34, r, r, 0.07, x, r, z, [Math.PI / 2, 0, 0], 8)
