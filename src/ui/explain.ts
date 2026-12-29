@@ -39,7 +39,7 @@ export function guestSheet(g: Game): string {
   const list = g.d.list.map((i) => { const e = g.z.exhibits.find((x) => x.id === i.id)!; return { e, i, a: advise(e, i, g.z) } }).sort((a, b) => Number(!b.e.species) - Number(!a.e.species) || b.a.gain - a.a.gain || b.i.guests - a.i.guests)
   const more = list.reduce((n, x) => n + x.a.gain, 0)
   return `${head(`${some(g.d.guests, 'guest')} a day`)}<p class="lead">Every guest pays <b>1 coin</b>, so that is <b>${some(g.d.guests, 'coin')}</b> a day.${more ? ` The tips below would bring <b>${more} more</b>.` : ''}</p>${rules()}
-    ${list.length ? `<div class="scroll rows">${list.map(({ e, i, a }) => `<button data-act="help:${e.id}">${e.species ? `<span class="who2">${kindsOf(e).map((id) => `<img src="${thumb(id)}" alt="">`).join('')}</span>` : icon('faceNone')}<p><b class="${e.friend ? 'long' : ''}">${e.species ? cap(folk(e, ' & ')) : 'Empty exhibit'}</b><small>${a.fix === 'path' && i.spots ? 'Lay more path by the fence' : a.text}</small></p>${gainChip(a.gain)}<b class="${i.guests ? '' : 'zero'}">${i.guests}</b>${icon('go')}</button>`).join('')}</div>` : '<p class="note">Build your first exhibit to welcome guests.</p>'}`
+    ${list.length ? `<div class="scroll rows">${list.map(({ e, i, a }) => `<button data-act="help:${e.id}">${e.species ? `<span class="who2">${kindsOf(e).map((id) => `<img src="${thumb(id)}" alt="">`).join('')}</span>` : icon('faceNone')}<p><b class="${e.friend ? 'long' : ''}">${e.species ? cap(folk(e, ' & ')) : 'Empty exhibit'}</b><small>${a.fix === 'path' && i.spots ? 'Lay more path here' : a.text}</small></p>${gainChip(a.gain)}<b class="${i.guests ? '' : 'zero'}">${i.guests}</b>${icon('go')}</button>`).join('')}</div>` : '<p class="note">Build your first exhibit to welcome guests.</p>'}`
 }
 
 /** What the button under a breakdown does about it. */
@@ -50,7 +50,7 @@ export function whySheet(g: Game): string {
   const a = advise(e, i, g.z), happy = i.face === 'green', all = familiesOf(e), shared = all.length > 1
   // Friends each have a face of their own, so the text names whoever is not happy yet.
   const sad = i.families.filter((f) => f.face !== 'green'), they = sad.length === 1 && shared ? `The ${SPECIES_BY_ID[sad[0].species].plural}` : 'They', lost = i.families.reduce((n, f) => n + f.best - f.draw, 0)
-  const missing = i.needs.filter((x) => !x.basic).map((x) => `${x.want - e.tiles.filter((t) => g.z.ground[t] === x.kind).length} ${TERRAIN_NAMES[x.kind]}`).join(' and '), loves = i.needs.filter((x) => x.loved && !x.ok).map((x) => HABITATS[x.kind].a).join(' and ')
+  const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`), missing = list(i.needs.filter((x) => !x.basic).map((x) => { const n = x.want - e.tiles.filter((t) => g.z.ground[t] === x.kind).length; return `${n} more ${TERRAIN_NAMES[x.kind]}${n > 1 && x.kind > 3 ? 's' : ''}` })), loves = list(i.needs.filter((x) => x.loved && !x.ok).map((x) => HABITATS[x.kind].a))
   const row = (art: string, name: string, how: string, value: string, tone = '') => `<div class="${tone}">${art}<p><b>${name}</b><small>${how}</small></p><b>${value}</b></div>`, ok = icon('check'), minus = (k: number) => `−${k}`
   // Path that has turned into something better is named.
   const ways = i.spotTiles.map((t) => wayOf(g.z, t)), of = (w: string, one: string, many = `${one}s`) => { const k = ways.filter((x) => x === w).length; return k ? some(k, one, many) : '' }

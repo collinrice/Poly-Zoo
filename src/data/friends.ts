@@ -1,11 +1,11 @@
 /**
  * Who gets along with whom. Friends can share a home, where the ground suits both at once.
- * Where both use the same paint, whoever loves its special form also wants the most of it, so one number says it all.
+ * No pair needs more than three paints. Where both use the same paint, whoever loves its special form also wants the most of it, so one number says it all.
  */
 export const PAIRS: [string, string][] = [
   ['dolphin', 'otter'], ['dolphin', 'seal'], ['otter', 'redpanda'],
-  ['zebra', 'giraffe'], ['zebra', 'emu'], ['zebra', 'lion'], ['zebra', 'triceratops'],
-  ['flamingo', 'hippo'], ['flamingo', 'unicorn'], ['giraffe', 'elephant'], ['lion', 'kangaroo'],
+  ['zebra', 'giraffe'], ['zebra', 'emu'], ['zebra', 'triceratops'], ['giraffe', 'triceratops'],
+  ['flamingo', 'hippo'], ['flamingo', 'unicorn'], ['elephant', 'toucan'], ['elephant', 'crocodile'], ['lion', 'kangaroo'],
   // Capybaras get along with nearly everyone.
   ['capybara', 'flamingo'], ['capybara', 'toucan'], ['capybara', 'tiger'], ['capybara', 'crocodile'], ['capybara', 'hippo'],
   ['toucan', 'gorilla'], ['toucan', 'koala'], ['gorilla', 'tiger'], ['gorilla', 'panda'],

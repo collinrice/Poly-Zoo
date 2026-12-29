@@ -359,6 +359,7 @@ describe('shared homes', () => {
     for (const [a, b] of PAIRS) {
       const A = SPECIES_BY_ID[a], B = SPECIES_BY_ID[b]
       expect(sharedSpace(a, b), `${a} and ${b}`).toBeLessThanOrEqual(BAL.maxFence)
+      expect(new Set([...Object.keys(A.needs), ...Object.keys(B.needs)]).size, `${a} and ${b}`).toBeLessThanOrEqual(3)
       // Whoever loves a paint that both use also wants the most of it.
       for (const k of [0, 1, 2, 3, 4, 5] as Terrain[]) if (A.needs[k] && B.needs[k] && A.loves.includes(k) !== B.loves.includes(k)) expect(A.loves.includes(k) ? A.needs[k]! >= B.needs[k]! : B.needs[k]! >= A.needs[k]!, `${a} and ${b}, paint ${k}`).toBe(true)
     }

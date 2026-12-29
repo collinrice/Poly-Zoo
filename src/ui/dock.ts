@@ -131,7 +131,7 @@ function invite(g: Game, e: Exhibit): string {
   return `<div class="ctx tip">${icon('friends')}<p>Friends for the ${SPECIES_BY_ID[host].plural}<small>${fit ? 'They share the ground and the space' : 'Their friends live in other lands'}</small></p>
     <button class="mini" data-act="reshape">${icon('reshape')}<span>Edit</span></button></div>
   <div class="row cards">${around(leavers(g, (id) => friendsOf(host).includes(id)).map(({ from, a, s }) => ({ act: `moveIn:${from}`, id: s.id, gold: a.golden, name: esc(a.name), small: '+ partner', mark: icon('send'), wants: wants(g, e, sharedSpace(host, s.id), host, s.id), foot: `<b>Free</b>${draws(bondGain(s.id, 2))}`, dim: !room(s.id), cls: 'mover' })), list.map((s) =>
-    card({ act: `adopt:${s.id}`, id: s.id, name: s.name, small: here(s) ? `herd of ${s.herd}` : 'not here yet', mark: here(s) ? star(g, s.id) : icon('lock'), wants: here(s) ? wants(g, e, sharedSpace(host, s.id), host, s.id) : '', foot: here(s) ? `${price(priceOf(z, s.id, e.id) * s.herd, z)}${draws(bondGain(s.id))}` : `<small>${BIOMES[s.biome as 'home'].name}</small>`, dim: !here(s) || !room(s.id), cls: here(s) ? '' : 'away' })))}</div>`
+    card({ act: `adopt:${s.id}`, id: s.id, name: s.name, small: here(s) ? `herd of ${s.herd}` : 'far away', mark: here(s) ? star(g, s.id) : icon('lock'), wants: here(s) ? wants(g, e, sharedSpace(host, s.id), host, s.id) : '', foot: here(s) ? `${price(priceOf(z, s.id, e.id) * s.herd, z)}${draws(bondGain(s.id))}` : `<small>${BIOMES[s.biome as 'home'].name}</small>`, dim: !here(s) || !room(s.id), cls: here(s) ? '' : 'away' })))}</div>`
 }
 
 function exhibit(g: Game): string {
@@ -142,8 +142,10 @@ function exhibit(g: Game): string {
   const a = advise(e, i, z), families = familiesOf(e), nameOf = cap(folk(e, ' & '))
   // Friends who already share a home, or could, need two places in the row, so each gets a small button.
   const canInvite = z.research.includes('share') && !e.friend && friendsOf(e.species).length > 0, small = canInvite || !!e.friend
+  // One kid moves out at a time.
+  const leaver = z.research.includes('move') ? mover(e, true) : undefined
   const slot = (f: (typeof families)[0], info: FamilyInfo) => {
-    const s = SPECIES_BY_ID[f.species], cost = priceOf(z, s.id, e.id), kid = z.research.includes('move') && info.full ? mover({ ...e, ...f, friend: undefined }) : undefined
+    const s = SPECIES_BY_ID[f.species], cost = priceOf(z, s.id, e.id), kid = leaver?.family.species === f.species ? leaver : undefined
     // One more animal only draws more guests if there is path left for them to stand on.
     const one = Math.ceil((info.best + s.extra) * BAL.crowd[info.face as 'green']) - info.draw, more = Math.min(i.draw + one, i.room) - i.guests
     if (hasRoom(e, f)) {

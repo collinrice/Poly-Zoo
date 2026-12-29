@@ -34,6 +34,11 @@ export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
   const births = of('birth'), kids = births.flatMap((b) => b.kids), names = kids.map((k) => k.name)
   for (const e of of('letter')) stories.push({ about: 'letter', species: e.species, title: `A letter from ${e.from}`, text: `“I met some ${SPECIES_BY_ID[e.species].plural}!” You can welcome them now.`, tone: 'good' })
   for (const b of births) for (const k of b.kids) if (k.golden) stories.push({ species: b.species, golden: true, title: `${k.name} was born golden!`, text: `A rare golden ${SPECIES_BY_ID[b.species].name.toLowerCase()}, now in your album.`, tone: 'good' })
+  const luck = of('luck'), bus = luck.find((e) => e.kind === 'bus')
+  // Lanterns cost coins, so their evening is told before everyday births. Only rarer news goes ahead of it.
+  const lights = luck.find((e) => e.kind === 'lanterns'), evening: Story | null = !lights ? null : bus ? { icon: 'bus', title: 'A tour bus came for the lanterns!', text: `${lights.amount + bus.amount} extra guests filled the paths.`, tone: 'good' } : { icon: 'lantern', title: 'What a lovely lantern night', text: `${lights.amount} extra guests came to see the lights.`, tone: 'good' }
+  const rare = stories.some((s) => s.about)
+  if (evening && !rare) stories.splice(Math.min(1, stories.length), 0, evening)
   if (names.length && !stories.some((s) => s.golden && names.length === 1)) {
     const kinds = new Set(births.map((b) => b.species)), s = SPECIES_BY_ID[births[0].species], one = kids[0]
     stories.push({
@@ -43,11 +48,9 @@ export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
         : names.length > 2 ? and(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names) : kinds.size > 1 ? `Baby ${and([...kinds].map((k) => SPECIES_BY_ID[k].name.toLowerCase()))}` : `Two baby ${s.plural}`,
     })
   }
-  const luck = of('luck'), bus = luck.find((e) => e.kind === 'bus')
+  if (evening && rare) stories.push(evening)
   const visit = luck.find((e) => e.kind === 'visit')
   if (visit && before.today) stories.push({ species: before.today.species, title: before.today.id === 'school' ? 'The school class had a ball' : `They all came for ${before.today.id === 'duo' ? and(before.today.names) : before.today.names[0]}`, text: `${visit.amount} extra guests stopped by.`, tone: 'good' })
-  const lights = luck.find((e) => e.kind === 'lanterns')
-  if (lights) stories.push(bus ? { icon: 'bus', title: 'A tour bus came for the lanterns!', text: `${lights.amount + bus.amount} extra guests filled the paths.`, tone: 'good' } : { icon: 'lantern', title: 'What a lovely lantern night', text: `${lights.amount} extra guests came to see the lights.`, tone: 'good' })
   for (const e of of('wish')) stories.push({ about: 'wish', icon: 'check', title: 'Visitor wish granted', text: `They thanked you with ${e.wish.reward} coins.`, tone: 'good' })
   // Whoever could be happier, as long as there is something to do about it today.
   const sad = after.exhibits.filter((e) => e.species && ['red', 'yellow'].includes(d.byId[e.id].face)).map((e) => ({ e, a: advise(e, d.byId[e.id], after) })).find(({ a }) => !a.learn || canLearn(after, a.learn))

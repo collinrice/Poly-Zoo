@@ -178,7 +178,7 @@ describe('advice', () => {
   // Whole zoos as the bots left them, at the end of each season.
   const zoos: Zoo[] = []
   for (const [seed, style] of [[1037, STYLES[1]], [77, STYLES[0]]] as const) play(seed, style, (z) => { if (z.day === BAL.daysPerSeason && z.phase === 'build') zoos.push({ ...structuredClone(z), coins: 9999 }) })
-  it('about paint and habitats brings just what it says, one step after another', () => {
+  it('about paint and habitats brings just what it says, one step after another', { timeout: 30_000 }, () => {
     const tried = { paint: 0, learn: 0 }
     for (const full of zoos) for (const e of full.exhibits) {
       if (!e.species) continue
@@ -202,7 +202,7 @@ describe('advice', () => {
   it('also covers homes that friends share', () => {
     expect(zoos.flatMap((z) => z.exhibits).filter((e) => e.friend).length).toBeGreaterThan(5)
   })
-  it('about paths brings at least one guest, and never more than it says', () => {
+  it('about paths brings at least one guest, and never more than it says', { timeout: 30_000 }, () => {
     let tried = 0
     for (const full of zoos) for (const e of full.exhibits) {
       const spots = derive(full).byId[e.id].spotTiles

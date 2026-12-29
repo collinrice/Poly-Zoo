@@ -36,6 +36,8 @@ export class Life {
   private actors = new Map<number, Actor>()
   private group = new THREE.Group()
   private mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
+  /** Animals carry both of their colors, plain and golden, so that a whole kind is drawn in one go. */
+  private coat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
   /** One batch per species keeps a full zoo cheap to draw. */
   private herds = new Map<string, THREE.InstancedMesh>()
   private signs: Record<Sign, THREE.InstancedMesh>
@@ -53,6 +55,7 @@ export class Life {
   private dummy = new THREE.Object3D()
 
   constructor(scene: THREE.Scene) {
+    this.coat.onBeforeCompile = (s) => { s.vertexShader = `attribute vec3 gilt;\nattribute float golden;\n${s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = mix(vColor.rgb, gilt, golden);')}` }
     this.people = new People(this.group, this.mat, MAX_GUESTS)
     this.bus = new THREE.Mesh(busGeometry(), this.mat)
     this.bus.castShadow = true; this.bus.visible = false
@@ -128,13 +131,15 @@ export class Life {
     const dist = Math.hypot(x - o.x, z - o.z)
     o.dur = Math.max(0.5, dist * (o.species === 'dolphin' ? 0.55 : 0.85))
   }
-  private herd(species: string, golden: boolean): THREE.InstancedMesh {
-    const key = golden ? `${species}*` : species
-    let h = this.herds.get(key)
+  private herd(species: string): THREE.InstancedMesh {
+    let h = this.herds.get(species)
     if (!h) {
-      h = new THREE.InstancedMesh(golden ? goldenGeometry(species) : animalGeometry(species), this.mat, golden ? 40 : HERD_MAX)
+      const g = animalGeometry(species).clone()
+      g.setAttribute('gilt', goldenGeometry(species).attributes.color)
+      g.setAttribute('golden', new THREE.InstancedBufferAttribute(new Float32Array(HERD_MAX), 1))
+      h = new THREE.InstancedMesh(g, this.coat, HERD_MAX)
       h.castShadow = true; h.frustumCulled = false; h.count = 0
-      this.herds.set(key, h)
+      this.herds.set(species, h)
       this.group.add(h)
     }
     return h
@@ -324,10 +329,10 @@ export class Life {
       m.rotation.set(roll, o.face + spin, pitch + flip)
       m.scale.set(k, k * squash, k)
       m.updateMatrix()
-      const herd = this.herd(o.species, o.golden)
-      if (herd.count < herd.instanceMatrix.count) herd.setMatrixAt(herd.count++, m.matrix)
+      const herd = this.herd(o.species)
+      if (herd.count < HERD_MAX) { (herd.geometry.attributes.golden as THREE.InstancedBufferAttribute).setX(herd.count, Number(o.golden)); herd.setMatrixAt(herd.count++, m.matrix) }
     }
-    for (const h of this.herds.values()) { h.visible = h.count > 0; h.instanceMatrix.needsUpdate = true }
+    for (const h of this.herds.values()) { h.visible = h.count > 0; h.instanceMatrix.needsUpdate = h.geometry.attributes.golden.needsUpdate = true }
     this.drawSigns(dt)
     this.drawGuests(dt, now, calm)
   }
