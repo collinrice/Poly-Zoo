@@ -85,7 +85,7 @@ check(Math.abs((await p.evaluate(() => game.stage.x)) - x0) > 0.3, 'dragging pan
 for (let day = 1; day <= 15; day++) { await t.day() }
 const end = await t.z()
 check(end.phase === 'seasonEnd' && end.results.length === 1, 'the season ends after day 15')
-check(end.exhibits[0].animals.length === 2, 'a full exhibit waits for room before babies')
+check(end.exhibits[0].animals.filter((a) => !a.baby).length <= 3 && end.births > 0, 'a small home raises a baby, then stops when it is full')
 await t.wait(500); await t.shot(`season-${process.argv[3] ?? 'iphone'}`)
 await act('sheet:plot'); await t.wait(350); await act(`plot:${end.offer[0]}`); await t.still()
 check((await t.z()).season === 2 && (await t.z()).plots.length === 2, 'new land opens season 2')
@@ -102,9 +102,9 @@ await t.touch('touchStart', [100, 250], [240, 330]); for (let i = 1; i < 9; i++)
 at = await seen(); check(at.size < to.size * 0.75 && await taps() === chosen && (await t.z()).coins === rich, 'pinching zooms out and presses nothing')
 await act('treeZoom'); await t.wait(600); if (!(await p.evaluate(() => document.querySelector('.world').classList.contains('far')))) { await act('treeZoom'); await t.wait(600) }
 check(await p.evaluate(() => [...document.querySelectorAll('.node')].every((n) => { const r = n.getBoundingClientRect(), b = document.querySelector('.treebar').getBoundingClientRect().top; return r.left > -6 && r.right < innerWidth + 6 && r.top > 40 && r.bottom < b })), 'See all shows the whole tree')
-await act('node:nests'); await t.wait(600); at = await seen(); check(at.size > 80, 'a tap from far away flies in close'); await act('research:nests'); await t.wait(100)
+await act('node:nest'); await t.wait(600); at = await seen(); check(at.size > 80, 'a tap from far away flies in close'); await act('research:nest'); await t.wait(100)
 // 15 coins spent, and 10 back if this happened to be the visitor's wish.
-check((await t.z()).research.includes('nests') && [25, 35].includes((await t.z()).coins) && await p.locator('.treebar .have').count() === 1, 'research can be bought')
+check((await t.z()).research.includes('nest') && [25, 35].includes((await t.z()).coins) && await p.locator('.treebar .open').textContent() === 'See the nests', 'research can be bought')
 await act('close'); await t.wait(300); check(await p.evaluate(() => !game.sheet && !game.stage.covered), 'and Zoo leads back')
 // Morning cards: a tap meant for the old button does nothing, reloading keeps them, and one tap plays one.
 const deal = () => { const z = structuredClone(game.z), e = z.exhibits[0], c = (id, reward, n) => ({ id, reward, n, ex: e.id, species: e.species, names: [e.animals[0].name, e.animals[1].name] }); z.day = 5; z.today = null; z.morning = [c('cover', 'coins', 30), c('birthday', 'guests', 6)]; game.open(z, 0) }

@@ -1,5 +1,6 @@
 /** The coach: walks a new player from the first tap to running a zoo, then pops in with one-time tips. */
 import type { Game } from './game.ts'
+import { BAL } from './data/balance.ts'
 import { profile, save } from './save/store.ts'
 import type { Exhibit, Zoo } from './sim/types.ts'
 import { canLearn, fenceProblem, priceOf, researchCost, researchOpen } from './sim/reduce.ts'
@@ -114,11 +115,11 @@ const LAST = STEPS.length
 const TIPS: { id: string; when: (g: Game) => boolean; text: (g: Game) => string }[] = [
   { id: 'trait', when: (g) => g.z.exhibits.some((e) => e.animals.length), text: () => 'Every animal has a personality. Open an exhibit, then tap one to say hello.' },
   { id: 'love', when: (g) => g.z.exhibits.some((e) => e.species && canLearn(g.z, advise(e, g.d.byId[e.id], g.z).learn ?? '')), text: () => 'A yellow face means they are comfy, but miss a habitat they love. Tap them to see which, then learn it in Research.' },
-  { id: 'baby', when: (g) => g.d.list.some((i) => i.babies), text: () => 'A baby! That is 3 points toward your stars. Tap its exhibit, then Family, to see its name.' },
+  { id: 'baby', when: (g) => g.d.list.some((i) => i.babies), text: () => `A baby! That is ${BAL.score.baby} points toward your stars. Tap its exhibit, then Family, to see its name.` },
   { id: 'land', when: (g) => g.z.plots.length > 1, text: () => 'New land! A free road leads there from your paths. Drag to look around, or pinch to zoom.' },
   { id: 'why', when: (g) => g.z.day > 4 && g.d.list.some((i) => i.guests < i.best), text: () => 'Wondering about a number? Tap an exhibit, then its guests, to see what draws them.' },
   { id: 'shape', when: (g) => g.z.exhibits.length > 2, text: () => 'Exhibits can be any shape. Tap one, then Edit fence, to move it or draw it bigger.' },
-  { id: 'full', when: (g) => g.d.list.some((i) => i.full), text: () => 'An exhibit is full. Give it more tiles with Edit fence, or send an animal to a partner zoo from Family.' },
+  { id: 'full', when: (g) => g.d.list.some((i) => i.full), text: () => 'The kids are grown, and that home is full. Give it more tiles with Edit fence, or send someone to a partner zoo from Family.' },
   { id: 'again', when: (g) => new Set(g.z.exhibits.map((e) => e.species)).size < g.z.exhibits.length && g.z.exhibits.every((e) => e.species), text: () => 'A second exhibit of the same animal costs more to fill. New kinds are the better deal.' },
 ]
 

@@ -1,7 +1,7 @@
-/** Trees, rocks, habitats, the gate, the snack cart and the bus. */
-import type * as THREE from 'three'
+/** Trees, rocks, habitats, what paths turn into, nests, lanterns, the gate and the bus. */
+import * as THREE from 'three'
 import type { BiomeId } from '../data/species.ts'
-import { ball, box, cone, merge, tube, type Part } from './geo.ts'
+import { ball, box, cone, merge, tint, tube, type Part } from './geo.ts'
 
 const BARK = 0x7a5230
 
@@ -41,11 +41,50 @@ export const denGeometry = (b: BiomeId) => memo(`den-${b}`, () => { const [a, c]
 export const underGeometry = () => memo('under', () => [ball(0x3f7a35, 0.12, -0.3, 0.07, 0.26, [1.2, 0.8, 1]), ball(0x5f9a45, 0.1, 0.3, 0.06, 0.3, [1.2, 0.8, 1]), ball(0x4a8a3c, 0.1, 0.32, 0.06, -0.24, [1, 0.9, 1]), tube(0xf6efe0, 0.02, 0.025, 0.09, 0.08, 0.045, 0.36, undefined, 5), cone(0xe2543f, 0.06, 0.06, 0.08, 0.11, 0.36, undefined, 6)])
 
 const wheel = (x: number, z: number, r = 0.1) => tube(0x4a3a34, r, r, 0.07, x, r, z, [Math.PI / 2, 0, 0], 8)
-/** A little cart with one striped roof. */
-export const cartGeometry = () => memo('cart', () => [
-  box(0xfbf0d6, 0.62, 0.3, 0.42, 0, 0.12, 0), box(0xe2543f, 0.66, 0.06, 0.46, 0, 0.4, 0), wheel(-0.18, 0.22), wheel(0.18, 0.22),
-  box(0x8a5a34, 0.04, 0.42, 0.04, -0.26, 0.44, 0), box(0x8a5a34, 0.04, 0.42, 0.04, 0.26, 0.44, 0),
-  ...[0, 1, 2, 3, 4].map((i) => box(i % 2 ? 0xfbf6e9 : 0xe2543f, 0.16, 0.16, 0.62, -0.32 + i * 0.16, 0.84, 0, undefined, 1, 0.4))])
+/* ---------- what paths turn into ---------- */
+/** The middle of a plaza: a ring in the paving and one round snack stand under a striped umbrella. */
+export const plazaGeometry = () => memo('plaza', () => [
+  tube(0xd98f5c, 0.88, 0.88, 0.02, 0, 0.065, 0, [0, Math.PI / 8, 0], 8), tube(0xf8ecc8, 0.76, 0.76, 0.02, 0, 0.075, 0, [0, Math.PI / 8, 0], 8),
+  tube(0xfbf0d6, 0.25, 0.25, 0.26, 0, 0.2, 0, undefined, 8), tube(0xe2543f, 0.29, 0.29, 0.05, 0, 0.35, 0, undefined, 8), tube(0x8a5a34, 0.025, 0.025, 0.7, 0, 0.68, 0, undefined, 5),
+  tint(cone(0xffffff, 0.56, 0.26, 0, 1.02, 0, undefined, 8), (x, _, z) => (Math.floor((Math.atan2(z, x) / Math.PI + 1) * 4) % 2 ? 0xfbf6e9 : 0xe2543f)), ball(0xffc936, 0.05, 0, 1.17, 0)])
+/** A wooden deck with a telescope, looking toward +x. */
+export const lookoutGeometry = () => memo('lookout', () => [
+  box(0x8a5a34, 0.98, 0.1, 0.98), ...[-0.36, -0.12, 0.12, 0.36].map((z) => box(0xc98f55, 0.98, 0.04, 0.215, 0, 0.1, z)), box(0x8a5a34, 0.12, 0.06, 0.6, -0.54, 0, 0),
+  ...[-0.45, 0.45].flatMap((z) => [box(0xf6e2b4, 0.07, 0.34, 0.07, 0.45, 0.12, z), box(0xf6e2b4, 0.07, 0.34, 0.07, -0.3, 0.12, z), box(0xf6e2b4, 0.8, 0.05, 0.05, 0.08, 0.38, z)]), box(0xf6e2b4, 0.05, 0.05, 0.95, 0.45, 0.38, 0),
+  tube(0x5b4636, 0.03, 0.045, 0.4, 0.3, 0.32, 0), tube(0x3f9ec4, 0.055, 0.085, 0.34, 0.33, 0.56, 0, [0, 0, Math.PI / 2 + 0.2], 7), tube(0x22495a, 0.09, 0.09, 0.05, 0.5, 0.525, 0, [0, 0, Math.PI / 2 + 0.2], 7)])
+/** A rail along one side of a boardwalk tile. It runs along z, with the water toward +x. */
+export const railGeometry = () => memo('rail', () => [box(0xf6e2b4, 0.05, 0.045, 1, 0.45, 0.22, 0), ...[-0.33, 0.33].map((z) => box(0xf6e2b4, 0.07, 0.28, 0.07, 0.45, -0.02, z, undefined, 0.85))])
+
+/** Points of the arch of a glass tunnel, from one foot to the other. */
+const ARCH: [number, number][] = [[-0.46, 0], [-0.46, 0.34], [-0.26, 0.64], [0.26, 0.64], [0.46, 0.34], [0.46, 0]]
+/** Panes between arches, as pairs of [x of the near arch, x of the far arch]. */
+function panes(quads: number[][][]): THREE.BufferGeometry {
+  const at: number[] = []
+  for (const [a, b, c, d] of quads) at.push(...a, ...b, ...c, ...a, ...c, ...d)
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+  g.computeVertexNormals()
+  return g
+}
+/** Half a tile of glass tunnel, from the middle of the tile to its edge at +x. */
+export const vaultGeometry = () => panes(ARCH.slice(1).map(([z, y], i) => { const [pz, py] = ARCH[i]; return [[0, py, pz], [0.5, py, pz], [0.5, y, z], [0, y, z]] }))
+/** A glass dome for where a tunnel bends, forks or ends. */
+export const domeGeometry = () => panes([0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => ARCH.slice(3).reverse().slice(1).map(([r, y], k) => {
+  const [pr, py] = [...ARCH.slice(3)].reverse()[k], a = ((i + 0.5) / 8) * Math.PI * 2, b = ((i + 1.5) / 8) * Math.PI * 2, p = (rr: number, w: number, h: number) => [Math.cos(w) * rr * 1.08, h, Math.sin(w) * rr * 1.08]
+  return [p(pr, b, py), p(pr, a, py), p(r, a, y), p(r, b, y)]
+}).concat([[[0, 0.64, 0], [0, 0.64, 0], [Math.cos(((i + 1.5) / 8) * Math.PI * 2) * 0.281, 0.64, Math.sin(((i + 1.5) / 8) * Math.PI * 2) * 0.281], [Math.cos(((i + 0.5) / 8) * Math.PI * 2) * 0.281, 0.64, Math.sin(((i + 0.5) / 8) * Math.PI * 2) * 0.281]]])))
+/** The white frame of a tunnel, standing at the origin across the way it runs. */
+export const ribGeometry = () => memo('rib', () => ARCH.slice(1).map(([z, y], i) => { const [pz, py] = ARCH[i], len = Math.hypot(z - pz, y - py); return box(0xffffff, 0.055, len + 0.03, 0.05, 0, -(len + 0.03) / 2, 0) .rotateX(Math.atan2(z - pz, y - py)).translate(0, (y + py) / 2, (z + pz) / 2) }))
+
+/* ---------- families and lanterns ---------- */
+export const nestGeometry = () => memo('nest', () => [
+  tube(0xa5703a, 0.36, 0.26, 0.17, 0, 0.085, 0, undefined, 9), tube(0x6b4226, 0.26, 0.26, 0.02, 0, 0.17, 0, undefined, 9), ...[0, 1, 2, 3, 4, 5, 6].map((i) => { const a = i * 0.9; return box(i % 2 ? 0xd9a85c : 0xc08a48, 0.3, 0.045, 0.045, Math.cos(a) * 0.31, 0.12 + (i % 3) * 0.025, Math.sin(a) * 0.31, [0, -a + 1.25, (i % 3 - 1) * 0.16]) })])
+export const eggGeometry = () => memo('egg', () => [ball(0xffffff, 0.12, 0, 0.14, 0, [0.85, 1.15, 0.85], 1)])
+/** A post with an arm that a lantern hangs from, toward +x. */
+export const postGeometry = () => memo('post', () => [tube(0x6b4226, 0.022, 0.032, 0.86, 0, 0.43, 0, undefined, 5), box(0x6b4226, 0.24, 0.035, 0.035, 0.1, 0.82, 0)])
+/** A paper lantern hanging from the origin. Its own light, so it takes no shading. */
+export const lanternGeometry = () => memo('lantern', () => [
+  box(0x7a4a26, 0.12, 0.035, 0.12, 0, -0.06, 0), tube(0xffd98a, 0.125, 0.09, 0.07, 0, -0.095, 0, undefined, 8), tube(0xffe9b8, 0.125, 0.125, 0.07, 0, -0.165, 0, undefined, 8), tube(0xffd98a, 0.09, 0.125, 0.07, 0, -0.235, 0, undefined, 8), box(0x7a4a26, 0.12, 0.03, 0.12, 0, -0.3, 0)])
 /** The tour bus, nose toward +x. */
 export const busGeometry = () => memo('bus', () => [
   box(0xf7c43c, 2.3, 0.44, 0.78, 0, 0.14, 0), box(0x4a8fb0, 2.16, 0.3, 0.74, 0, 0.58, 0), box(0xfbf6e9, 2.3, 0.1, 0.8, 0, 0.88, 0),
@@ -68,6 +107,13 @@ export const gateGeometry = () => memo('gate', () => {
 export const doorGeometry = () => memo('door', () => [
   box(0x6b4226, DOORWAY - 0.04, 0.06, 0.05, DOORWAY / 2, 0.16, 0), box(0x6b4226, DOORWAY - 0.04, 0.06, 0.05, DOORWAY / 2, 0.46, 0),
   ...[0.09, 0.25, 0.41, 0.57].map((x, i) => box([0xe9584f, 0xf6e2b4][i % 2], 0.12, 0.56 + i * 0.045, 0.07, x, 0.04, 0.01))])
+
+/** A pool of light on the ground, bright in the middle and gone at the rim. */
+export function glowGeometry(): THREE.BufferGeometry {
+  const g = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), n = g.attributes.position.count, c = new Float32Array(n * 3)
+  c.fill(1, 0, 3)
+  return g.setAttribute('color', new THREE.BufferAttribute(c, 3))
+}
 
 /** Little signs that rise from an animal: a heart, a sleepy Z and a golden sparkle. Flat, and turned to the camera by the caller. */
 export const EMOTES: Record<'heart' | 'zzz' | 'spark', () => THREE.BufferGeometry> = {

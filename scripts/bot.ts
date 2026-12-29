@@ -4,10 +4,10 @@ import { GROUP } from '../src/data/invites.ts'
 import { RESEARCH, type ArmId } from '../src/data/research.ts'
 import { SPECIES, SPECIES_BY_ID, type Species } from '../src/data/species.ts'
 import { HABITATS, HABITAT_BY_ID } from '../src/data/habitats.ts'
-import { compute, hasRoom, knows, perSpot } from '../src/sim/derive.ts'
+import { compute, hasRoom, knows, mover, plazasWanted } from '../src/sim/derive.ts'
 import { CELLS, GW, PLOT, SLOTS, slotTiles, xOf, yOf } from '../src/sim/grid.ts'
-import { laneFor, nextPaint, wayTo } from '../src/sim/plan.ts'
-import { applyTo, available, canResearch, newZoo, priceOf, researchCost, researchOpen, sendPrice } from '../src/sim/reduce.ts'
+import { laneFor, nextPaint, plazaSpot, wayTo } from '../src/sim/plan.ts'
+import { applyTo, available, canResearch, faraway, lanternCost, newZoo, priceOf, researchCost, researchOpen, sendPrice } from '../src/sim/reduce.ts'
 import type { Zoo } from '../src/sim/types.ts'
 
 export interface Style {
@@ -23,11 +23,11 @@ export interface Style {
   sloppy: number
 }
 export const STYLES: Style[] = [
-  { name: 'casual', care: 1, family: 1, crowd: 1, arms: ['habitat', 'crowd', 'family'], focus: 0.35, sloppy: 14 },
-  { name: 'balanced', care: 1, family: 1, crowd: 1, arms: ['habitat', 'crowd', 'family'], focus: 1, sloppy: 1 },
-  { name: 'care', care: 2, family: 0.8, crowd: 0.8, arms: ['habitat', 'family', 'crowd'], focus: 1, sloppy: 1 },
-  { name: 'family', care: 0.8, family: 2, crowd: 0.8, arms: ['family', 'habitat', 'crowd'], focus: 1, sloppy: 1 },
-  { name: 'crowd', care: 0.8, family: 0.7, crowd: 2, arms: ['crowd', 'habitat', 'family'], focus: 1, sloppy: 1 },
+  { name: 'casual', care: 1, family: 1, crowd: 1, arms: ['habitat', 'paths', 'family'], focus: 0.35, sloppy: 14 },
+  { name: 'balanced', care: 1, family: 1, crowd: 1, arms: ['habitat', 'paths', 'family'], focus: 1, sloppy: 1 },
+  { name: 'care', care: 2, family: 0.8, crowd: 0.8, arms: ['habitat', 'family', 'paths'], focus: 1, sloppy: 1 },
+  { name: 'family', care: 0.8, family: 2, crowd: 0.8, arms: ['family', 'habitat', 'paths'], focus: 1, sloppy: 1 },
+  { name: 'crowd', care: 0.8, family: 0.7, crowd: 2, arms: ['paths', 'habitat', 'family'], focus: 1, sloppy: 1 },
   { name: 'noresearch', care: 1, family: 1, crowd: 1, arms: [], focus: 1, sloppy: 1 },
 ]
 
@@ -101,7 +101,7 @@ function plans(z: Zoo, st: Style, budget: number, only?: string, avoid?: Set<num
   const good: Plan[] = []
   for (const p of out.slice(0, 40)) {
     const base = p.sp.draw + (p.sp.herd - 1) * p.sp.extra
-    const path = laneFor(z, d.linked, p.tiles, Math.ceil(base / perSpot(z)))
+    const path = laneFor(z, d.linked, p.tiles, base)
     if (!path || p.cost + path.length > budget || path.some((t) => avoid?.has(t))) continue
     good.push({ ...p, path, cost: p.cost + path.length, value: p.value - path.length * 0.5 })
   }
@@ -149,6 +149,25 @@ export function play(seed: number, st: Style, watch?: (z: Zoo) => void): Log {
 
 function turn(z: Zoo, st: Style, act: (a: Parameters<typeof applyTo>[1]) => void, rnd: () => number) {
   let d = compute(z)
+  // Kids from a full home get one of their own, if there is land for it and they are not too common a sight.
+  if (z.research.includes('move') && st.sloppy === 1) for (const e of [...z.exhibits]) {
+    const sp = mover(e) ? SPECIES_BY_ID[e.species!] : null
+    if (!sp || !d.byId[e.id].full || z.exhibits.filter((x) => x.species === sp.id).length > 2) continue
+    const p = plans(z, st, z.coins + 1e5, sp.id)[0], cost = p ? p.cost - priceOf(z, sp.id, null) * sp.herd : 0
+    if (!p || cost > z.coins || p.tiles.length < 2 * sp.space) continue
+    act({ type: 'fence', ex: null, tiles: p.tiles })
+    const to = z.exhibits[z.exhibits.length - 1].id
+    if (p.path.length) act({ type: 'path', tiles: p.path })
+    act({ type: 'move', ex: e.id, to })
+    fixUp(z, to, act)
+    d = compute(z)
+  }
+  // Someone goes on a journey each day, in the hope of a letter.
+  if (z.research.includes('pals') && !z.mailed && faraway(z).length) {
+    const e = z.exhibits.find((x) => d.byId[x.id].full && mover(x))
+    if (e) act({ type: 'send', ex: e.id, animal: mover(e)!.id })
+  }
+  d = compute(z)
   // Move grown animals on when an exhibit is full, so babies keep coming.
   if (st.family >= 1) for (const e of z.exhibits) {
     const i = d.byId[e.id], sp = e.species ? SPECIES_BY_ID[e.species] : null
@@ -172,6 +191,8 @@ function turn(z: Zoo, st: Style, act: (a: Parameters<typeof applyTo>[1]) => void
   // Homes that could be happier now, with a habitat learned since.
   for (const e of z.exhibits) if (e.species && d.byId[e.id].face !== 'green' && rnd() < (st.sloppy > 1 ? 0.5 : 1)) fixUp(z, e.id, act)
   d = compute(z)
+  // A plaza for every crowd that can keep one busy.
+  if (z.research.includes('plaza') && d.plazas.length < Math.min(plazasWanted(d.guests), st.sloppy > 1 ? 2 : 9)) { const tiles = plazaSpot(z, d.linked); if (tiles.length && tiles.length <= z.coins) act({ type: 'path', tiles }) }
   // Follow the dolphin wish: two starter exhibits, then save up.
   const wantsPool = !z.seen.includes('dolphin')
   const saving = wantsPool && z.exhibits.length >= 2
@@ -199,6 +220,15 @@ function turn(z: Zoo, st: Style, act: (a: Parameters<typeof applyTo>[1]) => void
   if (!saving && st.sloppy === 1) for (const e of z.exhibits) {
     if (!e.species) continue
     const sp = SPECIES_BY_ID[e.species], i = d.byId[e.id]
-    if (z.coins > priceOf(z, sp.id, e.id) * 2.5 && hasRoom(z, e) && i.spots * perSpot(z) > i.draw) act({ type: 'adopt', ex: e.id, species: sp.id })
+    if (z.coins > priceOf(z, sp.id, e.id) * 2.5 && hasRoom(z, e) && i.room > i.draw) act({ type: 'adopt', ex: e.id, species: sp.id })
   }
+  // More path where people are turned away.
+  d = compute(z)
+  if (!saving && st.sloppy === 1) for (const e of z.exhibits) {
+    const i = d.byId[e.id], tiles = i.draw > i.room ? laneFor(z, d.linked, e.tiles, i.draw) : null
+    if (tiles?.length && tiles.length <= z.coins / 4) { act({ type: 'path', tiles }); d = compute(z) }
+  }
+  // What is left over buys a big evening.
+  d = compute(z)
+  if (z.research.includes('lanterns') && d.guests && !saving && lanternCost(d.guests) < z.coins * (st.sloppy > 1 ? 0.3 : 0.5)) act({ type: 'lanterns' })
 }

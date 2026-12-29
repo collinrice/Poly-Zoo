@@ -8,6 +8,7 @@ import { TRAITS } from '../data/traits.ts'
 import { esc, type Game, type SheetId } from '../game.ts'
 import { thumb } from '../render/thumbs.ts'
 import { profile, startedOver, zooStars, zooTotal } from '../save/store.ts'
+import { hasNest, landOf, mover } from '../sim/derive.ts'
 import { available, crowdPoints, sendPrice, starTargets } from '../sim/reduce.ts'
 import type { Invite, Terrain, Zoo } from '../sim/types.ts'
 import { guestSheet, helpSheet, starSheet, whySheet } from './explain.ts'
@@ -44,7 +45,7 @@ function day(g: Game): string {
   // Reopened in the morning: only the cards are left to deal with.
   if (!r) return m && `<div class="ribbon">${icon('sun')}Good morning!</div>${m}`
   const tile = (art: string, n: string, name: string, small: string, tone = '') => `<div>${art}<b>${n}</b><span>${name}</span><small class="${tone}">${small}</small></div>`
-  const trend = r.extra ? `${r.extra} by luck` : r.more === null ? 'your first!' : r.more > 0 ? `${r.more} more` : r.more < 0 ? `${-r.more} fewer` : 'same as before'
+  const trend = r.extra ? `${r.extra} extra` : r.more === null ? 'your first!' : r.more > 0 ? `${r.more} more` : r.more < 0 ? `${-r.more} fewer` : 'same as before'
   const pips = r.sandbox ? '' : `<div class="pips" role="img" aria-label="Day ${r.day} of ${BAL.daysPerSeason}">${Array.from({ length: BAL.daysPerSeason }, (_, i) => `<i class="${i + 1 < r.day ? 'past' : i + 1 === r.day ? 'now' : ''}"></i>`).join('')}</div>`
   return `<div class="ribbon">${icon('sun')}Day ${r.day} done</div>${pips}
     <div class="tiles">${tile(`<img src="${thumb('guests')}" alt="">`, String(r.guests), r.guests === 1 ? 'guest' : 'guests', trend, r.extra ? 'up' : r.more ? (r.more > 0 ? 'up' : 'down') : '')}
@@ -62,7 +63,7 @@ function album(g: Game): string {
   const p = SPECIES_BY_ID[ui.albumPick]
   const card = p ? `<div class="info album-info"><img src="${thumb(p.id, gold(p.id))}" class="${has(p.id) ? '' : 'shade'}" alt=""><div><b>${has(p.id) ? p.name : p.biome === 'secret' ? '???' : p.name}</b>
       <p>${has(p.id) ? p.fact : p.biome === 'secret' ? SECRET_HINTS[p.id] : available(g.z, p) ? 'Ready to welcome to your zoo.' : `Lives in the ${BIOMES[p.biome as 'home'].name}.`}</p>
-      ${p.biome !== 'secret' || has(p.id) ? `<span class="wants">${Object.entries(p.needs).map(([t, n]) => `<i>${icon(`${p.loves.includes(Number(t) as Terrain) ? 'h' : 't'}${t}`)}${n}</i>`).join('')}<i>${icon('paw')}${p.herd}</i><i>${icon('space')}${p.space} each</i></span>` : ''}${has(p.id) ? `<p class="gilt">${icon('spark')}${gold(p.id) ? 'You met a golden one!' : 'Babies are sometimes born golden'}</p>` : ''}</div></div>` : `<div class="info"><p>Tap an animal to learn about it.</p></div>`
+      ${p.biome !== 'secret' || has(p.id) ? `<span class="wants">${Object.entries(p.needs).map(([t, n]) => `<i>${icon(`${p.loves.includes(Number(t) as Terrain) ? 'h' : 't'}${t}`)}${n}</i>`).join('')}<i>${icon('paw')}${p.herd}</i><i>${icon('space')}${p.space} each</i></span>` : ''}${has(p.id) ? `<p class="gilt">${icon('spark')}${gold(p.id) ? 'You met a golden one!' : 'Golden babies draw more guests'}</p>` : ''}</div></div>` : `<div class="info"><p>Tap an animal to learn about it.</p></div>`
   return `${head(`Album <small>${profile.album.length}/${SPECIES.length}</small>${profile.golden.length ? ` <small class="gilt">${icon('spark')}${profile.golden.length} golden</small>` : ''}`)}<div class="scroll album">${groups.map((b) => `<section><h3>${b.name}</h3><div>${SPECIES.filter((s) => s.biome === b.id).map((s) => `<button class="cell ${ui.albumPick === s.id ? 'on' : ''}" data-act="albumPick:${s.id}" aria-label="${has(s.id) ? s.name : 'Undiscovered'}"><img src="${thumb(s.id, gold(s.id))}" class="${has(s.id) ? '' : 'shade'}" alt="">${gold(s.id) ? icon('spark', 'gem') : ''}</button>`).join('')}</div></section>`).join('')}</div>${card}`
 }
 
@@ -70,11 +71,16 @@ function album(g: Game): string {
 function family(g: Game): string {
   const e = g.z.exhibits.find((x) => x.id === g.ex)
   if (!e?.species) return head('Family')
-  const s = SPECIES_BY_ID[e.species], pay = sendPrice(s.id), i = g.d.byId[e.id]
-  const next = i.canBreed ? (e.nest > 1 ? 'A baby could come any day now' : 'Settling in. Babies come after a few days') : i.full ? 'Full house. More room brings more babies' : i.face === 'green' ? 'Babies need two grown-ups' : i.face === 'yellow' ? 'Give them what they love, then babies come' : 'Paint what they need first, then babies come'
-  return `${head(`${s.name} family`)}<div class="nest">${icon('baby')}<p>${next}</p></div><div class="scroll list">${e.animals.map((a) => `<div class="who"><img src="${thumb(s.id, a.golden)}" class="${a.baby ? 'small' : ''}" alt="">
+  const s = SPECIES_BY_ID[e.species], pay = sendPrice(s.id), i = g.d.byId[e.id], z = g.z, nest = hasNest(z, e.id), knows = (id: string) => z.research.includes(id)
+  const other = z.exhibits.find((x) => x.id === z.nests[landOf(e)]), kid = knows('move') ? mover(e) : undefined
+  // What the Family branch adds: the nest and a home for grown-up kids.
+  const perk = (act: string, ic: string, title: string, small: string) => `<${act ? `button data-act="${act}"` : 'div'} class="perk ${act ? '' : 'have'}">${icon(ic)}<p><b>${title}</b><small>${small}</small></p>${act ? icon('go') : ''}</${act ? 'button' : 'div'}>`
+  const perks = `${!knows('nest') ? '' : nest ? perk('', 'nest', 'The nest is here', 'Babies come twice as fast. Kids without room leave once grown') : i.face === 'green' ? perk('nest', 'nest', 'Bring the nest here', other?.species ? `It is with the ${SPECIES_BY_ID[other.species].plural} now` : 'It is waiting for a family') : perk('', 'nest', 'No nest yet', 'Nests only go in happy homes')}
+    ${kid ? perk('moveOut', 'send', `${esc(kid.name)} can move out`, 'Build a new home. A partner joins for free') : ''}`
+  const next = i.canBreed ? (e.nest > (nest ? 0 : 1) ? 'A baby could come any day now' : 'Settling in. A baby comes in a few days') : i.full ? 'Full house. More room brings more babies' : i.babies ? 'Busy raising a little one' : i.face === 'green' ? 'Babies need two grown-ups' : i.face === 'yellow' ? 'Give them what they love, then babies come' : 'Paint what they need first, then babies come'
+  return `${head(`${s.name} family`)}<div class="nest">${icon('baby')}<p>${next}</p></div>${perks}<div class="scroll list">${e.animals.map((a) => `<div class="who"><img src="${thumb(s.id, a.golden)}" class="${a.baby ? 'small' : ''}" alt="">
     <div><label><input value="${esc(a.name)}" maxlength="14" data-name="${a.id}" aria-label="Name" autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</label><small><b>${a.golden ? `${icon('spark')}Golden · ` : ''}${TRAITS[a.trait].name}</b>${a.golden ? '' : ` ${TRAITS[a.trait].text.toLowerCase()}`}</small></div>
-    ${a.baby ? `<span class="tag">${icon('heart')}${a.baby}d</span>` : ''}<button class="send" data-act="send:${a.id}" aria-label="Send ${esc(a.name)} to a partner zoo">${icon('send')}<span class="price">+${pay}${icon('coin')}</span></button></div>`).join('')}</div><p class="note">The truck takes an animal to a partner zoo.</p>`
+    ${a.baby ? `<span class="tag">${icon('heart')}${a.baby}d</span>` : ''}<button class="send" data-act="send:${a.id}" aria-label="Send ${esc(a.name)} to a partner zoo">${icon('send')}<span class="price">+${pay}${icon('coin')}</span></button></div>`).join('')}</div><p class="note">The truck takes an animal to a partner zoo.${knows('pals') ? ' Kids born here may write home.' : ''}</p>`
 }
 
 /* ---------- season end ---------- */
@@ -140,6 +146,15 @@ function install(): string {
 }
 
 /** Research is a map of its own, drawn in tree.ts. */
-const SHEETS: Record<SheetId, (g: Game) => string> = { research: () => '', day, album, family, season, plot, finale, settings, title, install, zoos, records: () => records(), stars: starSheet, guests: guestSheet, why: whySheet, help: helpSheet }
+/* ---------- a letter from someone who moved away ---------- */
+function letter(g: Game): string {
+  const m = g.mail
+  if (!m) return ''
+  const p = SPECIES_BY_ID[m.species], who = `<b>${p.plural}</b>`, lines = [`My new zoo is lovely. My best friends here are the ${who}!`, `Guess who lives next door? Some ${who}! They are so nice.`, `I made friends with the ${who} today. We watched the sun go down.`]
+  return `<div class="letter"><img src="${thumb(m.species)}" alt="${p.name}"><p>Dear ${esc(g.z.name)},</p><p>${lines[m.from.length % lines.length]} You should meet them.</p><p class="sign">Love, ${esc(m.from)}<small>your ${SPECIES_BY_ID[m.kind].name.toLowerCase()}</small></p></div>
+  <p class="note big">You can welcome ${p.plural} now.</p><div class="row two"><button class="big plain" data-act="close">How sweet</button><button class="big go" data-act="welcome:${m.species}"><span>Build a home</span></button></div>`
+}
+
+const SHEETS: Record<SheetId, (g: Game) => string> = { letter, research: () => '', day, album, family, season, plot, finale, settings, title, install, zoos, records: () => records(), stars: starSheet, guests: guestSheet, why: whySheet, help: helpSheet }
 export const FIXED: SheetId[] = ['season', 'plot', 'finale', 'title']
 export const sheet = (g: Game) => (g.sheet ? SHEETS[g.sheet](g) : '')

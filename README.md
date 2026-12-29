@@ -6,7 +6,9 @@ A one-thumb, low-poly zoo game for phones. Fence homes of any shape, paint what 
 
 **Paint grows into habitats.** Soft ground changes beside water: grass turns into reeds, sand into a beach, snow into ice. Trees, rocks and water change where three are together, into a forest, a den and deep water. You learn them in Research, and then they grow everywhere in the zoo. Most animals love one of them.
 
-**Three things decide how many guests an exhibit draws:** its animals, their home, and the path beside it. A home that misses something draws a quarter of the crowd, a comfy one half, and one with the habitat they love all of it, and babies. The number on its tag is the result, and tapping it inside an exhibit shows the sum. Upgrades work on the whole zoo, and some bring a little luck each day.
+**The other upgrades grow out of things you already do.** Paths open into plazas, end in lookouts, cross water on boardwalks and run through homes in glass tunnels, and for some coins they are hung with lanterns for an evening. Happy homes get nests, grown-up kids start homes of their own, and some of those who move away write home about an animal you have never met.
+
+**Three things decide how many guests an exhibit draws:** its animals, their home, and the path beside it. A home that misses something draws a quarter of the crowd, a comfy one half, and one with the habitat they love all of it, and babies. The number on its tag is the result, and tapping it inside an exhibit shows the sum. Golden animals draw eight more guests.
 
 **Every animal has a personality** that shows in how it moves. Babies often take after a parent, and a few are born golden. Traits never change the numbers.
 
@@ -32,7 +34,7 @@ npm run dev
 - `src/data`: animals, land, research, wishes, names and every balance number
 - `src/render`: the 3D board, animals and guests
 - `src/guide.ts`: Pip the penguin, who walks new players through their first two exhibits
-- `src/ui`, `src/input`, `src/save`: dock, panels, the ones that explain stars and guests (`explain.ts`), the research map (`tree.ts`), gestures, saves (zoos from before habitats start over, the album and records stay)
+- `src/ui`, `src/input`, `src/save`: dock, panels, the ones that explain stars and guests (`explain.ts`), the research map (`tree.ts`), gestures, saves (zoos from before habitats start over, later ones are brought along, the album and records stay)
 - `scripts/art.mjs`: redraws the app icons and splash screens
 
 ## Publish it

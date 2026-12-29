@@ -16,6 +16,11 @@ describe('backups', () => {
     expect(p.zoos.map((z) => z?.seed ?? null)).toEqual([null, newZoo(4).seed, null])
     expect(p).toMatchObject({ album: ['zebra', 'dolphin'], golden: ['zebra'], bestSeason: [best, null, null, null, null, null], installSeen: true, guide: null, guideDone: false, tips: [] })
   })
+  it('from the version before bring their zoos along, with the nearest new upgrades', () => {
+    const { nests: _n, pals: _p, unanswered: _u, mailed: _m, lanterns: _l, ...old } = newZoo(5), p = parseBackup(file([null, { ...old, v: 6, research: ['reeds', 'snacks', 'nests', 'toys', 'friends', 'twins', 'fever'] }, null]))!
+    expect(p.zoos[1]).toEqual({ ...newZoo(5), research: ['reeds', 'plaza', 'nest', 'boardwalk', 'twins', 'golden'] })
+    expect(p).toMatchObject({ active: 1, guideDone: true })
+  })
   it('that are damaged are turned away', () => {
     for (const bad of ['', '{', '{}', 'null', '[]', file([null]), file([1, 2, 3])]) expect(parseBackup(bad), bad.slice(0, 20)).toBeNull()
   })

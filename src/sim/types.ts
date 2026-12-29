@@ -15,6 +15,8 @@ export interface Animal {
   trait: TraitId
   /** A rare golden coat. */
   golden?: true
+  /** Born in this zoo. */
+  born?: true
 }
 
 /** One morning card, dealt for a certain exhibit and animal. */
@@ -54,7 +56,7 @@ export interface SeasonResult { season: number; score: Score; total: number; sta
 
 export interface Zoo {
   /** Save format. Zoos from before habitats and bigger land, up to 5, cannot be opened. */
-  v: 6
+  v: 7
   seed: number
   rng: number
   nextId: number
@@ -78,6 +80,15 @@ export interface Zoo {
   usedNames: number[]
   seen: string[]
   secrets: string[]
+  /** The home that has each land's nest, or 0 while no family there is happy. */
+  nests: number[]
+  /** Animals met by letter, from lands you do not have. */
+  pals: string[]
+  /** Animals sent since the last letter, and whether the mail has gone out today. */
+  unanswered: number
+  mailed: boolean
+  /** Whether lanterns hang along the paths tonight. */
+  lanterns: boolean
   score: Score
   results: SeasonResult[]
   wish: Wish | null
@@ -101,6 +112,10 @@ export type Action =
   | { type: 'demolish'; ex: number }
   | { type: 'adopt'; ex: number; species: string }
   | { type: 'send'; ex: number; animal: number }
+  /** Someone born here leaves for an empty home, and a partner joins them. */
+  | { type: 'move'; ex: number; to: number }
+  | { type: 'nest'; ex: number }
+  | { type: 'lanterns' }
   | { type: 'paint'; tiles: number[]; terrain: Terrain }
   | { type: 'path'; tiles: number[] }
   | { type: 'erase'; tiles: number[] }
@@ -112,13 +127,18 @@ export type Action =
   | { type: 'choosePlot'; biome: BiomeId }
   | { type: 'finishFinale' }
 
-export type Luck = 'friends' | 'bus' | 'visit' | 'snack' | 'toy'
+export type Luck = 'lanterns' | 'bus' | 'visit' | 'snack'
 export type Event =
   | { type: 'coins'; amount: number; tile?: number; ex?: number }
   | { type: 'guests'; ex: number; amount: number }
-  /** A stroke of luck. Friends, bus and visit count guests, snack and toy count coins. */
-  | { type: 'luck'; kind: Luck; amount: number; ex?: number }
-  | { type: 'birth'; ex: number; kids: Kid[]; species: string; gifts: number }
+  /** A stroke of luck. Lanterns, bus and visit count guests, snack counts coins. */
+  | { type: 'luck'; kind: Luck; amount: number; ex?: number; tile?: number }
+  | { type: 'birth'; ex: number; kids: Kid[]; species: string }
+  /** News from an animal that was sent away, and the new kind it tells about. */
+  | { type: 'letter'; from: string; kind: string; species: string }
+  | { type: 'moved'; from: number; ex: number; names: [string, string] }
+  /** Grew up in a home with a nest and no room, and went to live in a partner zoo. */
+  | { type: 'left'; ex: number; name: string; species: string }
   | { type: 'chosen'; invite: Invite }
   | { type: 'grown'; ex: number; name: string }
   | { type: 'discover'; species: string }

@@ -9,24 +9,29 @@ export const BAL = {
   minFence: 9,
   maxFence: 36,
   tileCost: 1,
-  guestsPerSpot: 3,
+  /** Guests who fit on a tile of path by a fence, and on its special forms. */
+  fits: { path: 3, boardwalk: 6, lookout: 9, tunnel: 12 },
   /** Chance of a baby on each day since the family settled in or last had one. It averages four days. */
   babyChance: [0, 0.15, 0.3, 0.45, 0.7, 1],
-  /** How often a birth is twins, with that upgrade. */
-  twins: 0.3,
+  /** The same in a home with a nest. It averages two days. */
+  nestChance: [0.3, 0.6, 1],
+  /** How often a nest brings twins, with that upgrade. */
+  twins: 0.5,
   /** How often a baby takes after a parent. */
   takesAfter: 0.6,
-  /** How often a baby is born golden, and how often with a golden parent. */
+  /** How often a baby is born golden, how much more often with a golden parent, and in a nest with that upgrade. */
   golden: 0.04,
-  goldenParent: 0.2,
+  goldenParent: 0.16,
+  goldenNest: 0.2,
+  /** Extra guests a golden animal draws. */
+  goldenDraw: 8,
   growDays: 3,
-  /** Extra guests per baby with Baby Fever. */
-  fever: 6,
-  /** Presents per baby: at least this many coins, and up to `giftMore` on top. */
-  gift: 8,
-  giftMore: 12,
-  /** Everyday luck. Chances are per guest, except the bus (per day). */
-  luck: { snack: 0.2, toy: 0.04, toyCoins: 5, friend: 0.1, bus: 0.2 },
+  /** Guests each plaza can serve, and how many of them buy a snack for a coin. */
+  plaza: { serves: 60, snack: 0.33 },
+  /** A lantern night: coins for each guest expected, the share that comes on top, and how often a bus brings as many again. */
+  lantern: { price: 2, extra: 0.5, bus: 0.25 },
+  /** How often a letter comes back from a faraway zoo, by how many sent before went without. One a day can bring one. */
+  letter: [0.13, 0.13, 0.14, 0.16, 0.2, 0.3, 0.5, 1],
   /** Price of the next habitat, by how many are known already. */
   habitatCost: [15, 50, 90, 150, 220, 300],
   /** Share of the crowd that comes to a home by how well it suits: a need is missing, comfortable, or thriving with a favorite. */
@@ -38,8 +43,8 @@ export const BAL = {
   cardChance: [0, 0, 0.35, 0.6, 1],
   /** Coins and guests on a card, as a share of a normal day's guests, and the least they can be. */
   card: { coins: 0.5, minCoins: 10, guests: 0.3, minGuests: 4 },
-  score: { care: 1, baby: 3, species: 6, guestsPerPoint: 12 },
+  score: { care: 1, baby: 3, species: 8, guestsPerPoint: 12 },
   /** Season score that earns 3 stars. */
-  target: [70, 150, 300, 540, 790, 1100],
+  target: [95, 270, 600, 900, 1220, 1580],
   starSteps: [0.35, 0.65, 1, 1.22, 1.5],
 }

@@ -38,7 +38,7 @@ describe('the daily report', () => {
   it('names one, two or many babies', () => {
     const z = run(newZoo(5), { type: 'openGates' }), done = run(z, { type: 'openGates' })
     const end = [{ type: 'score', care: 0, family: 0, crowd: 0 }, { type: 'dayEnd', guests: 0, income: 0 }] as const
-    const story = (...births: [string, string[]][]) => dayReport(z, done, [...births.map(([species, names]) => ({ type: 'birth' as const, ex: 1, kids: names.map((name) => ({ name, trait: 'shy' as const, golden: name === 'Goldie', after: name === 'Leo' ? 'Grace' : null })), species, gifts: 0 })), ...end]).stories[0]
+    const story = (...births: [string, string[]][]) => dayReport(z, done, [...births.map(([species, names]) => ({ type: 'birth' as const, ex: 1, kids: names.map((name) => ({ name, trait: 'shy' as const, golden: name === 'Goldie', after: name === 'Leo' ? 'Grace' : null })), species })), ...end]).stories[0]
     expect(story(['zebra', ['Miles']])).toMatchObject({ title: 'Miles was born!', text: 'A shy one.' })
     expect(story(['zebra', ['Leo']]).text).toBe('A shy one like Grace.')
     expect(story(['zebra', ['Goldie']])).toMatchObject({ title: 'Goldie was born golden!', golden: true })
