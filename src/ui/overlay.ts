@@ -66,7 +66,7 @@ export class Overlay {
       b.at = exhibitAnchor(e.tiles)
       // The tag says who lives there and how many guests they draw. A sign means more path would help.
       const flag = i.face !== 'none' && i.guests < i.draw ? icon('noPath', 'flag') : ''
-      const html = i.face === 'none' ? faceIcon('none') : `${i.face === 'yellow' ? faceIcon('yellow') : ''}<img src="${thumb(e.species!)}" alt="${SPECIES_BY_ID[e.species!].name}"><b>${i.guests}</b>${flag}`
+      const html = i.face === 'none' ? faceIcon('none') : `${i.face === 'green' ? '' : faceIcon(i.face)}<img src="${thumb(e.species!)}" alt="${SPECIES_BY_ID[e.species!].name}"><b>${i.guests}</b>${flag}`
       if (html !== b.html) { b.el.innerHTML = html; if (b.html) { b.el.classList.remove('bump'); void b.el.offsetWidth; b.el.classList.add('bump') } b.html = html; b.w = b.el.offsetWidth + 7; b.h = b.el.offsetHeight + 7 }
       b.el.dataset.face = i.face !== 'none' && !i.guests ? 'zero' : i.face
       b.el.classList.toggle('on', e.id === selected)

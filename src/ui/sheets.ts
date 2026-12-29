@@ -7,13 +7,13 @@ import { SECRET_HINTS, SPECIES, SPECIES_BY_ID } from '../data/species.ts'
 import { TRAITS } from '../data/traits.ts'
 import { esc, type Game, type SheetId } from '../game.ts'
 import { thumb } from '../render/thumbs.ts'
-import { profile, zooStars, zooTotal } from '../save/store.ts'
+import { profile, startedOver, zooStars, zooTotal } from '../save/store.ts'
 import { available, crowdPoints, sendPrice, starTargets } from '../sim/reduce.ts'
-import type { Invite, Zoo } from '../sim/types.ts'
+import type { Invite, Terrain, Zoo } from '../sim/types.ts'
 import { guestSheet, helpSheet, starSheet, whySheet } from './explain.ts'
-import { icon, needIcon, stars } from './icons.ts'
+import { icon, stars } from './icons.ts'
 
-export const ui = { node: 'keepers', albumPick: '', confirm: '', message: '', titleBack: false }
+export const ui = { node: 'reeds', /** Upgrade to show when Research opens. */ want: '', albumPick: '', confirm: '', message: '', titleBack: false }
 
 const head = (title: string, close = true) => `<header><h2>${title}</h2>${close ? `<button class="x" data-act="close" aria-label="Close">${icon('close')}</button>` : ''}</header>`
 
@@ -62,7 +62,7 @@ function album(g: Game): string {
   const p = SPECIES_BY_ID[ui.albumPick]
   const card = p ? `<div class="info album-info"><img src="${thumb(p.id, gold(p.id))}" class="${has(p.id) ? '' : 'shade'}" alt=""><div><b>${has(p.id) ? p.name : p.biome === 'secret' ? '???' : p.name}</b>
       <p>${has(p.id) ? p.fact : p.biome === 'secret' ? SECRET_HINTS[p.id] : available(g.z, p) ? 'Ready to welcome to your zoo.' : `Lives in the ${BIOMES[p.biome as 'home'].name}.`}</p>
-      ${p.biome !== 'secret' || has(p.id) ? `<span class="wants">${Object.entries(p.needs).map(([t, n]) => `<i>${needIcon(Number(t))}${n}</i>`).join('')}<i>${icon('paw')}${p.herd}</i><i>${icon('space')}${p.space} each</i></span>` : ''}${has(p.id) ? `<p class="gilt">${icon('spark')}${gold(p.id) ? 'You met a golden one!' : 'Babies are sometimes born golden'}</p>` : ''}</div></div>` : `<div class="info"><p>Tap an animal to learn about it.</p></div>`
+      ${p.biome !== 'secret' || has(p.id) ? `<span class="wants">${Object.entries(p.needs).map(([t, n]) => `<i>${icon(`${p.loves.includes(Number(t) as Terrain) ? 'h' : 't'}${t}`)}${n}</i>`).join('')}<i>${icon('paw')}${p.herd}</i><i>${icon('space')}${p.space} each</i></span>` : ''}${has(p.id) ? `<p class="gilt">${icon('spark')}${gold(p.id) ? 'You met a golden one!' : 'Babies are sometimes born golden'}</p>` : ''}</div></div>` : `<div class="info"><p>Tap an animal to learn about it.</p></div>`
   return `${head(`Album <small>${profile.album.length}/${SPECIES.length}</small>${profile.golden.length ? ` <small class="gilt">${icon('spark')}${profile.golden.length} golden</small>` : ''}`)}<div class="scroll album">${groups.map((b) => `<section><h3>${b.name}</h3><div>${SPECIES.filter((s) => s.biome === b.id).map((s) => `<button class="cell ${ui.albumPick === s.id ? 'on' : ''}" data-act="albumPick:${s.id}" aria-label="${has(s.id) ? s.name : 'Undiscovered'}"><img src="${thumb(s.id, gold(s.id))}" class="${has(s.id) ? '' : 'shade'}" alt="">${gold(s.id) ? icon('spark', 'gem') : ''}</button>`).join('')}</div></section>`).join('')}</div>${card}`
 }
 
@@ -71,7 +71,7 @@ function family(g: Game): string {
   const e = g.z.exhibits.find((x) => x.id === g.ex)
   if (!e?.species) return head('Family')
   const s = SPECIES_BY_ID[e.species], pay = sendPrice(s.id), i = g.d.byId[e.id]
-  const next = i.canBreed ? (e.nest > 1 ? 'A baby could come any day now' : 'Settling in. Babies come after a few days') : i.full ? 'Full house. More room brings more babies' : i.face === 'green' ? 'Babies need two grown-ups' : 'Paint what they need first, then babies come'
+  const next = i.canBreed ? (e.nest > 1 ? 'A baby could come any day now' : 'Settling in. Babies come after a few days') : i.full ? 'Full house. More room brings more babies' : i.face === 'green' ? 'Babies need two grown-ups' : i.face === 'yellow' ? 'Give them what they love, then babies come' : 'Paint what they need first, then babies come'
   return `${head(`${s.name} family`)}<div class="nest">${icon('baby')}<p>${next}</p></div><div class="scroll list">${e.animals.map((a) => `<div class="who"><img src="${thumb(s.id, a.golden)}" class="${a.baby ? 'small' : ''}" alt="">
     <div><label><input value="${esc(a.name)}" maxlength="14" data-name="${a.id}" aria-label="Name" autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</label><small><b>${a.golden ? `${icon('spark')}Golden · ` : ''}${TRAITS[a.trait].name}</b>${a.golden ? '' : ` ${TRAITS[a.trait].text.toLowerCase()}`}</small></div>
     ${a.baby ? `<span class="tag">${icon('heart')}${a.baby}d</span>` : ''}<button class="send" data-act="send:${a.id}" aria-label="Send ${esc(a.name)} to a partner zoo">${icon('send')}<span class="price">+${pay}${icon('coin')}</span></button></div>`).join('')}</div><p class="note">The truck takes an animal to a partner zoo.</p>`
@@ -131,7 +131,7 @@ export const isInstalled = () => matchMedia('(display-mode: standalone)').matche
 export const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 function title(): string {
   return `<div class="logo"><span>${GAME_NAME}</span></div><div class="friends">${['flamingo', 'zebra', 'dolphin', 'otter'].map((s, i) => `<img src="${thumb(s)}" style="animation-delay:${i * 0.12}s" alt="">`).join('')}</div>
-    <p class="lead mid">Build happy homes. Meet the babies. Open the gates.</p><button class="big go full" data-act="begin">${icon('gate')}<span>Start your zoo</span></button>`
+    <p class="lead mid">${startedOver ? 'Your zoo just got bigger! There are new habitats to paint and learn, so everyone starts a fresh zoo. Your album and records are safe.' : 'Build happy homes. Meet the babies. Open the gates.'}</p><button class="big go full" data-act="begin">${icon('gate')}<span>Start your zoo</span></button>`
 }
 function install(): string {
   return `${head('Put it on your Home Screen')}<p class="lead mid">Do this before you start. The installed game keeps its own save, plays full screen and works offline.</p>

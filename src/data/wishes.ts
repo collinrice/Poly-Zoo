@@ -30,7 +30,7 @@ export const WISHES: Record<string, WishDef> = {
 
 /** The first wishes teach the game, in order. */
 export const TUTORIAL: [string, number, number][] = [
-  ['fence', 6, 5],
+  ['fence', 9, 5],
   ['adopt', 2, 5],
   ['green', 1, 5],
   ['seen', 2, 5],

@@ -2,16 +2,19 @@
 import * as THREE from 'three'
 import { BIOMES } from '../data/biomes.ts'
 import type { BiomeId } from '../data/species.ts'
-import type { Derived } from '../sim/derive.ts'
+import { HABITATS } from '../data/habitats.ts'
+import { isSpecial, knows, suits, type Derived } from '../sim/derive.ts'
 import { CELLS, GATE, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
-import type { Zoo } from '../sim/types.ts'
+import type { Terrain, Zoo } from '../sim/types.ts'
 import { reducedMotion } from './stage.ts'
-import { DOORWAY, cartGeometry, doorGeometry, gateGeometry, rockGeometry, treeGeometry, tuftGeometry } from './scenery.ts'
+import { DOORWAY, beachGeometry, cartGeometry, denGeometry, doorGeometry, gateGeometry, iceGeometry, reedsGeometry, rockGeometry, treeGeometry, tuftGeometry, underGeometry } from './scenery.ts'
 
-export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, none: 0xfff3d2 } as const
+export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, red: 0xf0614a, none: 0xfff3d2 } as const
 
 const TOPS: Record<number, [number, number]> = { 0: [0x7fae4e, 0x77a647], 1: [0xe3c583, 0xdcbc77], 2: [0xf1f5f4, 0xe6eeef], 3: [0x3fa3c9, 0x3b9cc3], 4: [0x6a9b43, 0x64943e], 5: [0xa9a48e, 0xa29d87] }
 const GRASS: Partial<Record<BiomeId, [number, number]>> = { rainforest: [0x5f9c4a, 0x589444], savanna: [0xaeb552, 0xa7ae4b], bamboo: [0x86b066, 0x7ea95e], wetlands: [0x7a9c50, 0x739549], outback: [0xa3a95a, 0x9ca253], arctic: [0xa9c08a, 0xa2b983] }
+/** The same ground once it has turned into its special form. Rock keeps its color. */
+const RICH: Partial<Record<Terrain, [number, number]>> = { 0: [0x5c9147, 0x568a42], 1: [0xf2dca8, 0xedd69f], 2: [0xc3e6f2, 0xbae0ee], 3: [0x2b7fae, 0x2878a6], 4: [0x4d8235, 0x487c31] }
 const SAND: Partial<Record<BiomeId, [number, number]>> = { outback: [0xd98a55, 0xd2824d] }
 
 /** Paved square outside the gate, where guests come and go. */
@@ -22,6 +25,8 @@ export const forecourtSides = (z: Zoo) => [z.research.includes('bus') ? 3.6 : 2.
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color()
 const UP = new THREE.Vector3(0, 1, 0)
+/** How long one tile takes to turn into its special form. */
+const GROW = 480
 /** Stable pseudo-random value per tile. */
 export const noise = (i: number, k = 0) => { const n = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return n - Math.floor(n) }
 
@@ -44,6 +49,9 @@ class Pool {
   end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = true }
 }
 
+/** Lit tiles. The ones to paint also get a frame, so they stand out on any ground. */
+export interface Hint { tiles: Iterable<number>; color: number; frame?: boolean }
+
 export class Board {
   group = new THREE.Group()
   private flat = new THREE.MeshLambertMaterial({ flatShading: true })
@@ -51,7 +59,7 @@ export class Board {
   private bright = new THREE.MeshBasicMaterial({ toneMapped: false })
   private glass = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false })
   private pools: Record<string, Pool> = {}
-  private dirt: Pool; private tops: Pool; private water: Pool; private path: Pool; private dash: Pool; private hint: Pool; private glint: Pool; private tuft: Pool; private ghost: Pool; private door: Pool
+  private dirt: Pool; private tops: Pool; private water: Pool; private path: Pool; private dash: Pool; private hint: Pool; private frame: Pool; private glint: Pool; private tuft: Pool; private ghost: Pool; private door: Pool
   /** 0 with the gate shut, 1 with both doors wide open. */
   private ajar = 0
   gateOpen = false
@@ -59,10 +67,12 @@ export class Board {
   private glints: number[] = []
   /** Tiles that drop in after being painted: tile -> start time. */
   private drops = new Map<number, number>()
+  /** Tiles that turn into their special form one after another: tile -> start time. */
+  private blooms = new Map<number, number>()
   private zoo: Zoo | null = null
   private d: Derived | null = null
   selected = 0
-  private hints: { tiles: Iterable<number>; color: number }[] = []
+  private hints: Hint[] = []
   private ghostSlot = -1
 
   constructor(scene: THREE.Scene) {
@@ -74,14 +84,22 @@ export class Board {
     this.path = new Pool(g, cube, this.flat, CELLS * 2, { receive: true, cast: false })
     this.dash = new Pool(g, cube, this.bright, 3000)
     this.hint = new Pool(g, cube, this.glass, CELLS)
+    this.frame = new Pool(g, cube, this.bright, 240)
     this.ghost = new Pool(g, cube, this.bright, 120)
     this.glint = new Pool(g, cube, this.bright, 260)
     this.tuft = new Pool(g, tuftGeometry(), this.painted, 420)
     this.hint.mesh.renderOrder = 2
     for (const b of Object.keys(BIOMES) as BiomeId[]) {
-      this.pools[`tree-${b}`] = new Pool(g, treeGeometry(b), this.painted, 200, { cast: true, receive: true })
-      this.pools[`rock-${b}`] = new Pool(g, rockGeometry(b), this.painted, 120, { cast: true, receive: true })
+      // No kind of land has more than one plot, and a plot can be painted from edge to edge.
+      const full = PLOT * PLOT
+      this.pools[`tree-${b}`] = new Pool(g, treeGeometry(b), this.painted, full, { cast: true, receive: true })
+      this.pools[`rock-${b}`] = new Pool(g, rockGeometry(b), this.painted, full, { cast: true, receive: true })
+      this.pools[`den-${b}`] = new Pool(g, denGeometry(b), this.painted, full, { cast: true, receive: true })
     }
+    this.pools.reeds = new Pool(g, reedsGeometry(), this.painted, CELLS / 2, { cast: true, receive: true })
+    this.pools.beach = new Pool(g, beachGeometry(), this.painted, CELLS / 2, { receive: true })
+    this.pools.ice = new Pool(g, iceGeometry(), this.painted, CELLS / 2, { cast: true, receive: true })
+    this.pools.under = new Pool(g, underGeometry(), this.painted, CELLS / 2, { receive: true })
     this.pools.cart = new Pool(g, cartGeometry(), this.painted, 1, { cast: true, receive: true })
     this.pools.gate = new Pool(g, gateGeometry(), this.painted, 1, { cast: true })
     this.door = new Pool(g, doorGeometry(), this.painted, 2, { cast: true })
@@ -94,10 +112,17 @@ export class Board {
     return this.zoo?.plots[slot] ?? 'home'
   }
 
-  setHints(h: { tiles: Iterable<number>; color: number }[]) { this.hints = h; this.drawHints() }
+  setHints(h: Hint[]) { this.hints = h; this.drawHints() }
   setSelected(id: number) { if (id !== this.selected) { this.selected = id; this.drawFences() } }
   showGhostPlot(slot: number) { this.ghostSlot = slot; this.drawGhost() }
   drop(tiles: number[], now: number) { tiles.forEach((t, i) => this.drops.set(t, now + i * 25)) }
+  /** Every spot of a paint that has just been learned changes, in a wave that rolls out from the gate. Returns how long it takes. */
+  bloom(z: Zoo, paint: Terrain, now: number): number {
+    const all = z.ground.flatMap((g, t) => (g === paint && isSpecial(z, t) ? [t] : [])), far = (t: number) => Math.hypot(xOf(t) - xOf(GATE), yOf(t) - yOf(GATE))
+    const pace = Math.min(70, 1500 / Math.max(1, ...all.map(far)))
+    for (const t of all) this.blooms.set(t, now + far(t) * pace)
+    return all.length ? Math.max(...all.map(far)) * pace + GROW : 0
+  }
 
   sync(z: Zoo, d: Derived) {
     this.zoo = z; this.d = d
@@ -125,11 +150,13 @@ export class Board {
     this.path.add(FORECOURT.x, -0.19, FORECOURT.z, 0xecd09a, 0, DOORWAY * 2, 0.2, FORECOURT.d)
     this.pools.gate.add(FORECOURT.x, 0, GATE_Z)
     if (z.research.includes('snacks')) this.pools.cart.add(FORECOURT.x + 1.62, 0, FORECOURT.z + 0.25, 0xffffff, 0.25, 1.1)
+    const known = HABITATS.map((h) => knows(z, h.paint))
     for (let i = 0; i < CELLS; i++) {
-      const t = z.ground[i]
+      const t = z.ground[i] as Terrain
       if (t < 0) continue
       const x = xOf(i) + 0.5, y = yOf(i) + 0.5, odd = (xOf(i) + yOf(i)) % 2, b = this.biomeAt(i)
-      const tone = t === 0 || t === 4 ? GRASS[b] ?? TOPS[t] : t === 1 ? SAND[b] ?? TOPS[1] : t === 5 && (b === 'outback' || b === 'savanna') ? SAND[b] ?? TOPS[1] : t === 5 && b === 'arctic' ? TOPS[2] : TOPS[t]
+      const bloom = this.blooms.has(i) ? (now - this.blooms.get(i)!) / GROW : 1, rich = !z.over[i] && known[t] && bloom > 0 && suits(z, i, t)
+      const tone = (rich && RICH[t]) || (t === 0 || t === 4 ? GRASS[b] ?? TOPS[t] : t === 1 ? SAND[b] ?? TOPS[1] : t === 5 && (b === 'outback' || b === 'savanna') ? SAND[b] ?? TOPS[1] : t === 5 && b === 'arctic' ? TOPS[2] : TOPS[t])
       // A freshly painted tile falls into place.
       const age = this.drops.has(i) ? (now - this.drops.get(i)!) / 260 : 1
       if (age < 0) continue
@@ -157,10 +184,14 @@ export class Board {
         }
         continue
       }
-      const jx = (noise(i, 2) - 0.5) * 0.16, jz = (noise(i, 3) - 0.5) * 0.16, size = (0.88 + noise(i, 4) * 0.24) * grow
-      if (t === 4) this.pools[`tree-${b}`].add(x + jx, lift, y + jz, 0xffffff, noise(i, 5) * 6.28, size)
-      else if (t === 5) this.pools[`rock-${b}`].add(x + jx * 0.5, lift, y + jz * 0.5, 0xffffff, noise(i, 5) * 6.28, size * 1.05)
-      else if (t === 0 && noise(i, 6) > 0.72) this.tuft.add(x + (noise(i, 7) - 0.5) * 0.6, 0, y + (noise(i, 8) - 0.5) * 0.6, noise(i, 9) > 0.7 && b !== 'savanna' ? [0xf6d653, 0xf5f0e2, 0xef8fae][Math.floor(noise(i, 10) * 3)] : tone[0] - 0x101808, noise(i, 5) * 6.28)
+      // Special ground springs up a little too big, then settles.
+      const turn = noise(i, 5) * 6.28, up = grow * (bloom < 1 ? 0.35 + 0.65 * bloom + Math.sin(Math.min(1, Math.max(0, bloom)) * Math.PI) * 0.35 : 1)
+      if (rich && t < 3) { this.pools[['reeds', 'beach', 'ice'][t]].add(x, lift, y, 0xffffff, t === 2 ? Math.floor(noise(i, 5) * 4) * (Math.PI / 2) : turn, up); continue }
+      const jx = (noise(i, 2) - 0.5) * 0.16, jz = (noise(i, 3) - 0.5) * 0.16, size = (0.88 + noise(i, 4) * 0.24) * (rich ? up : grow)
+      if (t === 4) { this.pools[`tree-${b}`].add(x + jx, lift, y + jz, 0xffffff, turn, size * (rich ? 1.3 : 1)); if (rich) this.pools.under.add(x, lift, y, 0xffffff, turn, up) }
+      else if (t === 5 && rich) this.pools[`den-${b}`].add(x, lift, y, 0xffffff, (noise(i, 5) - 0.2) * 0.9, size)
+      else if (t === 5) this.pools[`rock-${b}`].add(x + jx * 0.5, lift, y + jz * 0.5, 0xffffff, turn, size * 1.05)
+      else if (t === 0 && noise(i, 6) > 0.72) this.tuft.add(x + (noise(i, 7) - 0.5) * 0.6, 0, y + (noise(i, 8) - 0.5) * 0.6, noise(i, 9) > 0.7 && b !== 'savanna' ? [0xf6d653, 0xf5f0e2, 0xef8fae][Math.floor(noise(i, 10) * 3)] : tone[0] - 0x101808, turn)
     }
     all.forEach((p) => p.end())
   }
@@ -189,9 +220,13 @@ export class Board {
     this.dash.end()
   }
   private drawHints() {
-    this.hint.start()
-    for (const h of this.hints) for (const t of h.tiles) this.hint.add(xOf(t) + 0.5, 0.045, yOf(t) + 0.5, h.color, 0, 0.9, 0.02, 0.9)
-    this.hint.end()
+    this.hint.start(); this.frame.start()
+    for (const h of this.hints) for (const t of h.tiles) {
+      const x = xOf(t) + 0.5, y = yOf(t) + 0.5
+      this.hint.add(x, 0.045, y, h.color, 0, 0.9, 0.02, 0.9)
+      if (h.frame) for (const s of [-0.42, 0.42]) { this.frame.add(x + s, 0.05, y, 0xffffff, 0, 0.08, 0.05, 0.92); this.frame.add(x, 0.05, y + s, 0xffffff, 0, 0.92, 0.05, 0.08) }
+    }
+    this.hint.end(); this.frame.end()
   }
   /** Outline of a tile set that is still being drawn. */
   outline(tiles: Set<number>, color: number) {
@@ -228,8 +263,11 @@ export class Board {
     const dt = Math.min(0.06, (now - this.then) / 1000), to = this.gateOpen ? 1 : 0
     this.then = now
     if (this.ajar !== to) { this.ajar = reducedMotion() ? to : to ? Math.min(1, this.ajar + dt * 2.4) : Math.max(0, this.ajar - dt * 2); this.swing() }
-    if (this.drops.size && this.zoo) {
+    // Framed tiles breathe, so the eye finds them.
+    this.glass.opacity = this.frame.n && !reducedMotion() ? 0.55 + Math.sin(now / 260) * 0.2 : 0.55
+    if ((this.drops.size || this.blooms.size) && this.zoo) {
       this.drawLand(now)
+      for (const [t, at] of this.blooms) if (now - at > GROW) this.blooms.delete(t)
       for (const [t, at] of this.drops) if (now - at > 300) this.drops.delete(t)
     }
     this.glint.start()

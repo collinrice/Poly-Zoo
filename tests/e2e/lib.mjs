@@ -19,7 +19,7 @@ export async function phone(url, size = 'iphone', extra = {}) {
   const t = {
     browser, ctx, p, errors, touch, wait: (ms) => p.waitForTimeout(ms),
     async drag(pts) { await touch('touchStart', pts[0]); for (const q of pts.slice(1)) { await touch('touchMove', q); await p.waitForTimeout(12) } await touch('touchEnd') },
-    tile: (i) => p.evaluate((i) => game.stage.screen((i % 40) + 0.5, 0, Math.floor(i / 40) + 0.5), i),
+    tile: (i) => p.evaluate((i) => game.stage.screen((i % 48) + 0.5, 0, Math.floor(i / 48) + 0.5), i),
     async stroke(tiles) { const pts = []; for (const i of tiles) pts.push(await t.tile(i)); await t.drag(pts) },
     act: (a) => p.locator(`[data-act="${a}"]:visible`).first().tap({ timeout: 5000 }),
     /** Waits for the camera to stop: two equal readings in a row, never one left over from an earlier wait. */

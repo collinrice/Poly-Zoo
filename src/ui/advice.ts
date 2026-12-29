@@ -1,15 +1,20 @@
 /** Says in plain words how an exhibit is doing, what would help most and what that is worth. */
+import { BAL } from '../data/balance.ts'
+import { HABITATS } from '../data/habitats.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
 import { linkedPaths, perSpot, type ExhibitInfo } from '../sim/derive.ts'
 import { N4 } from '../sim/grid.ts'
-import { wayTo } from '../sim/plan.ts'
-import { TERRAIN_NAMES, type Exhibit, type Zoo } from '../sim/types.ts'
+import { nextPaint, wayTo } from '../sim/plan.ts'
+import { TERRAIN_NAMES, type Exhibit, type Terrain, type Zoo } from '../sim/types.ts'
 
 export interface Advice {
   text: string; short: string
-  fix: 'pick' | 'paint' | 'room' | 'path' | 'block' | ''
+  fix: 'pick' | 'paint' | 'learn' | 'room' | 'path' | 'block' | ''
   /** Guests a day that following it would add. */
   gain: number
+  /** What to paint with, or the habitat to learn. */
+  paint?: Terrain
+  learn?: string
   /** Exhibit whose fence is in the way. */
   block?: number
 }
@@ -25,11 +30,19 @@ const beside = (z: Zoo, e: Exhibit) => { const edge = new Set(e.tiles.flatMap((t
 
 export function advise(e: Exhibit, i: ExhibitInfo, z: Zoo): Advice {
   if (!e.species) return { text: 'Choose who lives here', short: 'needs animals', fix: 'pick', gain: 0 }
-  const land = i.needs.find((n) => !n.ok)
-  if (land) {
-    const k = land.want - land.have, name = TERRAIN_NAMES[land.kind], many = k > 1 && (name === 'tree' || name === 'rock') ? `${name}s` : name
-    return { text: `Paint ${k} more ${many}${SPECIES_BY_ID[e.species].pool && land.kind === 3 ? ' in one pool' : ''}`, short: `need ${many === 'tree' || many === 'rock' ? `a ${many}` : `more ${many}`}`, fix: 'paint', gain: Math.min(i.best, i.spots * perSpot(z)) - i.guests }
+  const reach = Math.min(i.best, i.spots * perSpot(z)), p = nextPaint(z, e), n = p && i.needs.find((x) => x.kind === p.paint)!
+  if (p && n) {
+    const soft = i.needs.find((x) => x.loved && x.known && !x.ok && x.kind < 3), later = i.needs.some((x) => x.loved && !x.known)
+    const gain = Math.min(reach, Math.ceil(i.best * (later ? BAL.crowd.yellow : 1))) - i.guests
+    // Water that only makes room for reeds, a beach or ice.
+    if (n.ok && soft) return { text: `Add water, so ${HABITATS[soft.kind].name.toLowerCase()} can grow beside it`, short: `need water for ${HABITATS[soft.kind].a}`, fix: 'paint', paint: p.paint, gain }
+    if (n.loved && n.known) return { text: `${['Paint', 'Paint', 'Paint', 'Paint', 'Plant', 'Put'][n.kind]} ${n.want} ${TERRAIN_NAMES[n.kind]}${n.kind > 3 ? 's' : ''} ${n.kind < 3 ? 'beside water' : 'together'}`, short: `need ${n.have ? HABITATS[n.kind].more : HABITATS[n.kind].a}`, fix: 'paint', paint: p.paint, gain }
+    const k = n.want - n.have, name = TERRAIN_NAMES[n.kind], many = k > 1 && n.kind > 3 ? `${name}s` : name
+    return { text: `Paint ${k} more ${many}`, short: `need ${k === 1 && n.kind > 3 ? `a ${name}` : `more ${n.kind > 3 ? `${name}s` : name}`}`, fix: 'paint', paint: p.paint, gain }
   }
+  const wish = i.needs.find((x) => x.loved && !x.known)
+  if (wish) return { text: `They would love ${HABITATS[wish.kind].a}`, short: `would love ${HABITATS[wish.kind].a}`, fix: 'learn', learn: HABITATS[wish.kind].id, gain: reach - i.guests }
+  if (i.face !== 'green') return { text: 'They need a bigger home first', short: 'need a bigger home', fix: 'room', gain: reach - i.guests }
   if (!i.spots) {
     const block = blocker(z, beside(z, e), e.id), by = z.exhibits.find((x) => x.id === block)
     if (block) return { text: `${by?.species ? `The ${SPECIES_BY_ID[by.species].plural} are` : 'An empty exhibit is'} in the way of a path`, short: 'are fenced in', fix: 'block', gain: i.draw, block }

@@ -2,7 +2,7 @@
 import { SPECIES_BY_ID } from '../data/species.ts'
 import { TRAITS } from '../data/traits.ts'
 import { derive } from '../sim/derive.ts'
-import { starTargets, totalScore } from '../sim/reduce.ts'
+import { canLearn, starTargets, totalScore } from '../sim/reduce.ts'
 import type { Event, Zoo } from '../sim/types.ts'
 import { advise } from './advice.ts'
 
@@ -43,14 +43,14 @@ export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
         : gifts ? `Visitors brought ${gifts} coins in presents.` : names.length > 2 ? and(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names) : kinds.size > 1 ? `Baby ${and([...kinds].map((k) => SPECIES_BY_ID[k].name.toLowerCase()))}` : `Two baby ${s.plural}`,
     })
   }
-  const luck = of('luck'), bus = luck.find((e) => e.kind === 'bus'), feeding = luck.filter((e) => e.kind === 'feeding').sort((a, b) => b.amount - a.amount)[0], fed = feeding && plural(feeding.ex!)
+  const luck = of('luck'), bus = luck.find((e) => e.kind === 'bus')
   const visit = luck.find((e) => e.kind === 'visit')
   if (visit && before.today) stories.push({ species: before.today.species, title: before.today.id === 'school' ? 'The school class had a ball' : `They all came for ${before.today.names[0]}`, text: `${visit.amount} extra guests stopped by.`, tone: 'good' })
   if (bus) stories.push({ icon: 'bus', title: 'A tour bus pulled up!', text: `${bus.amount} extra guests came pouring out.`, tone: 'good' })
-  if (fed) stories.push({ species: fed.id, title: `Feeding time for the ${fed.plural}!`, text: `${feeding.amount} extra ${feeding.amount === 1 ? 'guest' : 'guests'} came to watch.`, tone: 'good' })
   for (const e of of('wish')) stories.push({ about: 'wish', icon: 'check', title: 'Visitor wish granted', text: `They thanked you with ${e.wish.reward} coins.`, tone: 'good' })
-  const sad = after.exhibits.find((e) => e.species && d.byId[e.id].face === 'yellow')
-  if (sad) stories.push({ species: sad.species!, title: `${cap(SPECIES_BY_ID[sad.species!].plural)} ${advise(sad, d.byId[sad.id], after).short}`, text: 'Happy animals draw twice the guests.', tone: 'care' })
+  // Whoever could be happier, as long as there is something to do about it today.
+  const sad = after.exhibits.filter((e) => e.species && ['red', 'yellow'].includes(d.byId[e.id].face)).map((e) => ({ e, a: advise(e, d.byId[e.id], after) })).find(({ a }) => !a.learn || canLearn(after, a.learn))
+  if (sad) stories.push({ species: sad.e.species!, title: `${cap(SPECIES_BY_ID[sad.e.species!].plural)} ${sad.a.short}`, text: sad.a.learn ? 'You can learn it in Research today.' : 'A better home doubles their crowd.', tone: 'care' })
   const grown = of('grown')
   if (grown.length && plural(grown[0].ex)) stories.push({ species: plural(grown[0].ex)!.id, title: `${grown.length > 1 ? `${grown.length} babies are` : `${grown[0].name} is`} all grown up`, text: 'A bigger exhibit makes room for more babies.', tone: 'good' })
   // Small everyday luck fills quieter days, taking turns.

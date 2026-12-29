@@ -1,5 +1,7 @@
 /** Panels that answer "where do my stars and my guests come from?", with today's own numbers. */
 import { BAL } from '../data/balance.ts'
+import { HABITATS, HABITAT_BY_ID } from '../data/habitats.ts'
+import { RESEARCH_BY_ID } from '../data/research.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
 import { cap, type Game } from '../game.ts'
 import { thumb } from '../render/thumbs.ts'
@@ -32,7 +34,7 @@ export function starSheet(g: Game): string {
 }
 
 /* ---------- guests ---------- */
-const rules = (g: Game) => `<div class="rules"><div>${icon('paw')}<p><b>More animals</b>draw more guests</p></div><div>${icon('faceGreen')}<p><b>Happy ones</b>draw twice as many</p></div><div>${icon('path')}<p><b>Path</b>by the fence fits ${perSpot(g.z)} on a tile</p></div></div>`
+const rules = (g: Game) => `<div class="rules"><div>${icon('paw')}<p><b>More animals</b>draw more guests</p></div><div>${icon('faceGreen')}<p><b>Better homes</b>double the crowd</p></div><div>${icon('path')}<p><b>Path</b>by the fence fits ${perSpot(g.z)} on a tile</p></div></div>`
 export function guestSheet(g: Game): string {
   const list = g.d.list.map((i) => { const e = g.z.exhibits.find((x) => x.id === i.id)!; return { e, i, a: advise(e, i, g.z) } }).sort((a, b) => Number(!b.e.species) - Number(!a.e.species) || b.a.gain - a.a.gain || b.i.guests - a.i.guests)
   const more = list.reduce((n, x) => n + x.a.gain, 0)
@@ -41,40 +43,45 @@ export function guestSheet(g: Game): string {
 }
 
 /** What the button under a breakdown does about it. */
-const FIX: Record<Advice['fix'], [string, string]> = { pick: ['', ''], paint: ['brush', ''], path: ['path', 'Lay more path'], room: ['fence', 'Make more room'], block: ['fence', 'Go to that fence'], '': ['', ''] }
+const FIX: Record<Advice['fix'], [string, string]> = { pick: ['', ''], paint: ['brush', ''], learn: ['research', ''], path: ['path', 'Lay more path'], room: ['fence', 'Make more room'], block: ['fence', 'Go to that fence'], '': ['', ''] }
 export function whySheet(g: Game): string {
   const e = g.z.exhibits.find((x) => x.id === g.ex), i = e && g.d.byId[e.id]
   if (!e?.species || !i) return head('Guests')
   const s = SPECIES_BY_ID[e.species], a = advise(e, i, g.z), n = e.animals.length, per = perSpot(g.z), happy = i.face === 'green'
-  const missing = i.needs.filter((x) => !x.ok).map((x) => `${x.want - x.have} ${TERRAIN_NAMES[x.kind]}`).join(' and '), room = i.spots * per, fever = i.babies > 0 && g.z.research.includes('fever')
+  const missing = i.needs.filter((x) => !x.basic).map((x) => `${x.want - e.tiles.filter((t) => g.z.ground[t] === x.kind).length} ${TERRAIN_NAMES[x.kind]}`).join(' and '), loves = i.needs.filter((x) => x.loved && !x.ok).map((x) => HABITATS[x.kind].a).join(' and '), room = i.spots * per, fever = i.babies > 0 && g.z.research.includes('fever')
   const row = (art: string, name: string, how: string, value: string, tone = '') => `<div class="${tone}">${art}<p><b>${name}</b><small>${how}</small></p><b>${value}</b></div>`, ok = icon('check'), minus = (k: number) => `−${k}`
-  const [ic, label] = FIX[a.fix], land = i.needs.find((x) => !x.ok)
+  const [ic, label] = FIX[a.fix], what = a.paint ?? a.learn ?? a.block ?? ''
   return `${head(`Why ${some(i.guests, 'guest')}?`)}<div class="sum">
     ${row(`<img src="${thumb(s.id)}" alt="">`, `${n} ${n === 1 ? s.name.toLowerCase() : s.plural}`, n > 1 ? `The first draws ${s.draw}, each other one ${s.extra} more${fever ? `. Every baby adds ${BAL.fever}` : ''}` : `One draws ${s.draw}. Each friend draws ${s.extra} more`, String(i.best))}
-    ${happy ? row(faceIcon('green'), 'Happy', 'They have everything they need', ok, 'ok') : row(faceIcon('yellow'), 'Not happy yet', `Only half the guests come. Missing: ${missing}`, minus(i.best - i.draw), 'less')}
+    ${happy ? row(faceIcon('green'), 'Happy', s.loves.length ? 'They have all they need, and what they love' : 'They have all they need', ok, 'ok') : i.face === 'yellow' ? row(faceIcon('yellow'), 'Comfy', `Half the guests come. They would love ${loves}`, minus(i.best - i.draw), 'less') : row(faceIcon('red'), 'Missing something', `Only a quarter of the guests come. Needs ${missing}`, minus(i.best - i.draw), 'less')}
     ${row(icon(i.spots ? 'path' : 'noPath'), i.spots ? `${some(i.spots, 'path tile')} by the fence` : 'No path by the fence', i.spots ? `Room for ${some(room, 'guest')}${i.spots > 1 ? `, ${per} on each` : ''}` : a.fix === 'path' || a.fix === 'block' ? a.text : 'Guests have nowhere to stand', i.guests < i.draw ? minus(i.draw - i.guests) : ok, i.guests < i.draw ? 'less' : 'ok')}
     <div class="total">${icon('guest')}<p><b>${some(i.guests, 'guest')} a day</b><small>${i.guests ? `They pay ${some(i.guests, 'coin')}` : 'No coins yet'}</small></p><b>${i.guests}</b></div></div>
     ${g.z.phase === 'sandbox' ? '' : `<p class="tip-star">${icon(happy ? 'star' : 'starOff')}${happy ? 'Happy exhibits also earn 1 point a day toward your stars.' : 'Once they are happy, they also earn 1 point a day toward your stars.'}</p>`}
-    ${label || land ? `<button class="big go full" data-act="fix:${a.fix}:${land?.kind ?? a.block ?? ''}">${land ? icon(`t${land.kind}`, 'chip') : icon(ic)}<span>${label || a.text}</span>${gainChip(a.gain)}</button>` : ''}`
+    ${label || a.fix === 'paint' || a.fix === 'learn' ? `<button class="big go full" data-act="fix:${a.fix}:${what}">${a.paint !== undefined ? icon(`t${a.paint}`, 'chip') : a.learn ? icon(`h${HABITAT_BY_ID[a.learn].paint}`, 'chip') : icon(ic)}<span>${label || (a.learn ? `Learn ${RESEARCH_BY_ID[a.learn].name}` : a.text)}</span>${gainChip(a.gain)}</button>` : ''}`
 }
 
 /* ---------- research ---------- */
+/** Everyone in the zoo who loves a habitat. */
+export const fans = (z: Zoo, id: string) => [...new Set(z.exhibits.flatMap((e) => (e.species && e.animals.length && SPECIES_BY_ID[e.species].loves.includes(HABITAT_BY_ID[id].paint) ? [e.species] : [])))]
 /** What an upgrade brings on an ordinary day in the zoo as it is now, or an empty string if it cannot be counted. */
 export function worth(z: Zoo, d: Derived, id: string): string {
-  const own = z.research.includes(id), luck = BAL.luck, happy = d.list.filter((i) => i.face === 'green').reduce((n, i) => n + i.guests, 0)
+  const own = z.research.includes(id), luck = BAL.luck
   const about = (n: number, what: string) => (n < 0.5 ? '' : `about ${some(Math.round(n), own ? what : `more ${what}`)} a day`)
   // A tile's worth of difference shows in the zoo itself, so it is counted exactly.
   const change = (f: (x: Derived) => number) => { const research = own ? z.research.filter((x) => x !== id) : [...z.research, id]; return Math.abs(f(derive({ ...z, research })) - f(d)) }
+  if (id in HABITAT_BY_ID) {
+    const n = change((x) => x.guests), who = fans(z, id).map((s) => SPECIES_BY_ID[s].plural)
+    // With no spot for it yet, it still tells who is waiting.
+    return n ? `${some(n, own ? 'guest' : 'more guest')} a day` : who.length && !own ? `your ${who.slice(0, 2).join(' and ')} would love it` : ''
+  }
   switch (id) {
     case 'snacks': return about(d.guests * luck.snack, 'coin')
     case 'toys': return about(d.guests * luck.toy * luck.toyCoins, 'coin')
     case 'friends': return about(d.guests * luck.friend, 'guest')
     case 'bus': return about(d.guests * luck.bus, 'guest')
-    case 'feeding': return about(happy * luck.feeding, 'guest')
-    case 'famous': return about(happy * (luck.famous - luck.feeding), 'guest')
     case 'wide': { const n = change((x) => x.guests); return n ? `${some(n, own ? 'guest' : 'more guest')} a day` : '' }
     case 'fever': { const n = change((x) => x.guests); return n ? `${some(n, own ? 'guest' : 'more guest')} today` : '' }
-    case 'cozy': case 'little': { const n = z.exhibits.reduce((k, e) => { if (!e.species) return k; const fit = (r: string[]) => { let m = 0; while (m < 30 && tilesFor({ ...z, research: r }, e, m + 1) <= e.tiles.length) m++; return m }, less = z.research.filter((x) => x !== id); return k + fit([...less, id]) - fit(less) }, 0); return n ? `room for ${some(n, 'more animal')}` : '' }
+    case 'little': { const n = z.exhibits.reduce((k, e) => { if (!e.species) return k; const fit = (r: string[]) => { let m = 0; while (m < 30 && tilesFor({ ...z, research: r }, e, m + 1) <= e.tiles.length) m++; return m }, less = z.research.filter((x) => x !== id); return k + fit([...less, id]) - fit(less) }, 0); return n ? `room for ${some(n, 'more animal')}` : '' }
     default: return ''
   }
 }
@@ -85,7 +92,9 @@ export function helpSheet(g: Game): string {
   return `${head('How it works')}<div class="scroll howto">
     <h3>Each day</h3><ul>${li('newFence', '<b>Build</b> with your coins for as long as you like.')}${li('gate', '<b>Open the gates.</b> Guests walk in, visit, pay and go home. That ends the day.')}</ul>
     <h3>Guests and coins</h3><ul>${li('guest', 'The number over an exhibit is its guests a day. Each pays <b>1 coin</b>.')}${li('paw', 'More animals draw more guests. Rarer ones draw the most.')}
-      ${li('faceGreen', 'Paint what they need. <b>Happy</b> animals draw twice as many as unhappy ones.')}${li('path', `Guests stand on path beside the fence, <b>${perSpot(g.z)} on each tile</b>. The path has to lead to the gate.`)}</ul>
+      ${li('path', `Guests stand on path beside the fence, <b>${perSpot(g.z)} on each tile</b>. The path has to lead to the gate.`)}</ul>
+    <h3>Happy homes</h3><ul>${li('faceRed', '<b>Missing something:</b> paint what they need. Only a quarter of their guests come.')}${li('faceYellow', '<b>Comfy:</b> half their guests come.')}${li('faceGreen', '<b>Happy:</b> they also have the habitat they love. Everyone comes, and babies too.')}</ul>
+    <h3>Habitats</h3><p class="note">Learn them in Research. Then they grow all over your zoo.</p><ul>${HABITATS.map((h) => li(`h${h.paint}`, `<b>${RESEARCH_BY_ID[h.id].name}:</b> ${RESEARCH_BY_ID[h.id].brief.toLowerCase()}.`)).join('')}</ul>
     <h3>Stars</h3><ul>${li('faceGreen', '<b>Care:</b> 1 point a day for each happy exhibit.')}${li('heart', `<b>Family:</b> ${BAL.score.baby} points for a baby, ${BAL.score.species} for a new kind of animal.`)}${li('guest', `<b>Crowd:</b> 1 point for every ${BAL.score.guestsPerPoint} guests.`)}${li('star', 'Tap the star bar on top to see how you are doing.')}</ul>
     <h3>Babies</h3><ul>${li('baby', 'Two grown-ups who are happy and have <b>room to spare</b> have a baby every few days.')}${li('fence', 'Out of room? Edit the fence, or send someone to a partner zoo from Family.')}</ul>
     <h3>Getting around</h3><ul>${li('zoomIn', 'Drag to look around. Pinch to zoom, or tap Closer and See all.')}${li('hand', 'Tap an animal in an open exhibit to say hello.')}</ul></div>`

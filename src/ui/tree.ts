@@ -1,29 +1,33 @@
 /** Research as a map: a full screen to drag around and pinch, opened close enough to read. */
+import { HABITAT_BY_ID } from '../data/habitats.ts'
 import { RESEARCH, RESEARCH_BY_ID, type ArmId, type ResearchNode } from '../data/research.ts'
+import { SPECIES } from '../data/species.ts'
 import { cap, type Game } from '../game.ts'
 import { attachGestures } from '../input/gestures.ts'
 import { reducedMotion } from '../render/stage.ts'
-import { canResearch } from '../sim/reduce.ts'
+import { thumb } from '../render/thumbs.ts'
+import { available, canResearch, researchCost } from '../sim/reduce.ts'
 import type { Zoo } from '../sim/types.ts'
 import { price } from './dock.ts'
-import { worth } from './explain.ts'
+import { fans, worth } from './explain.ts'
 import { icon } from './icons.ts'
 
 type Point = [number, number]
-const ANGLE: Record<ArmId, number> = { care: -90, family: 150, crowd: 30 }
-const ARM_ICON: Record<ArmId, string> = { care: 'faceGreen', family: 'heart', crowd: 'guest' }
+const ANGLE: Record<ArmId, number> = { habitat: -90, family: 150, crowd: 30 }
+const ARM: Record<ArmId, [string, string]> = { habitat: ['brush', 'Paint'], family: ['heart', 'Family'], crowd: ['guest', 'Crowd'] }
 /** How far each step lies from the hub, and how far its choices fan out. The map is squeezed sideways to suit a tall phone. */
 const REACH = [158, 345, 515], FAN = [0, 38, 52], SQUEEZE = 0.82
 const CLOSE = 1.06, MAX = 1.7
 
-const step = (n: ResearchNode): number => (n.from ? step(RESEARCH_BY_ID[n.from]) + 1 : 0)
+const step = (n: ResearchNode): number => n.ring ?? (n.from ? step(RESEARCH_BY_ID[n.from]) + 1 : 0)
 const spot = (deg: number, r: number): Point => { const a = (deg * Math.PI) / 180; return [Math.cos(a) * r * SQUEEZE, Math.sin(a) * r] }
 export const placeOf = (id: string): Point => { const n = RESEARCH_BY_ID[id], k = step(n); return spot(ANGLE[n.arm] + n.side * FAN[k], REACH[k]) }
 const pos = ([x, y]: Point) => `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px`
 
-/** The upgrade worth looking at first: the cheapest one that is open. */
+/** The upgrade worth looking at first: a habitat someone is waiting for, or the cheapest one that is open. */
 export function nextUp(z: Zoo): string {
-  const open = RESEARCH.filter((n) => canResearch(z, n.id) === 'ready').sort((a, b) => a.cost - b.cost)
+  const waiting = (id: string) => Number(id in HABITAT_BY_ID && fans(z, id).length > 0)
+  const open = RESEARCH.filter((n) => canResearch(z, n.id) === 'ready').sort((a, b) => waiting(b.id) - waiting(a.id) || researchCost(z, a.id) - researchCost(z, b.id))
   return (open[0] ?? RESEARCH[0]).id
 }
 
@@ -128,14 +132,17 @@ export class TreeMap {
     const z = g.z, put = (k: 'world' | 'bar' | 'top', html: string) => { if (this.last[k] !== html) this[k].innerHTML = this.last[k] = html }
     put('world', draw(z, id, this.fresh))
     put('top', `<h2>Research</h2><span class="stat coins">${icon('coin')}<span><b>${z.coins}</b></span></span>`)
-    const n = RESEARCH_BY_ID[id], s = canResearch(z, id), poor = n.cost > z.coins
-    const now = worth(z, g.d, id), gain = now ? `<p class="worth">${icon('paw')}<span>${cap(now)} in your zoo</span></p>` : ''
-    const go = s === 'owned' ? `<span class="open have">${icon('check')}<span>Yours</span></span>` : s === 'locked' ? `<button class="open off" data-act="research:${id}">${icon('lock')}<span>Locked</span></button>`
-      : `<button class="open ${poor ? 'off' : ''}" data-act="research:${id}"><span>Get it</span>${price(n.cost, z)}</button>`
-    put('bar', `<div class="info ${n.arm}">${icon(n.icon)}<div><b>${n.name}</b><p>${n.text}</p>${gain}${s === 'locked' ? `<p class="after">${icon('lock')}Opens after ${RESEARCH_BY_ID[n.from!].name}</p>` : s === 'ready' && poor ? `<p class="after">${icon('coin')}${n.cost - z.coins} more coins to go</p>` : ''}</div></div>
+    const n = RESEARCH_BY_ID[id], s = canResearch(z, id), cost = researchCost(z, id), poor = cost > z.coins, home = HABITAT_BY_ID[id]
+    const now = worth(z, g.d, id), gain = now ? `<p class="worth">${icon('paw')}<span>${cap(now)}${now.startsWith('your') ? '' : ' in your zoo'}</span></p>` : ''
+    const go = home && g.sprouts.includes(home.paint) ? `<button class="open" data-act="close">${icon(n.icon)}<span>See it grow</span></button>` : s === 'owned' ? `<span class="open have">${icon('check')}<span>Yours</span></span>` : s === 'locked' ? `<button class="open off" data-act="research:${id}">${icon('lock')}<span>Locked</span></button>`
+      : `<button class="open ${poor ? 'off' : ''}" data-act="research:${id}"><span>Get it</span>${price(cost, z)}</button>`
+    put('bar', `<div class="info ${n.arm}">${icon(n.icon)}<div><p class="named"><b>${n.name}</b>${home ? `<span class="fans">${lovers(z, id).map(([s, here]) => `<img src="${thumb(s)}" class="${here ? '' : 'away'}" alt="">`).join('')}</span>` : ''}</p><p>${n.text}</p>${gain}${s === 'locked' ? `<p class="after">${icon('lock')}Opens after ${RESEARCH_BY_ID[n.from!].name}</p>` : s === 'ready' && poor ? `<p class="after">${icon('coin')}${cost - z.coins} more coins to go</p>` : ''}</div></div>
       <div class="main"><button class="round" data-act="close">${icon('back')}<span>Zoo</span></button><button class="round" data-act="treeZoom">${icon(this.zoomedIn ? 'zoomOut' : 'zoomIn')}<span>${this.zoomedIn ? 'See all' : 'Closer'}</span></button>${go}</div>`)
   }
 }
+
+/** Who loves a habitat, starting with those whose land you have. */
+const lovers = (z: Zoo, id: string): [string, boolean][] => SPECIES.filter((s) => s.loves.includes(HABITAT_BY_ID[id].paint) && s.biome !== 'secret').map((s): [string, boolean] => [s.id, available(z, s)]).sort((a, b) => Number(b[1]) - Number(a[1]))
 
 function draw(z: Zoo, on: string, fresh: string): string {
   const arms = Object.keys(ANGLE) as ArmId[], at = (p: Point) => p.map((n) => n.toFixed(1)).join()
@@ -147,11 +154,11 @@ function draw(z: Zoo, on: string, fresh: string): string {
     return `<path class="road" d="${d}"/><path class="way ${n.arm} ${s} ${n.id === fresh ? 'fresh' : ''}" pathLength="1" d="${d}"/>`
   }).join('')
   const nodes = RESEARCH.map((n) => {
-    const s = canResearch(z, n.id), can = s === 'ready' && n.cost <= z.coins
+    const s = canResearch(z, n.id), cost = researchCost(z, n.id), can = s === 'ready' && cost <= z.coins
     return `<button class="node ${n.arm} ${s} ${can ? 'can' : ''} ${on === n.id ? 'on' : ''} ${n.id === fresh ? 'fresh' : ''}" style="${pos(placeOf(n.id))}" data-act="node:${n.id}" aria-label="${n.name}">
-      <span class="disc">${icon(n.icon)}${s === 'owned' ? `<i>${icon('check')}</i>` : `<u>${s === 'locked' ? icon('lock') : icon('coin')}${n.cost}</u>`}</span><span class="plate"><b>${n.name}</b><small>${n.brief}</small></span></button>`
+      <span class="disc">${icon(n.icon)}${s === 'owned' ? `<i>${icon('check')}</i>` : `<u>${s === 'locked' ? icon('lock') : icon('coin')}${cost}</u>`}</span><span class="plate"><b>${n.name}</b>${n.id in HABITAT_BY_ID ? `<small class="fans">${lovers(z, n.id).slice(0, 4).map(([s, here]) => `<img src="${thumb(s)}" class="${here ? '' : 'away'}" alt="">`).join('')}</small>` : `<small>${n.brief}</small>`}</span></button>`
   }).join('')
   // Each name stands by the hub, and again in big letters at the open edge of its field.
-  const labels = arms.flatMap((a) => [['near', ANGLE[a] - 48, 205], ['out', ANGLE[a] + 18, 490]].map(([k, deg, r]) => `<span class="arm ${a} ${k}" style="${pos(spot(deg as number, r as number))}">${icon(ARM_ICON[a])}${cap(a)}</span>`)).join('')
+  const labels = arms.flatMap((a) => [['near', ANGLE[a] - 48, 205], ['out', ANGLE[a] + 18, 490]].map(([k, deg, r]) => `<span class="arm ${a} ${k}" style="${pos(spot(deg as number, r as number))}">${icon(ARM[a][0])}${ARM[a][1]}</span>`)).join('')
   return `<svg width="1" height="1" aria-hidden="true">${fields}${rings}${lines}</svg><span class="hub">${icon('paw')}</span>${labels}${nodes}`
 }

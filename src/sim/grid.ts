@@ -1,4 +1,4 @@
-export const PLOT = 10
+export const PLOT = 12
 export const GW = PLOT * 4
 export const GH = PLOT * 3
 export const CELLS = GW * GH
@@ -12,7 +12,7 @@ export const yOf = (i: number) => Math.floor(i / GW)
 export const inGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < GW && y < GH
 
 /** The one way in and out of the zoo, on the front edge of the first plot. */
-export const GATE = at(SLOTS[0][0] * PLOT + 4, SLOTS[0][1] * PLOT + PLOT - 1)
+export const GATE = at(SLOTS[0][0] * PLOT + 5, SLOTS[0][1] * PLOT + PLOT - 1)
 /** The path every zoo begins with. */
 export const START = [GATE, GATE - GW, GATE - 2 * GW]
 /** Where guests gather outside the gate. These tiles lie beyond the grid and are only ever walked on. */
@@ -36,7 +36,7 @@ export function slotTiles(slot: number): number[] {
 }
 
 /** Size of the biggest 4-connected group in a list of tiles. */
-export function largestGroup(tiles: number[]): number {
+function largestGroup(tiles: number[]): number {
   const left = new Set(tiles)
   let best = 0
   while (left.size) {

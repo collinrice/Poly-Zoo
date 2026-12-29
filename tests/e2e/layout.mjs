@@ -48,7 +48,7 @@ const gate = await p.locator('#dock .open').boundingBox(); await t.act('open'); 
 await audit('report in free play'); await t.shot(`${size}-report-free`); const next = await p.locator('#sheet .big.go').boundingBox(), y = gate.y + gate.height / 2
 check(y > next.y && y < next.y + next.height, 'the next day starts under the same thumb'); await t.morning(); await t.still()
 await t.open(zoo('s6d9')); await enter('late season', () => {}); { const [n, all] = await apart(); check(!n, `none of ${all} tags cover each other in a full zoo (${n})`) } await t.act('open'); await p.waitForFunction(() => game.sheet === 'day'); await t.wait(500); await audit('report'); await t.shot(`${size}-report`)
-await t.morning(); await t.wait(350); await enter('researching', () => { game.z = { ...game.z, research: ['keepers', 'cozy', 'snacks', 'nests'], coins: 100 }; ui.node = 'fever'; game.sheet = 'research'; render() })
+await t.morning(); await t.wait(350); await enter('researching', () => { game.z = { ...game.z, research: ['reeds', 'forest', 'snacks', 'nests'], coins: 100 }; ui.node = 'fever'; game.sheet = 'research'; render() })
 // The longest cards, reopened alone and under a full report.
 const long = () => { const z = structuredClone(game.z), e = z.exhibits[0], c = (id, reward, n) => ({ id, reward, n, ex: e.id, species: 'snowleopard', names: ['Christopher', 'Alexandria'], trait: 'shy' }); z.morning = [c('nest', 'baby', 0), c('snore', 'guests', 250)]; return z }
 await enter('cards', `game.open((${long})(), 0)`)
