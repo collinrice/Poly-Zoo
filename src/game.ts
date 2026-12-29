@@ -1,31 +1,36 @@
 /** Connects the rules, the board and the interface. */
 import { BAL } from './data/balance.ts'
 import { HABITATS, HABITAT_BY_ID } from './data/habitats.ts'
+import { POSTER_BY_ID } from './data/posters.ts'
 import { SPECIES_BY_ID } from './data/species.ts'
+import { TOY_BY_ID, type ToyId } from './data/toys.ts'
 import { TRAITS } from './data/traits.ts'
 import { WISHES } from './data/wishes.ts'
-import { Board, FORECOURT, forecourtSides, type Hint } from './render/board.ts'
-import { Life } from './render/life.ts'
+import { Board, FORECOURT, forecourtSides, propsOf, type Hint } from './render/board.ts'
+import { Life, type Pose } from './render/life.ts'
+import { lettersReady, posterArt } from './render/posters.ts'
 import { Stage, reducedMotion } from './render/stage.ts'
 import { dayReport, type DayReport } from './ui/report.ts'
 import { attachGestures } from './input/gestures.ts'
-import { derive, mover, needsOf, plazasOf, type Derived, type ExhibitInfo } from './sim/derive.ts'
+import { derive, everyone, familiesOf, greatSize, kindsOf, maxFence, mover, plazasOf, sharedSpace, type Derived, type ExhibitInfo } from './sim/derive.ts'
 import { GATE, GH, GW, N4, SLOTS, PLOT, slotTiles, xOf, yOf } from './sim/grid.ts'
 import { SIZES, boxOf, crossing, findSite, isOpen, laneFor, mainPart, nextPaint, paintSpots, plazaSpot, shift, stretch, wayTo } from './sim/plan.ts'
 import { Guide } from './guide.ts'
-import { canLearn, fenceProblem, newZoo, reduce } from './sim/reduce.ts'
+import { momentsOf, type Moment } from './sim/moments.ts'
+import { babyPoints, canLearn, fenceProblem, newZoo, reduce, suitors } from './sim/reduce.ts'
 import { type Action, type Event, type Terrain, type Zoo } from './sim/types.ts'
 import { profile, recordSeason, recordZoo, save } from './save/store.ts'
+import { addPicture, pictures, picturesOf, type Picture } from './save/photos.ts'
 import { Overlay, exhibitAnchor, type Anchor } from './ui/overlay.ts'
 import { rewardText } from './ui/sheets.ts'
 import { icon } from './ui/icons.ts'
-import { advise, blocker } from './ui/advice.ts'
+import { advise, blocker, folk, guestFriend } from './ui/advice.ts'
 import { BIOMES } from './data/biomes.ts'
 
 export type Mode = 'idle' | 'fence' | 'path' | 'erase' | 'exhibit'
 /** What a thumb does to an outline: carry it, add tiles or take tiles away. */
 export type Pen = 'move' | 'draw' | 'trim'
-export type SheetId = 'research' | 'day' | 'album' | 'family' | 'season' | 'plot' | 'finale' | 'settings' | 'title' | 'install' | 'zoos' | 'records' | 'stars' | 'guests' | 'why' | 'help' | 'letter'
+export type SheetId = 'research' | 'day' | 'album' | 'family' | 'season' | 'plot' | 'finale' | 'settings' | 'title' | 'install' | 'zoos' | 'records' | 'stars' | 'guests' | 'why' | 'help' | 'letter' | 'toys' | 'poster' | 'photo'
 
 const RANK = { none: 0, red: 1, yellow: 2, green: 3 }
 const inSlot = (slot: number) => { const own = new Set(slotTiles(slot)); return (t: number) => own.has(t) }
@@ -48,6 +53,8 @@ export class Game {
   guide = new Guide(this)
   /** Home whose grown-up child the new outline is for, or 0. */
   private from = 0
+  /** True while picking friends to share the open home. */
+  inviting = false
   /** Whether the path tool is out to make a plaza. */
   square = false
   /** Exhibit the path tool was opened for. */
@@ -64,11 +71,16 @@ export class Game {
   /** Coins shown in the top bar, which count up during the day. */
   shownCoins = 0
   toastText = ''
+  /** Something special that is going on right now, and how far along the picture of it is. */
+  shot: { m: Moment; who: string; species: string; step: 'ready' | 'still' | 'card' } | null = null
+  /** The picture in the photo panel, and coins it just earned. */
+  picture: Picture | null = null
+  photoCoins = 0
   onChange: () => void = () => {}
   onToast: (t: string) => void = () => {}
   private stroke = { last: -1, tiles: new Set<number>(), base: null as Zoo | null, grab: '' as '' | 'stretch' | Pen, fresh: false, carried: [0, 0] as [number, number], from: [0, 0] as [number, number], outline: [] as number[], moved: false, wanted: false, events: [] as Event[], why: '' }
-  private timers: number[] = []
-  private pending: (() => void)[] = []
+  /** What is still to come today, and when. */
+  private pending: { f: () => void; due: number; timer: number }[] = []
 
   constructor(canvas: HTMLCanvasElement, layer: HTMLElement) {
     this.stage = new Stage(canvas)
@@ -97,7 +109,7 @@ export class Game {
     this.over.clear()
     this.shownCoins = z.coins
     this.report = null
-    this.sheet = z.phase === 'seasonEnd' || z.phase === 'finale' ? 'season' : z.morning ? 'day' : null
+    this.sheet = z.phase === 'seasonEnd' || z.phase === 'finale' ? 'season' : z.posters ? 'poster' : z.morning ? 'day' : null
     this.refresh(true)
     this.viewAll(1)
   }
@@ -113,11 +125,22 @@ export class Game {
     this.stage.bounds = { x0: Math.min(...xs.map((p) => p[0])) * PLOT, x1: Math.max(...xs.map((p) => p[0])) * PLOT + PLOT, z0: Math.min(...xs.map((p) => p[1])) * PLOT, z1: Math.max(...xs.map((p) => p[1])) * PLOT + PLOT }
     this.board.sync(z, this.d)
     this.life.sync(z, this.d, quiet)
+    this.hang(z)
     this.over.sync(z, this.d, this.ex)
     this.board.showGhostPlot(this.z.plots.length)
     this.hints()
     this.stage.wake()
     this.onChange()
+  }
+
+  private hung = ''
+  /** Puts this season's poster up beside the gate. */
+  private hang(z: Zoo) {
+    const key = z.poster ? `${z.seed}.${z.season}.${z.poster}` : ''
+    if (key === this.hung) return
+    this.hung = key
+    if (!z.poster) return this.board.setPoster(null)
+    void lettersReady().then(() => { if (this.hung === key) { this.board.setPoster(posterArt(z.poster!, z)); this.stage.wake() } })
   }
 
   private fenceAction(): Action { return { type: 'fence', ex: this.reshaping ? this.ex : null, tiles: [...this.outline], shift: this.carried } }
@@ -142,14 +165,14 @@ export class Game {
     this.over.setGrip(b ? [b.x1 + 1, b.y1 + 1] : null)
   }
   /** Tiles worth painting to meet a need of the open exhibit. */
-  wanted(t: Terrain): number[] { const e = this.z.exhibits.find((x) => x.id === this.ex); return e ? paintSpots(this.z, e, t) : [] }
+  wanted(t: Terrain): number[] { const e = this.z.exhibits.find((x) => x.id === this.ex); if (!e) return []; const spots = paintSpots(this.z, e, t), next = spots.length ? null : nextPaint(this.z, e); return next?.paint === t ? next.tiles : spots }
   /** What keeps the outline from being built, if anything does. */
   fenceTrouble(): string | null {
     const kid = this.leaving
     return fenceProblem(this.z, [...this.outline], this.reshaping ? this.ex : null) ?? (kid && this.outline.size < kid.space * 2 ? `Two ${kid.plural} need ${kid.space * 2} tiles` : null)
   }
   /** Who the new outline is for, when someone moves out. */
-  get leaving() { const e = this.mode === 'fence' && this.from ? this.z.exhibits.find((x) => x.id === this.from) : null, a = e && mover(e); return a ? { ...SPECIES_BY_ID[e.species!], name: a.name } : null }
+  get leaving() { const e = this.mode === 'fence' && this.from ? this.z.exhibits.find((x) => x.id === this.from) : null, m = e && mover(e); return m ? { ...SPECIES_BY_ID[m.family.species], name: m.who.name } : null }
   private spot: { z: Zoo; tiles: number[] } | null = null
   /** Tiles that would make the next plaza. */
   squareSpot(): number[] { if (this.spot?.z !== this.z) this.spot = { z: this.z, tiles: plazaSpot(this.z, this.d.linked) }; return this.spot.tiles }
@@ -179,7 +202,7 @@ export class Game {
   stuck(): { ex: number; who: string } | null {
     const i = this.short(), e = i && this.z.exhibits.find((x) => x.id === i.id), slot = this.lonely(), a = e && !i.spots ? advise(e, i, this.z) : null
     const ex = a ? a.block ?? 0 : !i && slot ? blocker(this.z, inSlot(slot)) : 0, by = this.z.exhibits.find((x) => x.id === ex)
-    return by ? { ex, who: by.species ? `The ${SPECIES_BY_ID[by.species].plural} are` : 'An empty exhibit is' } : null
+    return by ? { ex, who: by.species ? `The ${folk(by)} are` : 'An empty exhibit is' } : null
   }
 
   /* ---------- actions ---------- */
@@ -204,6 +227,18 @@ export class Game {
     this.refresh()
     this.show(events)
     this.changes(was, z)
+    if (!this.sheet) this.honor(was, z)
+  }
+  /** Unveils the statue of every family that has just become a great herd. */
+  private honor(was: Zoo, now: Zoo) {
+    const a = derive(was), d = derive(now)
+    for (const i of d.list) for (const f of i.families) {
+      if (!f.great || a.byId[i.id]?.families.some((x) => x.species === f.species && x.great)) continue
+      const tile = propsOf(now, now.exhibits.find((e) => e.id === i.id)!, d).statues.find((x) => x.species === f.species)?.tile
+      if (tile !== undefined && !reducedMotion()) this.board.bloom(now, 'props', performance.now(), new Set([tile]))
+      this.life.cheer(i.id)
+      this.over.pop(this.anchor(i.id), `${icon('statue')}Great herd!`, 'birth')
+    }
   }
   /** Says over each exhibit what the last thing the player did was worth. */
   private changes(was: Zoo, now: Zoo, far = false) {
@@ -230,14 +265,30 @@ export class Game {
   }
   /** Straight from the research map to using what was just learned. */
   tryOut(id: string) {
-    if (!['plaza', 'tunnel', 'lanterns', 'move'].includes(id)) return this.sprout()
+    if (!['plaza', 'tunnel', 'lanterns', 'move', 'share', 'toys', 'great'].includes(id)) return this.sprout()
     this.sprouts = []; this.before = null
     if (id === 'plaza') return this.makePlaza()
     if (id === 'lanterns') return this.setMode('path')
     if (id === 'move') {
-      const e = this.z.exhibits.find((x) => mover(x) && this.d.byId[x.id].full) ?? this.z.exhibits.find((x) => mover(x))
+      const e = this.z.exhibits.find((x) => mover(x, true)) ?? this.z.exhibits.find((x) => mover(x))
       if (e) return this.select(e.id)
       return this.toast(`${icon('send')} Kids can move out once they are grown`)
+    }
+    if (id === 'share') {
+      // Whoever is happy, and has friends in this zoo, goes first.
+      const able = this.z.exhibits.filter((x) => this.d.byId[x.id].face === 'green' && suitors(this.z, x).length), e = able.find((x) => guestFriend(this.z, x)) ?? able[0]
+      if (!e) return this.toast(`${icon('friends')} Happy homes can welcome friends`)
+      this.select(e.id)
+      return this.invite()
+    }
+    if (id === 'toys' || id === 'great') {
+      // Toys go to a happy home first, and whoever is closest to a great herd shows how to get there.
+      const near = (x: Zoo['exhibits'][number]) => Math.max(...familiesOf(x).map((f) => f.animals.length / greatSize(f.species)))
+      const e = this.z.exhibits.filter((x) => x.animals.length && (id === 'great' || (this.d.byId[x.id].face === 'green' && !x.toy))).sort((a, b) => (id === 'great' ? near(b) - near(a) : this.d.byId[b.id].guests - this.d.byId[a.id].guests))[0]
+      if (!e) return this.toast(`${icon(id === 'toys' ? 'toy' : 'statue')} ${id === 'toys' ? 'Every happy home can have a toy' : 'Big families can become great herds'}`)
+      this.select(e.id)
+      this.sheet = id === 'toys' ? 'toys' : 'family'
+      return this.onChange()
     }
     // The biggest home shows a tunnel best.
     const e = [...this.z.exhibits].filter((x) => x.animals.length).sort((a, b) => b.tiles.length - a.tiles.length)[0]
@@ -262,7 +313,7 @@ export class Game {
       const nests = this.z.nests.filter(Boolean).length, grown = kinds[0] === 'lookout' ? 'A path that ends by a fence is a lookout' : 'Lay path over water for a boardwalk'
       if (kinds.includes('nest')) for (const id of this.z.nests) this.life.cheer(id)
       if (!happy.length) this.toast(home ? `${icon(`h${home.paint}`)} ${home.how}` : kinds[0] === 'nest' ? `${icon('nest')} ${nests ? `${nests > 1 ? `${nests} happy homes have` : 'A happy home has'} a nest now` : 'The nest waits for a happy home'}` : `${icon(kinds[0])} ${grown}`)
-      else this.toast(`${icon('faceGreen')} ${happy.length === 1 ? `The ${SPECIES_BY_ID[this.z.exhibits.find((e) => e.id === happy[0].id)!.species!].plural} are` : `${happy.length} homes are`} happy now`)
+      else this.toast(`${icon('faceGreen')} ${happy.length === 1 ? `The ${folk(this.z.exhibits.find((e) => e.id === happy[0].id)!)} are` : `${happy.length} homes are`} happy now`)
     }, wave ? wave + 420 : 500)
   }
   undo() {
@@ -297,7 +348,7 @@ export class Game {
       // The numbers float up first, so the note never covers them.
       setTimeout(() => this.toast(`${icon('album')} New in your album: <b>${SPECIES_BY_ID[e.species].name}</b>`), 1100)
     }
-    if (e.type === 'discover' && this.z.phase !== 'sandbox') { const home = this.z.exhibits.findLast((x) => x.species === e.species); if (home) this.over.pop(this.anchor(home.id), `+${BAL.score.species}${icon('star')}`, 'birth') }
+    if (e.type === 'discover' && this.z.phase !== 'sandbox') { const home = this.z.exhibits.findLast((x) => kindsOf(x).includes(e.species)); if (home) this.over.pop(this.anchor(home.id), `+${BAL.score.species}${icon('star')}`, 'birth') }
     // One that comes at the end of a day is read in the report.
     if (e.type === 'letter' && !this.running) { this.mail = e; this.sheet = 'letter'; this.onChange() }
     if (e.type === 'moved') this.toast(`${icon('send')} <b>${esc(e.names[0])}</b> and <b>${esc(e.names[1])}</b> have a new home`)
@@ -346,17 +397,39 @@ export class Game {
     this.life.cheer(this.ex)
     this.over.pop(this.anchor(this.ex), `${icon('nest')}`, 'birth')
   }
+  /** A toy for the open home. */
+  toy(id: ToyId) {
+    const from = this.sheet, ex = this.ex, t = TOY_BY_ID[id]
+    this.sheet = null
+    if (!this.act({ type: 'toy', ex, toy: id })) { this.sheet = from; return this.onChange() }
+    const e = this.z.exhibits.find((x) => x.id === ex)!, happy = this.d.byId[ex].face === 'green'
+    if (!reducedMotion()) this.board.bloom(this.z, 'props', performance.now() + 120, new Set([propsOf(this.z, e, this.d).toy]))
+    this.life.cheer(ex)
+    this.stage.wake(1500)
+    this.toast(happy ? `${icon('toy')} ${e.friend ? 'They all' : `The ${folk(e)}`} love their ${t.name.toLowerCase()}` : `${icon('faceYellow')} They will play once they are happy`)
+  }
   /** Someone born in the open home gets one of their own: an outline for two, close by. */
   moveOut() {
-    const e = this.z.exhibits.find((x) => x.id === this.ex)
-    if (!e || !mover(e)) return
-    const s = SPECIES_BY_ID[e.species!], b = boxOf(e.tiles), need = Math.max(s.space * 2, Object.values(s.needs).reduce((n, k) => n + k!, 0))
+    const e = this.z.exhibits.find((x) => x.id === this.ex), m = e && mover(e)
+    if (!e || !m) return
+    const s = SPECIES_BY_ID[m.family.species], b = boxOf(e.tiles), need = Math.max(s.space * 2, Object.values(s.needs).reduce((n, k) => n + k!, 0))
     this.size = SIZES.find((k) => k.w * k.h >= need) ?? SIZES[SIZES.length - 1]
     this.startFence([(b.x0 + b.x1 + 1) / 2, (b.y0 + b.y1 + 1) / 2])
     if (this.mode !== 'fence') return
     this.from = e.id
     this.refresh()
   }
+  /** Opens the list of friends who could share the open home. */
+  invite() {
+    const e = this.z.exhibits.find((x) => x.id === this.ex)
+    if (!e?.species || e.friend) return
+    // Only a happy home has room in its heart for others.
+    if (this.d.byId[e.id].face !== 'green') return this.toast('Make this home happy first, then friends can move in')
+    this.inviting = true; this.paint = null
+    this.refresh()
+  }
+  /** Kids who are ready for a home of their own move in with friends. */
+  moveIn(from: number) { if (this.act({ type: 'move', ex: from, to: this.ex })) { this.inviting = false; this.life.cheer(this.ex); this.refresh() } }
   /** A home for a kind of animal that has just been heard of. */
   welcome(species: string) {
     const s = SPECIES_BY_ID[species]
@@ -399,6 +472,7 @@ export class Game {
   }
   select(ex: number, fly = true) {
     this.ex = ex
+    this.inviting = false
     this.mode = ex ? 'exhibit' : 'idle'
     this.paint = null
     this.reshaping = false
@@ -414,22 +488,24 @@ export class Game {
     const drop = Math.max(0, (this.stage.h - this.stage.top - this.stage.bottom) * 0.08) / f.zoom / 0.61 * Math.SQRT1_2
     this.stage.go(f.x - drop, f.z - drop, f.zoom)
   }
-  reshape() { const e = this.z.exhibits.find((x) => x.id === this.ex); if (!e) return; this.mode = 'fence'; this.reshaping = true; this.pen = 'move'; this.carried = [0, 0]; this.paint = null; this.outline = new Set(e.tiles); this.look(e.tiles, 56); this.refresh() }
-  /** Welcomes a whole starting herd at once, or one more of the same kind. */
+  reshape() { const e = this.z.exhibits.find((x) => x.id === this.ex); if (!e) return; this.inviting = false; this.mode = 'fence'; this.reshaping = true; this.pen = 'move'; this.carried = [0, 0]; this.paint = null; this.outline = new Set(e.tiles); this.look(e.tiles, 56); this.refresh() }
+  /** Welcomes a whole starting herd at once, or one more of a kind that lives here. */
   adopt(species: string) {
     const e = this.z.exhibits.find((x) => x.id === this.ex)
     if (!e || this.running) return
     let z = this.z
-    const events: Event[] = []
-    for (let n = e.species ? 1 : SPECIES_BY_ID[species].herd; n > 0; n--) {
+    const events: Event[] = [], s = SPECIES_BY_ID[species], join = !!e.species && !kindsOf(e).includes(species)
+    for (let n = e.species && !join ? 1 : s.herd; n > 0; n--) {
       const r = reduce(z, { type: 'adopt', ex: e.id, species })
-      if (!r.ok) return this.toast(r.why === 'Needs a bigger exhibit' && !e.species ? `${cap(SPECIES_BY_ID[species].plural)} need ${SPECIES_BY_ID[species].herd * SPECIES_BY_ID[species].space} tiles. Make the exhibit bigger first` : r.why)
+      if (!r.ok) return this.toast(r.why !== 'Needs a bigger exhibit' || (e.species && !join) ? r.why : `${join ? `${cap(folk(e))} and ${s.plural} need ${sharedSpace(e.species!, species)}` : `${cap(s.plural)} need ${s.herd * s.space}`} tiles. Make the exhibit bigger first`)
       z = r.state; events.push(...r.events)
     }
     this.remember(this.z)
     // One popup for the whole herd.
     const paid = events.reduce((n, x) => n + (x.type === 'coins' && x.amount < 0 ? x.amount : 0), 0)
+    this.inviting = false
     this.commit(z, [{ type: 'coins', amount: paid, ex: e.id }, ...events.filter((x) => x.type !== 'coins')])
+    if (join) this.life.cheer(e.id)
   }
   confirmFence() {
     const ex = this.reshaping ? this.ex : null, why = this.fenceTrouble()
@@ -445,10 +521,10 @@ export class Game {
     this.commit(r.state, r.events)
     this.look(r.state.exhibits.find((e) => e.id === id)!.tiles)
   }
-  cancelTool() { if (this.reshaping) this.select(this.ex); else this.setMode('idle') }
+  cancelTool() { if (this.reshaping || this.inviting) this.select(this.ex); else this.setMode('idle') }
   setPaint(t: Terrain) {
     // Reeds, a beach or ice cannot grow without a shore, so water comes first.
-    const e = this.z.exhibits.find((x) => x.id === this.ex), n = e?.species && this.paint !== t ? needsOf(this.z, e, e.species).find((x) => x.kind === t) : null
+    const e = this.z.exhibits.find((x) => x.id === this.ex), n = e?.species && this.paint !== t ? this.d.byId[e.id].needs.find((x) => x.kind === t) : null
     if (e && n?.loved && n.known && !n.ok && t < 3 && !this.wanted(t).length && nextPaint(this.z, e)?.paint === 3) { t = 3; this.toast(`${HABITATS[n.kind].name} ${n.kind ? 'needs' : 'need'} water first`); if (this.paint === 3) return }
     this.paint = this.paint === t ? null : t
     this.hints(); this.stage.wake(); this.onChange()
@@ -489,7 +565,7 @@ export class Game {
   private onGrip(x: number, y: number) { const p = this.over.gripPoint(); return !!p && Math.hypot(x - p[0], y - p[1]) < 32 }
   private tap(x: number, y: number) {
     if (this.sheet) return
-    if (this.running) return this.skipDay()
+    if (this.running) { const c = this.shot?.step === 'ready' ? this.over.cameraPoint() : null; return c && Math.hypot(x - c[0], y - c[1]) < 42 ? this.photo() : this.skipDay() }
     // Animals and trees stand above their tile, so a tap just over an exhibit still counts.
     const t = this.tileAt(x, y), low = this.tileAt(x, y + this.stage.zoom * 0.35)
     if (this.mode === 'fence') return this.bring(t)
@@ -501,7 +577,7 @@ export class Game {
   /** A tap in an open home says hello to the nearest animal, which shows its trait. */
   private greet(x: number, y: number) {
     const id = this.life.near(this.ex, x, y, (a, b, c) => this.stage.screen(a, b, c), Math.max(40, this.stage.zoom * 0.9))
-    const a = this.z.exhibits.find((e) => e.id === this.ex)?.animals.find((n) => n.id === id), at = a && this.life.greet(id)
+    const e = this.z.exhibits.find((x) => x.id === this.ex), a = e && everyone(e).find((n) => n.id === id), at = a && this.life.greet(id)
     if (!a || !at) return this.life.cheer(this.ex)
     this.over.pop(at, `${a.golden ? icon('spark') : ''}<b>${esc(a.name)}</b><em>${TRAITS[a.trait].name}</em>`, 'hello', 'hello')
   }
@@ -533,7 +609,7 @@ export class Game {
       // For a new exhibit, a stroke that starts somewhere else draws a whole new shape.
       if (s.fresh) next.clear()
       else if (!N4[t].some((n) => next.has(n))) return
-      if (next.size >= BAL.maxFence) { if (s.why !== 'max') this.toast(`Exhibits hold up to ${BAL.maxFence} tiles`); s.why = 'max'; return }
+      if (next.size >= maxFence(this.z)) { if (s.why !== 'max') this.toast(`Exhibits hold up to ${maxFence(this.z)} tiles`); s.why = 'max'; return }
       s.fresh = false
       next.add(t)
     }
@@ -565,7 +641,7 @@ export class Game {
     if (s.grab === 'move') return this.moveOutline(s.outline, s.carried, dx, dy)
     const b = boxOf(s.outline), k = this.stage.bounds
     const next = stretch(s.outline, Math.min(k.x1 - 1, b.x1 + dx), Math.min(k.z1 - 1, b.y1 + dy))
-    if (next.length > BAL.maxFence) { if (s.why !== 'max') this.toast(`Exhibits hold up to ${BAL.maxFence} tiles`); s.why = 'max'; return }
+    if (next.length > maxFence(this.z)) { if (s.why !== 'max') this.toast(`Exhibits hold up to ${maxFence(this.z)} tiles`); s.why = 'max'; return }
     if (next.length === this.outline.size && next.every((t) => this.outline.has(t))) return
     this.outline = new Set(next)
     this.guide.did('stretch')
@@ -622,12 +698,91 @@ export class Game {
 
   /* ---------- the day ---------- */
   private later(ms: number, f: () => void) {
-    this.pending.push(f)
-    this.timers.push(window.setTimeout(() => { const i = this.pending.indexOf(f); if (i >= 0) { this.pending.splice(i, 1); f() } }, ms))
+    const p = { f, due: performance.now() + ms, timer: 0 }
+    this.pending.push(p)
+    this.arm(p)
   }
-  private stopDay() { this.timers.forEach(clearTimeout); this.timers = []; this.pending = []; this.running = this.evening = this.board.gateOpen = this.board.party = false }
+  private arm(p: { f: () => void; due: number; timer: number }) {
+    p.timer = window.setTimeout(() => { const i = this.pending.indexOf(p); if (i >= 0) { this.pending.splice(i, 1); p.f() } }, Math.max(0, p.due - performance.now()))
+  }
+  private held = 0
+  /** Stops the clock of the day while a picture is taken, and starts it again. */
+  private hold() { this.held = performance.now(); this.pending.forEach((p) => clearTimeout(p.timer)); this.life.hush = true }
+  private resume() { const gap = performance.now() - this.held; this.tally.start += gap; for (const p of this.pending) { p.due += gap; this.arm(p) } this.life.hush = false; this.stage.wake(9000) }
+  private stopDay() { this.pending.forEach((p) => clearTimeout(p.timer)); this.pending = []; this.shot = null; this.over.setCamera(null); document.body.classList.remove('framing', 'flash'); this.running = this.evening = this.board.gateOpen = this.board.party = this.life.hush = false }
   /** Everything left of the day happens at once, and the zoo is empty again. */
-  skipDay() { this.timers.forEach(clearTimeout); while (this.pending.length) this.pending.shift()!(); this.life.skip() }
+  skipDay() {
+    // Not while someone is posing.
+    if (this.shot && this.shot.step !== 'ready') return
+    this.pending.forEach((p) => clearTimeout(p.timer))
+    this.hurry = true
+    while (this.pending.length) this.pending.shift()!.f()
+    this.hurry = false
+    this.life.skip()
+  }
+
+  /* ---------- photos ---------- */
+  private hurry = false
+  /** Days without anything to photograph. */
+  private quiet = 0
+  /** Now and then something happens that is worth a picture. New moments come first, and each kind is as likely as the next. */
+  private occasion(z: Zoo, d: Derived): Moment | null {
+    if (this.guide.on || (z.season === 1 && z.day < BAL.photoFromDay)) return null
+    const all = momentsOf(z, d), odds = BAL.photoChance[Math.min(this.quiet, BAL.photoChance.length - 1)]
+    if (!all.length || Math.random() >= odds) { this.quiet++; return null }
+    this.quiet = 0
+    const any = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
+    const from = [all.filter((m) => !picturesOf(m.id).length), all.filter((m) => !z.photos.includes(m.id)), all].find((l) => l.length)!
+    const id = any([...new Set(from.map((m) => m.id))])
+    return any(from.filter((m) => m.id === id))
+  }
+  /** Takes the picture: the day holds its breath, the camera flies in, and the star of the show does their thing. */
+  photo() {
+    const s = this.shot
+    if (!s || s.step !== 'ready' || !this.running) return
+    const p = this.life.pose(s.m, this.board.lamps)
+    this.over.setCamera(null)
+    if (!p) { this.shot = null; return this.onChange() }
+    this.hold()
+    s.step = 'still'
+    const st = this.stage, side = Math.min(st.w - 48, st.h - st.top - st.bottom - 24)
+    document.documentElement.style.setProperty('--side', `${side}px`)
+    document.documentElement.style.setProperty('--midy', `${st.midY}px`)
+    document.body.classList.add('framing')
+    st.go(...st.under(p.x, p.y, p.z), side / p.tiles, reducedMotion() ? 1 : 420)
+    st.wake(p.wait + 1500)
+    // Once the frame is finished, so that everyone in it has been drawn.
+    this.life.after(p.wait, () => queueMicrotask(() => this.snap(p)))
+    this.onChange()
+  }
+  private snap(p: Pose) {
+    const s = this.shot
+    if (!s || s.step !== 'still') return
+    const z = this.z, r = z.photos.includes(s.m.id) ? null : reduce(z, { type: 'photo', id: s.m.id })
+    this.photoCoins = 0
+    if (r?.ok) {
+      // The first of its kind in a zoo is worth money. The board goes on showing the day as it was.
+      const coins = this.photoCoins = r.state.coins - z.coins
+      this.z = r.state; profile.zoos[profile.active] = r.state; save()
+      this.shownCoins += coins; this.tally.coins += coins
+      if (this.report) { this.report.coins += coins; this.report.purse += coins }
+    }
+    const rep = this.report!
+    this.board.candid(true)
+    const url = this.stage.snap(p.x, p.y, p.z, p.tiles)
+    this.board.candid(false)
+    this.picture = addPicture({ id: s.m.id, url, who: s.who, species: s.species, zoo: z.name, season: rep.season, day: rep.day })
+    s.step = 'card'
+    document.body.classList.add('flash')
+    window.setTimeout(() => { document.body.classList.remove('framing', 'flash'); if (this.shot !== s) return; this.sheet = 'photo'; this.onChange() }, reducedMotion() ? 60 : 420)
+  }
+  /** The picture is in the album, and the day goes on where it left off. */
+  putAway() {
+    this.sheet = null; this.shot = null
+    this.viewAll()
+    this.resume()
+    this.onChange()
+  }
 
   openGates() {
     if (this.running) return this.skipDay()
@@ -655,12 +810,12 @@ export class Game {
     const visits = r.events.filter((e) => e.type === 'guests')
     const luck = r.events.filter((e) => e.type === 'luck'), gate = this.tileAnchor(GATE), births = r.events.some((e) => e.type === 'birth')
     this.life.lucky(luck)
-    let coins = before.coins
+    const m = this.occasion(before, d), star = m && this.starOf(before, m)
     this.tally = { guests: 0, coins: 0, start: performance.now(), length: 1 }
     visits.forEach((e) => this.later(first.get(e.ex)! * 1000, () => {
       this.over.pop(this.anchor(e.ex), `+${e.amount}`, 'guests')
       this.life.cheer(e.ex)
-      this.shownCoins = coins += e.amount
+      this.shownCoins += e.amount
       this.tally.guests += e.amount; this.tally.coins += e.amount
       this.onChange()
     }))
@@ -669,7 +824,7 @@ export class Game {
     luck.forEach((e, i) => this.later(noon + i * Math.min(120, 400 / luck.length), () => {
       this.over.pop(e.ex ? this.anchor(e.ex) : e.tile !== undefined ? [xOf(e.tile) + 1, 1, yOf(e.tile) + 1] : gate, `${icon({ lanterns: 'lantern', bus: 'bus', visit: 'guest', snack: 'snack' }[e.kind])}+${e.amount}`, e.kind === 'snack' ? 'gain' : 'guests')
       if (e.ex) this.life.cheer(e.ex)
-      this.shownCoins = coins += e.amount
+      this.shownCoins += e.amount
       if (e.kind !== 'snack') this.tally.guests += e.amount
       this.tally.coins += e.amount
       this.onChange()
@@ -678,15 +833,24 @@ export class Game {
       this.shownCoins = this.z.coins
       this.tally.coins = this.report!.coins
       this.refresh()
+      this.honor(before, r.state)
       for (const e of r.events) {
-        if (e.type === 'birth') { this.over.pop(this.anchor(e.ex), `${icon(e.kids.some((k) => k.golden) ? 'spark' : 'baby')}${e.kids.map((k) => esc(k.name)).join(' & ')}`, 'birth'); if (before.phase !== 'sandbox') this.over.pop(this.anchor(e.ex), `+${e.kids.length * BAL.score.baby}${icon('star')}`, 'birth'); this.life.cheer(e.ex) }
+        if (e.type === 'birth') { this.over.pop(this.anchor(e.ex), `${icon(e.kids.some((k) => k.golden) ? 'spark' : 'baby')}${e.kids.map((k) => esc(k.name)).join(' & ')}`, 'birth'); if (before.phase !== 'sandbox') this.over.pop(this.anchor(e.ex), `+${e.kids.length * babyPoints(before)}${icon('star')}`, 'birth'); this.life.cheer(e.ex) }
         if (e.type === 'left') this.over.pop(this.anchor(e.ex), `${icon('send')}${esc(e.name)}`, 'birth')
         // The report tells the rest, so nothing is said twice.
         if (end || !this.report!.stories.some((s) => s.about === e.type)) this.announce(e)
       }
     })
     // Evening: everyone walks home, the doors close, and the report comes up once the last of them have gone.
-    const dusk = high + (births || luck.length ? 750 : 400)
+    // A chance of a picture stays open for a while, and is gone once the gates close.
+    const ready = m && m.id !== 'lights' ? first.get(m.ex)! * 1000 + 250 : 0, dusk = Math.max(high + (births || luck.length ? 750 : 400), ready && ready + (pictures.length ? 2400 : 4000))
+    if (m && star) this.later(ready || dusk + 1500, () => {
+      if (this.hurry) return
+      this.shot = { m, who: star.a.name, species: star.species, step: 'ready' }
+      this.over.setCamera(this.anchor(m.ex))
+      if (!pictures.length) this.toast(`${icon('camera')} Something special! Tap to take a photo`)
+      this.onChange()
+    })
     // About as long again as the way in: the walk home.
     this.tally.length = dusk + noon * 0.8 + (before.lanterns ? 1800 : 0)
     this.onChange()
@@ -699,12 +863,14 @@ export class Game {
       this.later(gone, () => {
         this.board.gateOpen = this.board.party = false
         this.running = false
-        this.timers = []
+        this.shot = null
+        this.over.setCamera(null)
         this.sheet = end ? 'season' : 'day'
         this.refresh()
       })
     })
   }
+  private starOf(z: Zoo, m: Moment) { for (const f of familiesOf(z.exhibits.find((e) => e.id === m.ex)!)) { const a = f.animals.find((x) => x.id === m.animal); if (a) return { a, species: f.species } } return null }
   /** Plays one of the two morning cards. */
   choose(card: 0 | 1) {
     const c = this.z.morning?.[card]
@@ -723,9 +889,10 @@ export class Game {
   private dusk = 0
   private shine(dt: number) {
     if (!this.running && !this.sheet) this.evening = false
-    const to = this.evening && !reducedMotion() ? 1 : 0
+    // A picture by lantern light is taken while the sky still has some gold in it.
+    const to = !this.evening || reducedMotion() ? 0 : this.shot?.m.id === 'lights' && this.shot.step !== 'ready' ? 0.55 : 1
     if (this.dusk === to) return
-    const k = this.dusk = this.board.dusk = to ? Math.min(1, this.dusk + dt * 0.62) : Math.max(0, this.dusk - dt * 1.5), { sun, sky } = this.stage
+    const k = this.dusk = this.board.dusk = this.dusk < to ? Math.min(to, this.dusk + dt * 0.62) : Math.max(to, this.dusk - dt * 1.5), { sun, sky } = this.stage
     // Gold first, then the blue of a calm evening.
     const mix = (a: number, b: number, c: number) => (k < 0.5 ? a + (b - a) * k * 2 : b + (c - b) * (k * 2 - 1))
     sun.color.setRGB(mix(1, 1, 0.72), mix(0.87, 0.66, 0.6), mix(0.65, 0.34, 0.8)); sun.intensity = mix(2, 2.3, 1.15); sky.intensity = mix(1.75, 1.35, 1.2)
@@ -736,12 +903,20 @@ export class Game {
     const r = reduce(this.z, { type: 'choosePlot', biome })
     if (!r.ok) return this.toast(r.why)
     this.history = []
-    this.sheet = null
+    // A poster for the new season comes next. The land rises once that is up.
+    this.sheet = r.state.posters ? 'poster' : null
     this.commit(r.state, r.events)
+    if (!this.sheet) this.arrive()
+  }
+  choosePoster(pick: 0 | 1) {
+    this.sheet = null
+    if (this.act({ type: 'poster', pick }, false)) this.arrive()
+  }
+  private arrive() {
     const s = this.z.plots.length - 1
     this.board.drop(slotTiles(s).sort((a, b) => xOf(b) + yOf(b) - xOf(a) - yOf(a)), performance.now())
     this.viewAll(700)
-    this.toast(`Season ${this.z.season} begins`)
+    this.toast(this.z.poster ? `Season ${this.z.season}: <b>${POSTER_BY_ID[this.z.poster].name}</b>` : `Season ${this.z.season} begins`)
   }
   finish() { const r = reduce(this.z, { type: 'finishFinale' }); if (r.ok) { this.sheet = null; this.commit(r.state, r.events); this.viewAll() } }
   wishProgress() { const w = this.z.wish; return w ? Math.min(w.n, WISHES[w.id].progress(this.z, this.d)) : 0 }

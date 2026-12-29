@@ -1,13 +1,16 @@
 export const BAL = {
   startCoins: 85,
   /** Animal and upgrade prices grow with each plot, so coins keep mattering. */
-  priceByPlots: [1, 1.7, 2.7, 3.9, 5.3, 7],
+  priceByPlots: [1, 1.7, 2.7, 4.2, 6.2, 8.5],
   /** Each other home a species already has adds this much to its price, so variety pays. */
   sameAgain: 1,
   daysPerSeason: 15,
   seasons: 6,
   minFence: 9,
   maxFence: 36,
+  /** The same once great herds are learned. A family big enough to fill such a home is one, and draws this many more guests. */
+  greatFence: 48,
+  great: 20,
   tileCost: 1,
   /** Guests who fit on a tile of path by a fence, and on its special forms. */
   fits: { path: 3, boardwalk: 6, lookout: 9, tunnel: 12 },
@@ -23,6 +26,10 @@ export const BAL = {
   golden: 0.04,
   goldenParent: 0.16,
   goldenNest: 0.2,
+  /** Spare tiles that a shared home needs on top of the ground its animals want. */
+  elbow: 3,
+  /** Extra guests who come to see two kinds of friends together, once both are happy. */
+  bond: 5,
   /** Extra guests a golden animal draws. */
   goldenDraw: 8,
   growDays: 3,
@@ -43,8 +50,19 @@ export const BAL = {
   cardChance: [0, 0, 0.35, 0.6, 1],
   /** Coins and guests on a card, as a share of a normal day's guests, and the least they can be. */
   card: { coins: 0.5, minCoins: 10, guests: 0.3, minGuests: 4 },
+  /** Coins for the first picture of each moment in a zoo, as a share of a normal day's guests, and the least it can be. */
+  photo: { coins: 0.25, min: 10 },
+  /** How often there is something to photograph on each day since the last time. */
+  photoChance: [0.3, 0.5, 1],
+  photoFromDay: 3,
   score: { care: 1, baby: 3, species: 8, guestsPerPoint: 12 },
-  /** Season score that earns 3 stars. */
-  target: [95, 270, 600, 900, 1220, 1580],
-  starSteps: [0.35, 0.65, 1, 1.22, 1.5],
+  /** Season score that earns each star. The last two pull ahead in later seasons, when shared homes, toys and great herds set a careful zoo apart. */
+  stars: [
+    [33, 62, 95, 116, 142],
+    [95, 175, 275, 365, 465],
+    [210, 390, 620, 840, 1080],
+    [340, 640, 1020, 1430, 1850],
+    [500, 950, 1520, 2160, 2830],
+    [660, 1250, 1980, 2850, 3800],
+  ],
 }

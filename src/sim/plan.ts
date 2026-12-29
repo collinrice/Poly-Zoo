@@ -1,5 +1,5 @@
 /** Suggestions: where a new exhibit fits, which tiles to paint, and where a path should go. */
-import { fits, isSpecial, linkedPaths, needsOf, plazasOf, spread, suits, type Need } from './derive.ts'
+import { fits, isSpecial, kindsOf, linkedPaths, needsOf, plazasOf, spread, suits, type Need } from './derive.ts'
 import { GATE, GW, N4, PLOT, SLOTS, at, inGrid, slotTiles, xOf, yOf } from './grid.ts'
 import { BAL } from '../data/balance.ts'
 import type { Exhibit, Terrain, Zoo } from './types.ts'
@@ -9,6 +9,8 @@ export const rect = (x: number, y: number, w: number, h: number): number[] => {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (inGrid(x + i, y + j)) out.push(at(x + i, y + j))
   return out
 }
+/** Whose needs count in a home. */
+const wants = (e: Exhibit) => (e.animals.length ? kindsOf(e) : [e.species!])
 export const isOpen = (z: Zoo, t: number) => z.ground[t] >= 0 && !z.over[t] && !z.owner[t]
 
 interface WayRules { shut?: (t: number) => boolean; extra?: (t: number) => number; through?: (t: number) => number }
@@ -148,12 +150,12 @@ export function plazaSpot(z: Zoo, linked: Set<number>): number[] {
  */
 export function paintSpots(z: Zoo, e: Exhibit, paint: Terrain): number[] {
   if (!e.species) return []
-  const needs = needsOf(z, e, e.species), need = needs.find((n) => n.kind === paint)
+  const needs = needsOf(z, e, ...wants(e)), need = needs.find((n) => n.kind === paint)
   if (!need) return []
   const land = { ground: [...z.ground], over: z.over, owner: z.owner }, inside = new Set(e.tiles), out: number[] = []
   const special = (n: Need) => n.loved && n.known, dry = (t: number) => !z.over[t] || !!z.owner[t]
   const count = (n: Need) => e.tiles.filter((t) => land.ground[t] === n.kind && (!special(n) || suits(land, t, n.kind))).length
-  const soft = needs.find((n) => n.loved && n.kind < 3), shore = (t: number) => N4[t].some((n) => land.ground[n] === 3 && dry(n))
+  const softs = needs.filter((n) => n.loved && n.kind < 3), soft = softs.length > 0, isSoft = (t: number) => softs.some((n) => n.kind === land.ground[t]), shore = (t: number) => N4[t].some((n) => land.ground[n] === 3 && dry(n))
   /** Tiles that nothing else needs. Those of a paint nobody asked for go first. */
   const spare = () => {
     const extra = new Map(needs.map((n) => [n.kind, e.tiles.filter((t) => land.ground[t] === n.kind).length - n.want]))
@@ -164,7 +166,7 @@ export function paintSpots(z: Zoo, e: Exhibit, paint: Terrain): number[] {
       if (!extra.has(g)) return true
       if (extra.get(g)! <= 0) return false
       // Water that is the only shore for a neighbor stays, and so do trees and rocks that hold up a group, unless there is plenty.
-      if (g === 3 && soft && N4[t].some((n) => inside.has(n) && land.ground[n] === soft.kind && !N4[n].some((m) => m !== t && land.ground[m] === 3 && dry(m)))) return false
+      if (g === 3 && soft && N4[t].some((n) => inside.has(n) && isSoft(n) && !N4[n].some((m) => m !== t && land.ground[m] === 3 && dry(m)))) return false
       return !good.has(g) || !suits(land, t, g) || good.get(g)! > (g < 3 ? 0 : 2)
     })
   }
@@ -174,7 +176,7 @@ export function paintSpots(z: Zoo, e: Exhibit, paint: Terrain): number[] {
   const put = (t: number) => { land.ground[t] = paint; out.push(t) }
   const best = (list: number[], score: (t: number) => number) => list.reduce((a, b) => (score(b) > score(a) ? b : a))
   // Shore that a tile of water would open up for reeds, a beach or ice.
-  const opens = (t: number, free: Set<number>) => N4[t].filter((n) => inside.has(n) && (free.has(n) || land.ground[n] === soft!.kind) && !shore(n)).length
+  const opens = (t: number, free: Set<number>) => N4[t].filter((n) => inside.has(n) && (free.has(n) || isSoft(n)) && !shore(n)).length
   while (count(need) < need.want && out.length < e.tiles.length) {
     const free = spare(), open = new Set(free)
     if (!free.length) break
@@ -196,21 +198,37 @@ export function paintSpots(z: Zoo, e: Exhibit, paint: Terrain): number[] {
     }
   }
   // Reeds, a beach or ice with no shore left to grow on: one more tile of water helps.
-  if (paint === 3 && !out.length && soft && special(soft) && !soft.ok) {
+  if (paint === 3 && !out.length && softs.some((n) => special(n) && !n.ok)) {
     const free = spare(), open = new Set(free)
     if (!free.some(shore) && !e.tiles.some((t) => open.has(t) && shore(t)) && free.length) out.push(best(free, (t) => opens(t, open) + same(t) * 0.3 + plain(t)))
   }
   return out
 }
+/** In a tight home, a tree or a rock may stand alone where something else belongs. Then two tiles trade places, and this is the first half of it. */
+function trade(z: Zoo, e: Exhibit, needs: Need[]): { paint: Terrain; tiles: number[] } | null {
+  const score = (ground: number[]) => needs.reduce((n, k) => n + Math.min(k.want, e.tiles.filter((t) => ground[t] === k.kind && (!k.loved || !k.known || suits({ ...z, ground }, t, k.kind))).length), 0)
+  let most = score(z.ground), found: { paint: Terrain; tiles: number[] } | null = null
+  for (const n of needs) if (n.loved && n.known && !n.ok) for (const t of e.tiles) {
+    const was = z.ground[t] as Terrain
+    if (was === n.kind) continue
+    const ground = [...z.ground]
+    ground[t] = n.kind
+    // What was covered goes wherever the next suggestion would put it.
+    for (const u of paintSpots({ ...z, ground }, e, was)) ground[u] = was
+    const s = score(ground)
+    if (s > most) { most = s; found = { paint: n.kind, tiles: [t] } }
+  }
+  return found
+}
 /** The next paint that would help an exhibit, and where to put it. Null if paint cannot do more right now. */
 export function nextPaint(z: Zoo, e: Exhibit): { paint: Terrain; tiles: number[] } | null {
   if (!e.species) return null
-  const needs = needsOf(z, e, e.species), rank = (n: Need) => (n.kind === 3 ? 0 : n.loved ? 1 : 2)
+  const needs = needsOf(z, e, ...wants(e)), rank = (n: Need) => (n.kind === 3 ? 0 : n.loved ? 1 : 2)
   for (const n of [...needs].sort((a, b) => Number(a.basic) - Number(b.basic) || rank(a) - rank(b))) {
     const tiles = paintSpots(z, e, n.kind)
     if (tiles.length) return { paint: n.kind, tiles }
   }
-  return null
+  return trade(z, e, needs)
 }
 function biggestGroup(tiles: number[]): number[] {
   const left = new Set(tiles)

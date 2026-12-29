@@ -52,7 +52,8 @@ export class People {
   constructor(parent: THREE.Object3D, mat: THREE.Material, max: number) {
     for (const id of Object.keys(MODELS) as PartId[]) {
       const mesh = new THREE.InstancedMesh(merge(MODELS[id]()), mat, DOUBLE.includes(id) ? max * 2 : max)
-      mesh.castShadow = !['short', 'bun', 'arm'].includes(id)
+      // The head's own shadow is as wide as hair and caps.
+      mesh.castShadow = !['short', 'long', 'bun', 'cap', 'arm'].includes(id)
       mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false
       mesh.setColorAt(0, this.tint.set(W))
       parent.add(mesh)

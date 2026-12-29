@@ -45,4 +45,14 @@ describe('the daily report', () => {
     expect(story(['zebra', ['Miles', 'Ava']])).toMatchObject({ title: 'Miles and Ava were born!', text: 'Two baby zebras' })
     expect(story(['zebra', ['Miles', 'Ava']], ['otter', ['Leo', 'Mia', 'Zoe']])).toMatchObject({ title: '5 babies were born!', text: 'Miles, Ava, Leo and 2 more' })
   })
+  it('tells of a lantern evening even when babies were born, and names both kinds in a shared home', () => {
+    const z = run(newZoo(5), { type: 'openGates' }), done = run(z, { type: 'openGates' }), end = [{ type: 'score', care: 0, family: 0, crowd: 0 }, { type: 'dayEnd', guests: 40, income: 0 }] as const
+    const kid = (name: string) => ({ name, trait: 'shy' as const, golden: name === 'Goldie', after: null }), lights = { type: 'luck', kind: 'lanterns', amount: 12 } as const
+    const titles = (...names: string[]) => dayReport(z, done, [{ type: 'birth', ex: 1, species: 'zebra', kids: names.map(kid) }, lights, ...end]).stories.map((x) => x.title)
+    expect(titles('Miles')).toEqual(['What a lovely lantern night', 'Miles was born!'])
+    expect(titles('Goldie', 'Miles')).toEqual(['Goldie was born golden!', 'What a lovely lantern night'])
+    const one = (id: number) => [{ id, name: 'Pip', baby: 0, trait: 'shy' as const }]
+    const home = { ...done, exhibits: [{ id: 1, species: 'zebra', tiles: [], animals: one(1), nest: 0, greenDays: 0, friend: { species: 'emu', animals: one(2), nest: 0 } }] }
+    expect(dayReport(z, home, [{ type: 'guests', ex: 1, amount: 9 }, ...end]).stories.some((x) => x.title === 'Everyone loved the zebras and emus')).toBe(true)
+  })
 })

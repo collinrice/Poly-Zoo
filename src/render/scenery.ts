@@ -18,12 +18,18 @@ const TREES: Record<string, () => Part[]> = {
 const ROCK_COLORS: Record<string, [number, number]> = {
   home: [0x9b9a94, 0xb5b3ab], savanna: [0xb08a62, 0xc9a67a], rainforest: [0x7f8a83, 0x9aa59b], arctic: [0x9fb4c2, 0xe9f1f4], bamboo: [0x8d9199, 0xabafb5], wetlands: [0x8a8a7a, 0xa5a592], outback: [0xb5583a, 0xd0734e],
 }
+/** Stone differs only in color from land to land, so nearly all of it is drawn in one go. Snowy peaks have white tops and stay apart. */
+export type Stone = 'plain' | 'arctic'
+export const stoneOf = (b: BiomeId): Stone => (b === 'arctic' ? 'arctic' : 'plain')
+export const stoneColor = (b: BiomeId) => (b === 'arctic' ? 0xffffff : ROCK_COLORS[b][1])
+/** Plain stone is white here, a little darker for the big lump, and takes its color from the land. */
+const STONES: Record<Stone, [big: number, small: number, hole: number]> = { plain: [0xd7d7d7, 0xffffff, 0x403835], arctic: [...ROCK_COLORS.arctic, 0x2c2522] }
 const cache = new Map<string, THREE.BufferGeometry>()
 const memo = (key: string, make: () => Part[]) => { let g = cache.get(key); if (!g) cache.set(key, (g = merge(make()))); return g }
 
 export const treeGeometry = (b: BiomeId) => memo(`tree-${b}`, TREES[b])
-export const rockGeometry = (b: BiomeId) => memo(`rock-${b}`, () => {
-  const [a, c] = ROCK_COLORS[b]
+export const rockGeometry = (k: Stone) => memo(`rock-${k}`, () => {
+  const [a, c] = STONES[k]
   return [ball(a, 0.27, -0.05, 0.13, 0.03, [1.1, 0.85, 1], 0, [0.3, 0.4, 0]), ball(c, 0.17, 0.2, 0.09, -0.13, [1, 0.9, 1], 0, [0.8, 0, 0.3]), ball(c, 0.13, 0.13, 0.07, 0.24, [1, 0.8, 1], 0)]
 })
 export const tuftGeometry = () => memo('tuft', () => [cone(0xffffff, 0.035, 0.15, 0, 0.07, 0, [0, 0, 0.15], 4), cone(0xffffff, 0.03, 0.12, 0.05, 0.05, 0.03, [0, 0, -0.35], 4), cone(0xffffff, 0.03, 0.1, -0.05, 0.05, -0.02, [0, 0, 0.5], 4)])
@@ -35,9 +41,9 @@ export const beachGeometry = () => memo('beach', () => [
   ...[0, 1, 2, 3, 4].map((i) => box(0xf08a6a, 0.055, 0.035, 0.17, -0.2 + Math.sin(i * 1.2566) * 0.07, 0, -0.16 + Math.cos(i * 1.2566) * 0.07, [0, i * 1.2566, 0], 0.5)),
   cone(0xfff6ea, 0.085, 0.12, 0.24, 0.05, 0.06, [0.5, 0, 0.6], 6), ball(0xf3cfd4, 0.06, 0.08, 0.03, 0.3, [1.2, 0.6, 1]), ball(0xd9c09a, 0.05, 0.32, 0.02, -0.3, [1.2, 0.6, 1]), tube(0xb08d62, 0.035, 0.045, 0.42, -0.22, 0.04, 0.24, [0, 0.5, Math.PI / 2], 5)])
 export const iceGeometry = () => memo('ice', () => [box(0xd6f1fb, 0.9, 0.09, 0.9, 0, 0, 0, undefined, 0.92), box(0xf7fdff, 0.34, 0.16, 0.28, -0.2, 0.06, -0.22, [0, 0.4, 0], 0.7), box(0xa9dff2, 0.2, 0.26, 0.2, 0.26, 0.06, 0.2, [0, 0.8, 0], 0.55), box(0xe9f8fd, 0.13, 0.13, 0.13, 0.06, 0.06, 0.32, [0, 0.2, 0], 0.6), box(0xffffff, 0.4, 0.005, 0.035, 0.12, 0.092, -0.06, [0, 0.7, 0])])
-export const denGeometry = (b: BiomeId) => memo(`den-${b}`, () => { const [a, c] = ROCK_COLORS[b]; return [
+export const denGeometry = (k: Stone) => memo(`den-${k}`, () => { const [a, c, hole] = STONES[k]; return [
   ball(a, 0.42, -0.04, 0.26, -0.06, [1.15, 1, 0.95], 0, [0.3, 0.4, 0]), ball(c, 0.27, 0.26, 0.3, -0.16, [1, 1.1, 1], 0, [0.8, 0, 0.3]), ball(c, 0.23, -0.26, 0.52, -0.12, [1.1, 0.8, 1], 0, [0.2, 0.7, 0]),
-  ball(0x2c2522, 0.17, 0.08, 0.13, 0.27, [1, 1.05, 0.7], 1), ball(a, 0.12, 0.36, 0.07, 0.26, [1, 0.8, 1], 0), ball(c, 0.1, -0.32, 0.06, 0.32, [1, 0.8, 1], 0)] })
+  ball(hole, 0.17, 0.08, 0.13, 0.27, [1, 1.05, 0.7], 1), ball(a, 0.12, 0.36, 0.07, 0.26, [1, 0.8, 1], 0), ball(c, 0.1, -0.32, 0.06, 0.32, [1, 0.8, 1], 0)] })
 export const underGeometry = () => memo('under', () => [ball(0x3f7a35, 0.12, -0.3, 0.07, 0.26, [1.2, 0.8, 1]), ball(0x5f9a45, 0.1, 0.3, 0.06, 0.3, [1.2, 0.8, 1]), ball(0x4a8a3c, 0.1, 0.32, 0.06, -0.24, [1, 0.9, 1]), tube(0xf6efe0, 0.02, 0.025, 0.09, 0.08, 0.045, 0.36, undefined, 5), cone(0xe2543f, 0.06, 0.06, 0.08, 0.11, 0.36, undefined, 6)])
 
 const wheel = (x: number, z: number, r = 0.1) => tube(0x4a3a34, r, r, 0.07, x, r, z, [Math.PI / 2, 0, 0], 8)
@@ -85,6 +91,40 @@ export const postGeometry = () => memo('post', () => [tube(0x6b4226, 0.022, 0.03
 /** A paper lantern hanging from the origin. Its own light, so it takes no shading. */
 export const lanternGeometry = () => memo('lantern', () => [
   box(0x7a4a26, 0.12, 0.035, 0.12, 0, -0.06, 0), tube(0xffd98a, 0.125, 0.09, 0.07, 0, -0.095, 0, undefined, 8), tube(0xffe9b8, 0.125, 0.125, 0.07, 0, -0.165, 0, undefined, 8), tube(0xffd98a, 0.09, 0.125, 0.07, 0, -0.235, 0, undefined, 8), box(0x7a4a26, 0.12, 0.03, 0.12, 0, -0.3, 0)])
+/* ---------- toys and great herds ---------- */
+/** A striped beach ball around the origin. */
+export const beachBallGeometry = () => memo('beachball', () => [tint(ball(0xffffff, 0.19, 0, 0, 0, undefined, 2), (x, y, z) => (Math.abs(y) > 0.165 ? 0xffffff : [0xe9584f, 0xfffaf0, 0x3f9ec4, 0xfffaf0, 0xffc936, 0xfffaf0][Math.floor((Math.atan2(z, x) / Math.PI + 1) * 3) % 6]))])
+/** Where a slide starts and ends, measured along +x from the middle of its tile. */
+export const SLIDE = { top: [-0.3, 0.72], end: [0.6, 0.1] } as const
+/** A playground slide that runs down toward +x, with its ladder at the back. */
+export const slideGeometry = () => memo('slide', () => {
+  const [tx, ty] = SLIDE.top, [ex, ey] = SLIDE.end, len = Math.hypot(ex - tx, ty - ey), a = -Math.atan2(ty - ey, ex - tx), x = (tx + ex) / 2, y = (ty + ey) / 2
+  return [
+    box(0xffc936, len, 0.05, 0.36, x, y - 0.06, 0, [0, 0, a]), ...[-0.2, 0.2].map((z) => box(0xe9584f, len + 0.04, 0.15, 0.05, x, y - 0.06, z, [0, 0, a])),
+    box(0xffc936, 0.24, 0.05, 0.4, tx - 0.06, ty - 0.05, 0), ...[-0.2, 0.2].flatMap((z) => [box(0x3f9ec4, 0.055, ty + 0.3, 0.055, tx + 0.04, 0, z), box(0x3f9ec4, 0.055, ty + 0.3, 0.055, tx - 0.17, 0, z), box(0x3f9ec4, 0.27, 0.05, 0.05, tx - 0.065, ty + 0.26, z)]),
+    ...[0.14, 0.3, 0.46, 0.6].map((h) => box(0xfffaf0, 0.05, 0.045, 0.4, tx - 0.17, h, 0)), box(0x3f9ec4, 0.055, ey + 0.02, 0.36, ex - 0.06, 0, 0)]
+})
+/** A rocky waterfall that pours toward +x into a small pool. */
+export const fallsGeometry = () => memo('falls', () => [
+  tube(0x8d8a80, 0.46, 0.5, 0.07, 0.2, 0.02, 0, undefined, 9), tube(0x6cc4e4, 0.38, 0.38, 0.03, 0.22, 0.06, 0, undefined, 9),
+  ball(0x9b9a94, 0.33, -0.2, 0.2, 0.05, [1.05, 1.05, 1.15], 0, [0.3, 0.4, 0]), ball(0xb5b3ab, 0.27, -0.16, 0.5, -0.12, [1.1, 1, 1.1], 0, [0.9, 0.2, 0.3]), ball(0x8d8a80, 0.24, -0.24, 0.68, 0.08, [1.1, 0.9, 1.1], 0, [0.2, 0.8, 0.1]), ball(0xb5b3ab, 0.17, -0.02, 0.18, 0.32, [1, 1, 1], 0, [0.5, 0, 0.3]), ball(0x9b9a94, 0.18, -0.04, 0.16, -0.33, [1, 1, 1], 0, [0.2, 0.6, 0.3]),
+  ball(0x67a848, 0.13, -0.3, 0.87, -0.06, [1.3, 0.6, 1.2], 0), ball(0x5f9440, 0.09, -0.06, 0.36, 0.33, [1.2, 0.6, 1.1], 0),
+  box(0x8fd8f0, 0.26, 0.05, 0.3, -0.03, 0.8, 0), box(0x6cc4e4, 0.05, 0.78, 0.3, 0.09, 0.05, 0), ...[-0.09, 0.03, 0.1].map((z, i) => box(0xe4f7fd, 0.02, 0.6 - i * 0.09, 0.035, 0.12, 0.12 + i * 0.05, z)),
+  ...[-0.14, 0, 0.14].map((z, i) => ball(0xffffff, 0.07 + (i % 2) * 0.02, 0.15, 0.09, z, [1, 0.7, 1], 0))])
+/** What the statue of a great herd stands on. */
+export const plinthGeometry = () => memo('plinth', () => [
+  box(0xa29d8e, 0.92, 0.1, 0.92), box(0xc4bfae, 0.8, 0.2, 0.8, 0, 0.1, 0, undefined, 0.92), box(0xa29d8e, 0.82, 0.06, 0.82, 0, 0.3, 0),
+  box(0xffc936, 0.03, 0.12, 0.34, 0.385, 0.13, 0), box(0xffc936, 0.34, 0.12, 0.03, 0, 0.13, 0.385)])
+/** How high the statue stands on it. */
+export const PLINTH = 0.36
+/** Where the season's poster hangs, as seen from +z: its frame, and the size of the paper. */
+export const POSTER = { w: 1.02, h: 1.3, y: 0.5 } as const
+export const easelGeometry = () => memo('easel', () => {
+  const { w, h, y } = POSTER, bar = (bw: number, bh: number, x: number, at: number) => box(0x8a5a34, bw, bh, 0.1, x, at, 0)
+  return [box(0x6b4226, w, h, 0.05, 0, y, -0.02), bar(w + 0.16, 0.09, 0, y - 0.07), bar(w + 0.16, 0.09, 0, y + h - 0.02), bar(0.09, h, -w / 2 - 0.035, y), bar(0.09, h, w / 2 + 0.035, y),
+    ...[-0.36, 0.36].flatMap((x) => [box(0x8a5a34, 0.1, y + 0.02, 0.1, x, 0, -0.02), box(0xcbb28a, 0.2, 0.08, 0.24, x, 0, 0)]), cone(0xffc936, 0.09, 0.14, 0, y + h + 0.13, 0, undefined, 4)]
+})
+
 /** The tour bus, nose toward +x. */
 export const busGeometry = () => memo('bus', () => [
   box(0xf7c43c, 2.3, 0.44, 0.78, 0, 0.14, 0), box(0x4a8fb0, 2.16, 0.3, 0.74, 0, 0.58, 0), box(0xfbf6e9, 2.3, 0.1, 0.8, 0, 0.88, 0),
@@ -115,9 +155,10 @@ export function glowGeometry(): THREE.BufferGeometry {
   return g.setAttribute('color', new THREE.BufferAttribute(c, 3))
 }
 
-/** Little signs that rise from an animal: a heart, a sleepy Z and a golden sparkle. Flat, and turned to the camera by the caller. */
-export const EMOTES: Record<'heart' | 'zzz' | 'spark', () => THREE.BufferGeometry> = {
+/** Little signs that rise from an animal: a heart, a sleepy Z and a golden sparkle, and a splash of water. Flat, and turned to the camera by the caller. */
+export const EMOTES: Record<'heart' | 'zzz' | 'spark' | 'drop', () => THREE.BufferGeometry> = {
   heart: () => merge([ball(0xff5f8f, 0.085, -0.06, 0.05, 0, [1, 1, 0.7]), ball(0xff5f8f, 0.085, 0.06, 0.05, 0, [1, 1, 0.7]), cone(0xff5f8f, 0.135, 0.18, 0, -0.06, 0, [Math.PI, Math.PI / 4, 0], 4)]),
+  drop: () => merge([ball(0xaee6f7, 0.045, 0, 0, 0, [1, 1.15, 1], 0)]),
   zzz: () => merge([box(0xffffff, 0.2, 0.045, 0.05, 0, 0.075, 0), box(0xffffff, 0.2, 0.045, 0.05, 0, -0.105, 0), box(0xffffff, 0.23, 0.045, 0.05, 0.015, -0.03, 0, [0, 0, 0.75])]),
   spark: () => merge([cone(0xfff2a8, 0.045, 0.13, 0, 0.065, 0, undefined, 4), cone(0xfff2a8, 0.045, 0.13, 0, -0.065, 0, [Math.PI, 0, 0], 4), cone(0xffd84f, 0.045, 0.13, 0.065, 0, 0, [0, 0, -Math.PI / 2], 4), cone(0xffd84f, 0.045, 0.13, -0.065, 0, 0, [0, 0, Math.PI / 2], 4)]),
 }

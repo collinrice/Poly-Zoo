@@ -1,6 +1,6 @@
 /** Things that float over the board: exhibit tags with their guests, and number popups. */
 import { SPECIES_BY_ID } from '../data/species.ts'
-import type { Derived } from '../sim/derive.ts'
+import { kindsOf, type Derived } from '../sim/derive.ts'
 import { xOf, yOf } from '../sim/grid.ts'
 import type { Zoo } from '../sim/types.ts'
 import { reducedMotion, type Stage } from '../render/stage.ts'
@@ -22,6 +22,8 @@ export class Overlay {
   private grip = document.createElement('div')
   private gripAt: [number, number] | null = null
   private hand = document.createElement('div')
+  /** From far away, friends shrink into the corner of a tag. */
+  private far = false
   private point: (() => [number, number][] | null) | null = null
   private badges = new Map<number, { el: HTMLElement; at: Anchor; html: string; w: number; h: number }>()
   private pops: Pop[] = []
@@ -31,8 +33,16 @@ export class Overlay {
     this.root = root; this.stage = stage
     this.grip.className = 'grip'; this.grip.innerHTML = icon('stretch'); this.grip.hidden = true
     this.hand.className = 'hand'; this.hand.innerHTML = icon('hand'); this.hand.hidden = true
-    root.append(this.grip); root.after(this.hand)
+    this.lens.className = 'lens'; this.lens.innerHTML = `<span>${icon('camera')}</span>`; this.lens.hidden = true
+    root.append(this.grip, this.lens); root.after(this.hand)
   }
+  private lens = document.createElement('div')
+  private lensAt: Anchor | null = null
+  /** A camera floats over a home where something special is going on. */
+  /** Called whenever the camera bubble is placed. */
+  onMove = () => {}
+  setCamera(at: Anchor | null) { this.lensAt = at; this.lens.hidden = !at; this.place() }
+  cameraPoint(): [number, number] | null { if (!this.lensAt) return null; const [x, y] = this.stage.screen(...this.lensAt); return [Math.min(innerWidth - 36, Math.max(36, x)), Math.max(this.stage.top + 36, y - 44)] }
   setGrip(at: [number, number] | null) { this.gripAt = at; this.grip.hidden = !at; this.place() }
   /** Screen point of the grip, just outside the corner so a thumb does not hide it. */
   gripPoint(): [number, number] | null { if (!this.gripAt) return null; const [x, y] = this.stage.screen(this.gripAt[0], 0, this.gripAt[1]); return [x, y + 14] }
@@ -59,14 +69,14 @@ export class Overlay {
       let b = this.badges.get(e.id)
       if (!b) {
         const el = document.createElement('div')
-        el.className = 'badge'
+        el.className = `badge ${this.far ? 'far' : ''}`
         this.root.append(el)
         this.badges.set(e.id, (b = { el, at: [0, 0, 0], html: '', w: 0, h: 0 }))
       }
       b.at = exhibitAnchor(e.tiles)
       // The tag says who lives there and how many guests they draw. A sign means more path would help.
       const flag = i.face !== 'none' && i.guests < i.draw ? icon('noPath', 'flag') : ''
-      const html = i.face === 'none' ? faceIcon('none') : `${i.face === 'green' ? '' : faceIcon(i.face)}<img src="${thumb(e.species!)}" alt="${SPECIES_BY_ID[e.species!].name}"><b>${i.guests}</b>${flag}`
+      const html = i.face === 'none' ? faceIcon('none') : `${i.face === 'green' ? '' : faceIcon(i.face)}${kindsOf(e).map((id) => `<img src="${thumb(id)}" alt="${SPECIES_BY_ID[id].name}">`).join('')}<b>${i.guests}</b>${i.families.some((f) => f.great) ? icon('statue', 'proud') : ''}${flag}`
       if (html !== b.html) { b.el.innerHTML = html; if (b.html) { b.el.classList.remove('bump'); void b.el.offsetWidth; b.el.classList.add('bump') } b.html = html; b.w = b.el.offsetWidth + 7; b.h = b.el.offsetHeight + 7 }
       b.el.dataset.face = i.face !== 'none' && !i.guests ? 'zero' : i.face
       b.el.classList.toggle('on', e.id === selected)
@@ -93,10 +103,16 @@ export class Overlay {
   place() {
     const grip = this.gripPoint()
     if (grip) this.grip.style.transform = `translate(${grip[0].toFixed(1)}px,${grip[1].toFixed(1)}px)`
+    const lens = this.cameraPoint()
+    if (lens) { this.lens.style.transform = `translate(${lens[0].toFixed(1)}px,${lens[1].toFixed(1)}px)`; this.onMove() }
     this.moveHand(performance.now())
     const s = this.stage, now = performance.now()
     const scale = Math.min(1, Math.max(0.62, s.zoom / 46))
     const far = s.zoom < 34, size = Math.min(1, Math.max(0.6, s.zoom / 34))
+    if (far !== this.far) {
+      this.far = far
+      for (const b of this.badges.values()) { b.el.classList.toggle('far', far); b.w = b.el.offsetWidth + 7; b.h = b.el.offsetHeight + 7 }
+    }
     const tags = [...this.badges.values()].map((b) => { const [x, y] = s.screen(...b.at); return { b, x, y } })
     // In a crowded zoo, tags that would cover each other step apart, sideways first: the zoo is tall and narrow.
     for (let round = 0, touching = true; touching && round < 60; round++) { touching = false; for (let i = 0; i < tags.length; i++) for (let j = 0; j < i; j++) {
@@ -108,7 +124,6 @@ export class Overlay {
     if (far) for (const t of tags) { const half = (t.b.w * scale) / 2; t.x = Math.min(innerWidth - half, Math.max(half, t.x)) }
     for (const { b, x, y } of tags) {
       b.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${scale.toFixed(3)})`
-      b.el.classList.toggle('far', far)
     }
     this.pops = this.pops.filter((p) => {
       if (now > p.dies) { p.el.remove(); return false }

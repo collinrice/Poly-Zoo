@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { SHOTS, check, phone } from './lib.mjs'
 const t = await phone(process.argv[2], process.argv[3] ?? 'iphone'), { p, act } = t, zoo = JSON.parse(readFileSync(`${SHOTS}zoos/s2d9.json`))
 zoo.morning = null; zoo.coins = 700; zoo.research = zoo.research.filter((r) => !['reeds', 'beach', 'ice', 'deep', 'forest', 'den'].includes(r))
-await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love'] }); await t.open(zoo)
+await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great'] }); await t.open(zoo)
 const faces = () => p.evaluate(() => Object.fromEntries(game.d.list.map((i) => [i.id, i.face])))
 const plain = await faces()
 check(!Object.values(plain).includes('red') && Object.values(plain).includes('yellow'), `without habitats these homes are comfy at best: ${Object.values(plain).join(' ')}`)

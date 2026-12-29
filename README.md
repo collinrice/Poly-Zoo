@@ -8,6 +8,16 @@ A one-thumb, low-poly zoo game for phones. Fence homes of any shape, paint what 
 
 **The other upgrades grow out of things you already do.** Paths open into plazas, end in lookouts, cross water on boardwalks and run through homes in glass tunnels, and for some coins they are hung with lanterns for an evening. Happy homes get nests, grown-up kids start homes of their own, and some of those who move away write home about an animal you have never met.
 
+**Friends can share a home.** Once you learn Shared Homes, a happy family can invite a second kind that it gets along with, such as giraffes with zebras. The two share the ground and the space, each keeps a face of its own, and once both are happy a few extra guests come to see them together. Who gets along with whom is in `src/data/friends.ts`, and in the album.
+
+**Families can grow into great herds.** After you learn Great Herds, fences go up to 48 tiles. A family that fills one gets a statue in the middle of its home and draws 20 more guests a day.
+
+**Homes can have a toy:** a ball, a slide or a waterfall. Happy animals play with it, and that earns extra Care points each day.
+
+**Each new season has a poster.** You choose one of two, such as Year of the Water or Baby Boom, and whatever it shows earns double points until the season ends.
+
+**Some days have a moment worth a photo.** A camera appears over an animal while guests visit, and one tap takes the picture. The first of each kind in a zoo pays a few coins. All 18 kinds have a place in the album, and you can share them from there. Missing one costs nothing.
+
 **Three things decide how many guests an exhibit draws:** its animals, their home, and the path beside it. A home that misses something draws a quarter of the crowd, a comfy one half, and one with the habitat they love all of it, and babies. The number on its tag is the result, and tapping it inside an exhibit shows the sum. Golden animals draw eight more guests.
 
 **Every animal has a personality** that shows in how it moves. Babies often take after a parent, and a few are born golden. Traits never change the numbers.
