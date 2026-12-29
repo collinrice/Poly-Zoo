@@ -13,8 +13,8 @@ import { fans, worth } from './explain.ts'
 import { icon } from './icons.ts'
 
 type Point = [number, number]
-const ANGLE: Record<ArmId, number> = { habitat: -90, family: 150, crowd: 30 }
-const ARM: Record<ArmId, [string, string]> = { habitat: ['brush', 'Paint'], family: ['heart', 'Family'], crowd: ['guest', 'Crowd'] }
+const ANGLE: Record<ArmId, number> = { habitat: -90, family: 150, paths: 30 }
+const ARM: Record<ArmId, [string, string]> = { habitat: ['brush', 'Paint'], family: ['heart', 'Family'], paths: ['path', 'Paths'] }
 /** How far each step lies from the hub, and how far its choices fan out. The map is squeezed sideways to suit a tall phone. */
 const REACH = [158, 345, 515], FAN = [0, 38, 52], SQUEEZE = 0.82
 const CLOSE = 1.06, MAX = 1.7
@@ -134,12 +134,16 @@ export class TreeMap {
     put('top', `<h2>Research</h2><span class="stat coins">${icon('coin')}<span><b>${z.coins}</b></span></span>`)
     const n = RESEARCH_BY_ID[id], s = canResearch(z, id), cost = researchCost(z, id), poor = cost > z.coins, home = HABITAT_BY_ID[id]
     const now = worth(z, g.d, id), gain = now ? `<p class="worth">${icon('paw')}<span>${cap(now)}${now.startsWith('your') ? '' : ' in your zoo'}</span></p>` : ''
-    const go = home && g.sprouts.includes(home.paint) ? `<button class="open" data-act="close">${icon(n.icon)}<span>See it grow</span></button>` : s === 'owned' ? `<span class="open have">${icon('check')}<span>Yours</span></span>` : s === 'locked' ? `<button class="open off" data-act="research:${id}">${icon('lock')}<span>Locked</span></button>`
+    // Whatever was just learned is one tap away from being used.
+    const go = g.sprouts.includes(id) ? `<button class="open" data-act="${home ? 'close' : `try:${id}`}">${icon(n.icon)}<span>${home ? 'See it grow' : TRY[id]}</span></button>` : s === 'owned' ? `<span class="open have">${icon('check')}<span>Yours</span></span>` : s === 'locked' ? `<button class="open off" data-act="research:${id}">${icon('lock')}<span>Locked</span></button>`
       : `<button class="open ${poor ? 'off' : ''}" data-act="research:${id}"><span>Get it</span>${price(cost, z)}</button>`
     put('bar', `<div class="info ${n.arm}">${icon(n.icon)}<div><p class="named"><b>${n.name}</b>${home ? `<span class="fans">${lovers(z, id).map(([s, here]) => `<img src="${thumb(s)}" class="${here ? '' : 'away'}" alt="">`).join('')}</span>` : ''}</p><p>${n.text}</p>${gain}${s === 'locked' ? `<p class="after">${icon('lock')}Opens after ${RESEARCH_BY_ID[n.from!].name}</p>` : s === 'ready' && poor ? `<p class="after">${icon('coin')}${cost - z.coins} more coins to go</p>` : ''}</div></div>
       <div class="main"><button class="round" data-act="close">${icon('back')}<span>Zoo</span></button><button class="round" data-act="treeZoom">${icon(this.zoomedIn ? 'zoomOut' : 'zoomIn')}<span>${this.zoomedIn ? 'See all' : 'Closer'}</span></button>${go}</div>`)
   }
 }
+
+/** What the button says after learning something else than a habitat. */
+const TRY: Record<string, string> = { plaza: 'Make one', lookout: 'See them', boardwalk: 'See them', tunnel: 'Try it', lanterns: 'Hang them', nest: 'See the nests', move: 'Try it', pals: 'Good to know', twins: 'How sweet', golden: 'How lucky' }
 
 /** Who loves a habitat, starting with those whose land you have. */
 const lovers = (z: Zoo, id: string): [string, boolean][] => SPECIES.filter((s) => s.loves.includes(HABITAT_BY_ID[id].paint) && s.biome !== 'secret').map((s): [string, boolean] => [s.id, available(z, s)]).sort((a, b) => Number(b[1]) - Number(a[1]))

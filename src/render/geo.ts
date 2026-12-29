@@ -33,4 +33,14 @@ export const cone = (color: number, r: number, h: number, x: number, y: number, 
 export const tube = (color: number, r1: number, r2: number, h: number, x: number, y: number, z: number, rot?: V3, seg = 6) =>
   finish(new THREE.CylinderGeometry(r1, r2, h, seg), color, [x, y, z], rot)
 
+/** Colors each facet by where its middle lies. */
+export function tint(g: Part, color: (x: number, y: number, z: number) => number): Part {
+  const p = g.attributes.position, a = g.attributes.color, c = new THREE.Color()
+  for (let i = 0; i < p.count; i += 3) {
+    const mid = (get: (k: number) => number) => (get(i) + get(i + 1) + get(i + 2)) / 3
+    c.set(color(mid((k) => p.getX(k)), mid((k) => p.getY(k)), mid((k) => p.getZ(k))))
+    for (let k = i; k < i + 3; k++) a.setXYZ(k, c.r, c.g, c.b)
+  }
+  return g
+}
 export const merge = (parts: Part[]): THREE.BufferGeometry => mergeGeometries(parts)!

@@ -6,10 +6,10 @@ import { HABITATS } from '../src/data/habitats.ts'
 import { RESEARCH } from '../src/data/research.ts'
 import { SPECIES } from '../src/data/species.ts'
 import { TRAIT_IDS, traitFor } from '../src/data/traits.ts'
-import { derive, isSpecial } from '../src/sim/derive.ts'
+import { derive, hasNest, isSpecial, mover, plazasWanted, wayOf } from '../src/sim/derive.ts'
 import { GATE, GW, at, slotTiles } from '../src/sim/grid.ts'
 import { mainPart } from '../src/sim/plan.ts'
-import { babyChance, newZoo, priceOf, reduce, researchCost, starsFor, starTargets } from '../src/sim/reduce.ts'
+import { babyChance, faraway, lanternCost, lanternGuests, newZoo, priceOf, reduce, researchCost, starsFor, starTargets } from '../src/sim/reduce.ts'
 import type { Action, Event, Invite, Terrain, Zoo } from '../src/sim/types.ts'
 
 /** A flat, rich zoo so each rule can be tested alone. */
@@ -113,9 +113,9 @@ describe('homes', () => {
 describe('paths and guests', () => {
   it('counts connected viewing spots and caps guests', () => {
     const z = zebras()
-    expect(info(z)).toMatchObject({ spots: 3, draw: 5, guests: 5, spotsWanted: 2 })
+    expect(info(z)).toMatchObject({ spots: 3, draw: 5, guests: 5, room: 9, spotsWanted: 3 })
     const one = run(z, { type: 'erase', tiles: [at(41, 33), at(41, 34)] })
-    expect(info(one)).toMatchObject({ spots: 1, guests: 3 })
+    expect(info(one)).toMatchObject({ spots: 1, guests: 3, room: 3, spotsWanted: 2 })
   })
   it('ignores paths cut off from the gate', () => {
     const z = run(zebras(), { type: 'erase', tiles: [at(41, 34)] })
@@ -157,11 +157,17 @@ describe('babies', () => {
     for (let i = 0; i < 3; i++) g = run(g, { type: 'openGates' })
     expect(info(g)).toMatchObject({ babies: 0, adults: 3 })
   })
-  it('pause when there is no room', () => {
+  it('need no room of their own, and stop once grown-ups fill the home', () => {
     let z = zebras(flat(), 3)
-    expect(info(z)).toMatchObject({ full: true, canBreed: false })
-    for (let i = 0; i < 6; i++) z = run(z, { type: 'openGates' })
-    expect(z.exhibits[0].animals).toHaveLength(3)
+    expect(info(z)).toMatchObject({ full: false, canBreed: true })
+    expect(why(z, { type: 'adopt', ex: 1, species: 'zebra' })).toMatch(/bigger/)
+    for (let i = 0; i < 12; i++) z = run(z, { type: 'openGates' })
+    expect(z.exhibits[0].animals).toHaveLength(4)
+    expect(info(z)).toMatchObject({ adults: 4, babies: 0, full: true, canBreed: false })
+  })
+  it('come one at a time to each pair', () => {
+    const z = zebras(), one = structuredClone(z); one.exhibits[0].animals.push({ id: 90, name: 'Pip', baby: 2, trait: 'shy' })
+    expect([info(z).canBreed, info(one).canBreed]).toEqual([true, false])
   })
 })
 
@@ -181,7 +187,7 @@ describe('research', () => {
   })
   it('branches: one upgrade opens three choices, and one of those leads on', () => {
     const z = { ...flat(), coins: 9999, day: 3 }
-    for (const arm of ['family', 'crowd']) {
+    for (const arm of ['family', 'paths']) {
       const [root, ...rest] = RESEARCH.filter((n) => n.arm === arm), kids = rest.filter((n) => n.from === root.id), last = rest.find((n) => n.from !== root.id)!
       expect([root.from, kids.length, rest.length]).toEqual([null, 3, 4])
       const open = run(z, { type: 'research', id: root.id })
@@ -198,62 +204,142 @@ describe('research', () => {
       expect(spent).toEqual(BAL.habitatCost); expect([...spent].sort((a, b) => a - b)).toEqual(spent)
     }
   })
-  it('speaks one language per arm', () => {
-    for (const [arm, word] of [['family', 'Babies'], ['crowd', 'Guests']]) for (const n of RESEARCH.filter((x) => x.arm === arm)) expect(n.text.startsWith(word), n.id).toBe(true)
+  it('says where habitats grow in the same words', () => {
     for (const n of RESEARCH.filter((x) => x.arm === 'habitat')) expect(n.text.endsWith('everywhere in your zoo.'), n.id).toBe(true)
   })
-  it('lets babies wait for their own room', () => {
-    const z = zebras(flat(), 3), ex = z.exhibits[0].id
-    expect(why(z, { type: 'adopt', ex, species: 'zebra' })).toMatch(/bigger/)
-    const born = structuredClone(z); born.exhibits[0].animals[2].baby = 2
-    expect(info(born).full).toBe(true)
-    expect(info(with_(born, 'little')).canBreed).toBe(true)
-  })
-  it('changes what an exhibit draws in only two ways', () => {
-    const born = zebras(flat(), 3), all = RESEARCH.map((n) => n.id); born.exhibits[0].animals[2].baby = 2
-    expect(info(with_(born, ...all.filter((id) => id !== 'fever'))).draw).toBe(info(born).draw)
-    expect(info(with_(born, 'fever')).draw - info(born).draw).toBe(6)
-    const one = run(zebras(), { type: 'erase', tiles: [at(41, 33), at(41, 34)] })
-    expect([info(one).guests, info(with_(one, 'wide')).guests]).toEqual([3, 5])
-  })
-  it('babies come sooner with nests, in pairs with twins, and with presents', () => {
-    const z = flat()
-    expect(babyChance(z, 1)).toBe(0)
-    expect(babyChance(with_(z, 'nests'), 1)).toBeGreaterThan(0)
-    let pairs = 0
-    for (let i = 0; i < 200; i++) {
-      const s = { ...with_(structuredClone(zebras()), 'twins', 'gifts'), rng: i * 7919 }; s.exhibits[0].nest = 5
-      const r = reduce(s, { type: 'openGates' }); if (!r.ok) throw new Error(r.why)
-      const b = r.events.find((e) => e.type === 'birth')!, n = b.kids.length
-      if (n === 2) pairs++
-      expect(b.gifts).toBeGreaterThanOrEqual(BAL.gift * n); expect(b.gifts).toBeLessThanOrEqual((BAL.gift + BAL.giftMore) * n)
-      expect(r.state.coins - s.coins).toBe(5 + b.gifts)
-    }
-    expect(pairs / 200).toBeGreaterThan(0.2); expect(pairs / 200).toBeLessThan(0.4)
-  })
-  it('luck comes about as often as promised, and every guest and coin adds up', { timeout: 30_000 }, () => {
-    const base = zebras(), days = 800
-    const rate = (own: string[], kind: string) => {
-      let hits = 0, sum = 0
-      for (let i = 0; i < days; i++) {
-        const s = { ...with_(base, ...own), rng: i * 104729 }, r = reduce(s, { type: 'openGates' })
-        if (!r.ok) throw new Error(r.why)
-        const luck = r.events.filter((e) => e.type === 'luck'), of = (...k: string[]) => luck.filter((e) => k.includes(e.kind)).reduce((n, e) => n + e.amount, 0)
-        const came = 5 + of('friends', 'bus'), end = r.events.find((e) => e.type === 'dayEnd')!
-        expect([end.guests, r.state.score.crowd, r.state.lastGuests]).toEqual([came, came, 5])
-        expect(r.state.coins - s.coins).toBe(came + of('snack', 'toy'))
-        if (of(kind)) { hits++; sum += of(kind) }
-      }
-      return [hits / days, sum / days]
-    }
-    const near = (x: number, want: number) => { expect(x).toBeGreaterThan(want * 0.8); expect(x).toBeLessThan(want * 1.2) }
-    near(rate(['friends', 'bus'], 'bus')[0], BAL.luck.bus)
-    near(rate(['snacks'], 'snack')[1], 5 * BAL.luck.snack)
-    near(rate(['toys'], 'toy')[1], 5 * BAL.luck.toy * BAL.luck.toyCoins)
-    near(rate(['friends'], 'friends')[1], 5 * BAL.luck.friend)
+  it('changes how many guests a home draws only through habitats, and how many fit only through paths', () => {
+    const z = zebras(flat(), 3), others = RESEARCH.filter((n) => n.arm !== 'habitat').map((n) => n.id)
+    expect(info(with_(z, ...others)).draw).toBe(info(z).draw)
+    expect(info(with_(z, ...RESEARCH.filter((n) => n.arm !== 'paths').map((n) => n.id))).room).toBe(info(z).room)
   })
   it('never fills the bus when nobody can come', () => {
     for (let i = 0; i < 60; i++) { const r = reduce({ ...with_(flat(), ...RESEARCH.map((n) => n.id)), rng: i }, { type: 'openGates' }); expect(r.ok && r.events.some((e) => e.type === 'luck')).toBe(false) }
+  })
+})
+
+describe('what paths turn into', () => {
+  const with_ = (z: Zoo, ...ids: string[]) => ({ ...z, research: ids })
+  it('stays plain until it is learned, everywhere at once', () => {
+    // The path beside the pen ends at (41, 33).
+    const z = zebras(), end = at(41, 33)
+    expect([wayOf(z, end), wayOf(with_(z, 'lookout'), end), wayOf(with_(z, 'lookout'), at(41, 34))]).toEqual(['path', 'lookout', 'path'])
+    expect(info(with_(z, 'lookout')).room).toBe(BAL.fits.lookout + BAL.fits.path * 2)
+    // A longer path has its end somewhere else, and one that ends in a meadow is no lookout.
+    const on = run(with_(z, 'lookout'), { type: 'path', tiles: [at(41, 32)] })
+    expect([wayOf(on, end), wayOf(on, at(41, 32))]).toEqual(['path', 'lookout'])
+    expect(wayOf(run(on, { type: 'path', tiles: [at(40, 32)] }), at(40, 32))).toBe('path')
+  })
+  it('crosses water on a boardwalk', () => {
+    const z = zebras(); z.ground[at(41, 34)] = 3
+    expect([wayOf(z, at(41, 34)), wayOf(with_(z, 'boardwalk'), at(41, 34))]).toEqual(['path', 'boardwalk'])
+    expect(info(with_(z, 'boardwalk')).room - info(z).room).toBe(BAL.fits.boardwalk - BAL.fits.path)
+  })
+  it('runs through a home in a glass tunnel, and hides nothing there', () => {
+    const z = zebras(), row = [at(42, 33), at(43, 33)]
+    expect(why(z, { type: 'path', tiles: row })).toMatch(/open land/)
+    const t = run(with_(z, 'tunnel'), { type: 'path', tiles: row })
+    expect(row.map((x) => wayOf(t, x))).toEqual(['tunnel', 'tunnel'])
+    expect(info(t)).toMatchObject({ face: 'green', draw: info(z).draw, room: info(z).room + 2 * BAL.fits.tunnel, spots: 5 })
+    // A new fence may go over a path too, but never over the gate.
+    const open = with_(flat(), 'tunnel')
+    expect(why(open, { type: 'fence', ex: null, tiles: rect(41, 31, 3, 3) })).toBeNull()
+    expect(why(open, { type: 'fence', ex: null, tiles: rect(41, 33, 3, 3) })).toMatch(/in the way/)
+  })
+  it('opens into plazas that never share a tile, and sells snacks to the crowd it can serve', () => {
+    const wide = [at(40, 32), at(41, 32), at(40, 33), at(40, 34), at(40, 35)], z = run(zebras(), { type: 'path', tiles: wide })
+    expect(derive(z).plazas).toEqual([]); expect(derive(with_(z, 'plaza')).plazas).toEqual([at(40, 32), at(40, 34)])
+    expect([0, 20, 21, 100].map(plazasWanted)).toEqual([1, 1, 2, 5])
+    let sold = 0; const days = 600
+    for (let i = 0; i < days; i++) {
+      const s = { ...with_(z, 'plaza'), rng: i * 104729 }, r = reduce(s, { type: 'openGates' }); if (!r.ok) throw new Error(r.why)
+      const snacks = r.events.flatMap((e) => (e.type === 'luck' && e.kind === 'snack' ? [e] : [])), n = snacks.reduce((a, e) => a + e.amount, 0)
+      expect(r.state.coins - s.coins).toBe(5 + n); expect(n).toBeLessThanOrEqual(5); for (const e of snacks) expect(derive(s).plazas).toContain(e.tile)
+      sold += n
+    }
+    expect(sold / days).toBeGreaterThan(5 * BAL.plaza.snack * 0.85); expect(sold / days).toBeLessThan(5 * BAL.plaza.snack * 1.15)
+  })
+  it('glows for one evening with lanterns, and the extra guests all count', () => {
+    const z = with_(zebras(), 'lanterns'), cost = lanternCost(5)
+    expect(why(zebras(), { type: 'lanterns' })).toMatch(/first/); expect(why(with_(flat(), 'lanterns'), { type: 'lanterns' })).toMatch(/No guests/)
+    const lit = run(z, { type: 'lanterns' }); expect(z.coins - lit.coins).toBe(cost); expect(why(lit, { type: 'lanterns' })).toMatch(/already/)
+    let buses = 0; const days = 600
+    for (let i = 0; i < days; i++) {
+      const s = { ...lit, rng: i * 104729 }, r = reduce(s, { type: 'openGates' }); if (!r.ok) throw new Error(r.why)
+      const luck = r.events.filter((e) => e.type === 'luck'), extra = luck.reduce((a, e) => a + e.amount, 0), bus = luck.some((e) => e.kind === 'bus')
+      expect(extra).toBe(lanternGuests(5) * (bus ? 2 : 1)); if (bus) buses++
+      expect(r.state).toMatchObject({ lanterns: false, coins: s.coins + 5 + extra, lastGuests: 5 }); expect(r.state.score.crowd).toBe(5 + extra)
+    }
+    expect(buses / days).toBeGreaterThan(BAL.lantern.bus * 0.75); expect(buses / days).toBeLessThan(BAL.lantern.bus * 1.25)
+  })
+  it('sells nothing when nobody comes', () => {
+    for (let i = 0; i < 60; i++) { const r = reduce({ ...with_(flat(), ...RESEARCH.map((n) => n.id)), rng: i }, { type: 'openGates' }); expect(r.ok && r.events.some((e) => e.type === 'luck')).toBe(false) }
+  })
+})
+
+describe('nests and grown-up kids', () => {
+  const own = (z: Zoo, ...ids: string[]): Zoo => ({ ...structuredClone(z), research: ids })
+  const other = rect(38, 30, 3, 6)
+  /** Three zebras, the last of them born here. */
+  const grown = (...ids: string[]) => { const z = own(zebras(flat(), 3), ...ids); z.exhibits[0].animals[2].born = true; return z }
+  it('go to a happy home by themselves, one to each land, and move when asked', () => {
+    let z = run({ ...zebras(), day: 3 }, { type: 'research', id: 'nest' })
+    expect(z.nests[0]).toBe(1)
+    z = run(z, { type: 'fence', ex: null, tiles: other }, { type: 'adopt', ex: z.nextId, species: 'zebra' }); const b = z.exhibits[1].id
+    expect(why(z, { type: 'nest', ex: b })).toMatch(/happy/)
+    z = run(z, { type: 'paint', tiles: [other[0]], terrain: 4 }, { type: 'nest', ex: b })
+    expect([hasNest(z, 1), hasNest(z, b)]).toEqual([false, true])
+    // When its home goes, the nest finds another.
+    expect(hasNest(run(z, { type: 'demolish', ex: b }, { type: 'openGates' }), 1)).toBe(true)
+  })
+  it('bring babies sooner, and in pairs with twins', () => {
+    expect([1, 2, 3].map((d) => babyChance(true, d) > babyChance(false, d))).toEqual([true, true, true])
+    let pairs = 0, gold = 0, kids = 0; const n = 500
+    for (let i = 0; i < n; i++) {
+      const z = own(zebras(), 'nest', 'twins', 'golden'); z.nests = [1]; z.rng = i * 7919; z.exhibits[0].nest = 9
+      const b = step(z, { type: 'openGates' })[1].find((e) => e.type === 'birth')!
+      if (b.kids.length === 2) pairs++
+      kids += b.kids.length; gold += b.kids.filter((k) => k.golden).length
+    }
+    expect(pairs / n).toBeGreaterThan(BAL.twins * 0.85); expect(pairs / n).toBeLessThan(BAL.twins * 1.15)
+    expect(gold / kids).toBeGreaterThan(BAL.goldenNest * 0.75); expect(gold / kids).toBeLessThan((BAL.goldenNest + BAL.golden) * 1.25)
+  })
+  it('golden animals draw more guests', () => {
+    const z = zebras(), g = structuredClone(z); g.exhibits[0].animals[0].golden = true
+    expect(info(g).draw - info(z).draw).toBe(BAL.goldenDraw)
+  })
+  it('lets someone born here start a home, with a partner who joins for free', () => {
+    const plan: Action[] = [{ type: 'fence', ex: null, tiles: other }]
+    expect(mover(zebras(flat(), 3).exhibits[0])).toBeUndefined()
+    const z = run(grown('move'), ...plan), b = z.exhibits[1].id, kid = z.exhibits[0].animals[2]
+    expect(why(run(grown(), ...plan), { type: 'move', ex: 1, to: b })).toMatch(/first/)
+    const m = run(z, { type: 'move', ex: 1, to: b })
+    expect(m.coins).toBe(z.coins); expect(m.exhibits[0].animals).toHaveLength(2)
+    expect(m.exhibits[1]).toMatchObject({ species: 'zebra' }); expect(m.exhibits[1].animals[0]).toEqual(kid); expect(m.exhibits[1].animals).toHaveLength(2)
+    expect(why(m, { type: 'move', ex: 1, to: b })).toBeTruthy()
+  })
+  it('leave a full nest by themselves, all but the golden ones, and never the last pair', () => {
+    const tiles = PEN.slice(0, 12)
+    const pen = (golden: boolean) => { const z = own(zebras(), 'nest'); z.nests = [1]; z.exhibits[0].tiles = tiles; for (const t of PEN.slice(12)) z.owner[t] = 0; z.exhibits[0].animals.push({ id: 80, name: 'Pip', baby: 1, trait: 'shy', born: true, ...(golden ? { golden } : {}) }); return z }
+    const [z, ev] = step(pen(false), { type: 'openGates' })
+    expect(ev.find((e) => e.type === 'left')).toMatchObject({ ex: 1, name: 'Pip', species: 'zebra' })
+    expect(z.exhibits[0].animals.filter((a) => !a.baby)).toHaveLength(2)
+    expect(step(pen(true), { type: 'openGates' })[1].some((e) => e.type === 'left')).toBe(false)
+  })
+  it('write home at most once a day, and only if they were born here', () => {
+    let letters = 0, tries = 0
+    for (let i = 0; i < 400; i++) {
+      const z = grown('pals'); z.rng = i * 7919
+      const far = faraway(z).map((s) => s.id), [a, ev] = step(z, { type: 'send', ex: 1, animal: z.exhibits[0].animals[2].id }), l = ev.find((e) => e.type === 'letter')
+      tries++
+      if (l) { letters++; expect(far).toContain(l.species); expect(a.pals).toContain(l.species); expect(faraway(a).map((s) => s.id)).not.toContain(l.species) }
+      // Someone who was bought never writes.
+      expect(step(z, { type: 'send', ex: 1, animal: z.exhibits[0].animals[0].id })[1].some((e) => e.type === 'letter')).toBe(false)
+    }
+    expect(letters / tries).toBeGreaterThan(BAL.letter[0] * 0.6); expect(letters / tries).toBeLessThan(BAL.letter[0] * 1.5)
+    const z = grown('pals'); z.exhibits[0].animals[1].born = true; z.unanswered = BAL.letter.length
+    const first = step(z, { type: 'send', ex: 1, animal: z.exhibits[0].animals[2].id }); expect(first[1].some((e) => e.type === 'letter')).toBe(true)
+    first[0].unanswered = BAL.letter.length
+    expect(step(first[0], { type: 'send', ex: 1, animal: z.exhibits[0].animals[1].id })[1].some((e) => e.type === 'letter')).toBe(false)
   })
 })
 
@@ -353,7 +439,7 @@ describe('traits', () => {
     for (const id of TRAIT_IDS) expect(all.filter((x) => x === id).length, id).toBeGreaterThan(220)
   })
   it('never change how many guests come', () => {
-    for (const trait of TRAIT_IDS) { const z = zebras(); for (const a of z.exhibits[0].animals) { a.trait = trait; a.golden = true } expect(info(z).guests).toBe(info(zebras()).guests) }
+    for (const trait of TRAIT_IDS) { const z = zebras(); for (const a of z.exhibits[0].animals) a.trait = trait; expect(info(z).guests).toBe(info(zebras()).guests) }
   })
   it('often run in the family, and now and then a baby is golden', { timeout: 30_000 }, () => {
     const births = (gold: boolean) => {

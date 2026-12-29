@@ -3,11 +3,11 @@ import * as THREE from 'three'
 import { BIOMES } from '../data/biomes.ts'
 import type { BiomeId } from '../data/species.ts'
 import { HABITATS } from '../data/habitats.ts'
-import { isSpecial, knows, suits, type Derived } from '../sim/derive.ts'
+import { hasNest, isSpecial, knows, suits, wayOf, type Derived } from '../sim/derive.ts'
 import { CELLS, GATE, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
-import type { Terrain, Zoo } from '../sim/types.ts'
+import type { Exhibit, Terrain, Zoo } from '../sim/types.ts'
 import { reducedMotion } from './stage.ts'
-import { DOORWAY, beachGeometry, cartGeometry, denGeometry, doorGeometry, gateGeometry, iceGeometry, reedsGeometry, rockGeometry, treeGeometry, tuftGeometry, underGeometry } from './scenery.ts'
+import { DOORWAY, beachGeometry, denGeometry, domeGeometry, doorGeometry, eggGeometry, gateGeometry, glowGeometry, iceGeometry, lanternGeometry, lookoutGeometry, nestGeometry, plazaGeometry, postGeometry, railGeometry, reedsGeometry, ribGeometry, rockGeometry, treeGeometry, tuftGeometry, underGeometry, vaultGeometry } from './scenery.ts'
 
 export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, red: 0xf0614a, none: 0xfff3d2 } as const
 
@@ -20,8 +20,8 @@ const SAND: Partial<Record<BiomeId, [number, number]>> = { outback: [0xd98a55, 0
 /** Paved square outside the gate, where guests come and go. */
 export const FORECOURT = { x: xOf(GATE) + 0.5, z: yOf(GATE) + 1.92, d: 1.8 }
 const GATE_Z = yOf(GATE) + 1.2
-/** How far the square reaches to either side of the gate. It grows when the bus needs a stop. */
-export const forecourtSides = (z: Zoo) => [z.research.includes('bus') ? 3.6 : 2.1, 2.3]
+/** How far the square reaches to either side of the gate. It grows when the bus needs a stop on lantern nights. */
+export const forecourtSides = (z: Zoo) => [z.research.includes('lanterns') ? 3.6 : 2.1, 2.3]
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color()
 const UP = new THREE.Vector3(0, 1, 0)
@@ -29,6 +29,14 @@ const UP = new THREE.Vector3(0, 1, 0)
 const GROW = 480
 /** Stable pseudo-random value per tile. */
 export const noise = (i: number, k = 0) => { const n = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return n - Math.floor(n) }
+
+/** Colors of paper lanterns: gold, orange, pink and a little green. */
+const PAPER = [0xffc14a, 0xff8f3f, 0xff7f9a, 0xffc14a, 0xb6dc6a]
+/** Where the nest stands in a home: on soft ground if there is some. */
+export function nestTile(z: Zoo, e: Exhibit): number {
+  const free = e.tiles.filter((t) => !z.over[t]), rank = (t: number) => (z.ground[t] < 3 ? (isSpecial(z, t) ? 1 : 0) : z.ground[t] === 3 ? 2 : 3)
+  return (free.length ? free : e.tiles).reduce((a, b) => (rank(b) < rank(a) ? b : a))
+}
 
 class Pool {
   mesh: THREE.InstancedMesh
@@ -58,7 +66,19 @@ export class Board {
   private painted = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })
   private bright = new THREE.MeshBasicMaterial({ toneMapped: false })
   private glass = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false })
+  private lit = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
+  /** The glass of a tunnel, and the light that lanterns throw on the ground. */
+  private pane = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.3, depthWrite: false, flatShading: true, emissive: 0x5b8797, side: THREE.DoubleSide })
+  private shine = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false, vertexColors: true, blending: THREE.AdditiveBlending })
   private pools: Record<string, Pool> = {}
+  private lantern: Pool; private glow: Pool; private sky: Pool
+  /** Path tiles with a lantern beside them tonight, and where each lantern hangs. */
+  private lamps: { t: number; x: number; z: number }[] = []
+  /** Whether tonight's lanterns are still up while guests visit, how dark it is, and when the first ones flew. */
+  party = false
+  dusk = 0
+  private hung = false
+  private flew = 0
   private dirt: Pool; private tops: Pool; private water: Pool; private path: Pool; private dash: Pool; private hint: Pool; private frame: Pool; private glint: Pool; private tuft: Pool; private ghost: Pool; private door: Pool
   /** 0 with the gate shut, 1 with both doors wide open. */
   private ajar = 0
@@ -100,7 +120,20 @@ export class Board {
     this.pools.beach = new Pool(g, beachGeometry(), this.painted, CELLS / 2, { receive: true })
     this.pools.ice = new Pool(g, iceGeometry(), this.painted, CELLS / 2, { cast: true, receive: true })
     this.pools.under = new Pool(g, underGeometry(), this.painted, CELLS / 2, { receive: true })
-    this.pools.cart = new Pool(g, cartGeometry(), this.painted, 1, { cast: true, receive: true })
+    this.pools.plaza = new Pool(g, plazaGeometry(), this.painted, 60, { cast: true, receive: true })
+    this.pools.lookout = new Pool(g, lookoutGeometry(), this.painted, 120, { cast: true, receive: true })
+    this.pools.rail = new Pool(g, railGeometry(), this.painted, 800, { cast: true })
+    this.pools.rib = new Pool(g, ribGeometry(), this.painted, 500, { cast: true })
+    this.pools.nest = new Pool(g, nestGeometry(), this.painted, 12, { cast: true, receive: true })
+    this.pools.egg = new Pool(g, eggGeometry(), this.painted, 24, { cast: true })
+    this.pools.post = new Pool(g, postGeometry(), this.painted, 200, { cast: true })
+    this.pools.vault = new Pool(g, vaultGeometry(), this.pane, 600)
+    this.pools.dome = new Pool(g, domeGeometry(), this.pane, 160)
+    this.pools.vault.mesh.renderOrder = this.pools.dome.mesh.renderOrder = 3
+    this.lantern = new Pool(g, lanternGeometry(), this.lit, 200)
+    this.sky = new Pool(g, lanternGeometry(), this.lit, 60)
+    this.glow = new Pool(g, glowGeometry(), this.shine, 200)
+    this.glow.mesh.renderOrder = 1
     this.pools.gate = new Pool(g, gateGeometry(), this.painted, 1, { cast: true })
     this.door = new Pool(g, doorGeometry(), this.painted, 2, { cast: true })
     this.swing()
@@ -116,9 +149,12 @@ export class Board {
   setSelected(id: number) { if (id !== this.selected) { this.selected = id; this.drawFences() } }
   showGhostPlot(slot: number) { this.ghostSlot = slot; this.drawGhost() }
   drop(tiles: number[], now: number) { tiles.forEach((t, i) => this.drops.set(t, now + i * 25)) }
-  /** Every spot of a paint that has just been learned changes, in a wave that rolls out from the gate. Returns how long it takes. */
-  bloom(z: Zoo, paint: Terrain, now: number): number {
-    const all = z.ground.flatMap((g, t) => (g === paint && isSpecial(z, t) ? [t] : [])), far = (t: number) => Math.hypot(xOf(t) - xOf(GATE), yOf(t) - yOf(GATE))
+  /** Every spot for an upgrade that has just been learned changes, in a wave that rolls out from the gate. Returns how long it takes. */
+  bloom(z: Zoo, id: string, now: number, only?: Set<number>): number {
+    const paint = HABITATS.findIndex((h) => h.id === id)
+    const spots = paint >= 0 ? z.ground.flatMap((g, t) => (g === paint && isSpecial(z, t) ? [t] : [])) : id === 'nest' ? z.exhibits.filter((e) => hasNest(z, e.id)).map((e) => nestTile(z, e))
+      : id === 'plaza' ? (this.d?.plazas ?? []) : z.over.flatMap((o, t) => (o === 1 && wayOf(z, t) === id ? [t] : []))
+    const near = (t: number) => !only || [t, t + 1, t + GW, t + GW + 1].some((n) => only.has(n)), all = spots.filter(near), far = (t: number) => Math.hypot(xOf(t) - xOf(GATE), yOf(t) - yOf(GATE))
     const pace = Math.min(70, 1500 / Math.max(1, ...all.map(far)))
     for (const t of all) this.blooms.set(t, now + far(t) * pace)
     return all.length ? Math.max(...all.map(far)) * pace + GROW : 0
@@ -141,21 +177,34 @@ export class Board {
       const [px, py] = SLOTS[slot]
       this.dirt.add((px + 0.5) * PLOT, -0.95, (py + 0.5) * PLOT, b === 'arctic' ? 0x8fa9b5 : b === 'outback' ? 0xa5583a : 0x9a6b41, 0, PLOT - 0.02, 0.75, PLOT - 0.02)
     })
-    // The gate, the snack cart and the bus stop sit just outside the zoo, where they never take up land.
-    const wide = z.research.includes('wide') ? 0.94 : 0.78, lip = (1 - wide) / 2
+    // The gate and the bus stop sit just outside the zoo, where they never take up land.
+    const wide = 0.78, lip = (1 - wide) / 2
     const [left, right] = forecourtSides(z), mid = FORECOURT.x + (right - left) / 2
     this.dirt.add(mid, -0.95, FORECOURT.z, 0x9a6b41, 0, left + right, 0.75, FORECOURT.d)
     this.path.add(mid, -0.2, FORECOURT.z, 0xd9bd8c, 0, left + right, 0.2, FORECOURT.d)
     // A lighter walk leads from the edge to the doors.
     this.path.add(FORECOURT.x, -0.19, FORECOURT.z, 0xecd09a, 0, DOORWAY * 2, 0.2, FORECOURT.d)
     this.pools.gate.add(FORECOURT.x, 0, GATE_Z)
-    if (z.research.includes('snacks')) this.pools.cart.add(FORECOURT.x + 1.62, 0, FORECOURT.z + 0.25, 0xffffff, 0.25, 1.1)
+    // Paving joins up under a plaza, with the stand in the middle.
+    const paved = new Set(d.plazas.flatMap((t) => [t, t + 1, t + GW, t + GW + 1]))
+    /** Things that just turned up grow a little too big, then settle. */
+    const spring = (t: number) => { const k = this.blooms.has(t) ? Math.min(1, Math.max(0, (now - this.blooms.get(t)!) / GROW)) : 1; return k < 1 ? k * (0.6 + Math.sin(k * Math.PI) * 0.45) + k * k * 0.4 : 1 }
+    for (const t of d.plazas) { const k = spring(t); if (k > 0) this.pools.plaza.add(xOf(t) + 1, 0, yOf(t) + 1, 0xffffff, 0, k) }
+    const nests = new Set<number>()
+    for (const e of z.exhibits) if (hasNest(z, e.id) && e.species) {
+      const t = nestTile(z, e), k = spring(t), wet = z.ground[t] === 3, y = wet ? -0.14 : isSpecial(z, t) && z.ground[t] === 2 ? 0.08 : 0
+      nests.add(t)
+      if (k <= 0) continue
+      const x = xOf(t) + 0.5, zz = yOf(t) + 0.5, eggs = d.byId[e.id].canBreed ? (z.research.includes('twins') ? 2 : 1) : 0
+      this.pools.nest.add(x, y, zz, 0xffffff, noise(e.id, 40) * 6, k * 1.12)
+      for (let i = 0; i < eggs; i++) this.pools.egg.add(x + (eggs > 1 ? i * 0.2 - 0.1 : 0), y + 0.1, zz + (eggs > 1 ? 0.07 - i * 0.14 : 0), z.rainbow === e.id ? 0xffc936 : 0xfff3df, i, k * 1.15)
+    }
     const known = HABITATS.map((h) => knows(z, h.paint))
     for (let i = 0; i < CELLS; i++) {
       const t = z.ground[i] as Terrain
       if (t < 0) continue
       const x = xOf(i) + 0.5, y = yOf(i) + 0.5, odd = (xOf(i) + yOf(i)) % 2, b = this.biomeAt(i)
-      const bloom = this.blooms.has(i) ? (now - this.blooms.get(i)!) / GROW : 1, rich = !z.over[i] && known[t] && bloom > 0 && suits(z, i, t)
+      const bloom = this.blooms.has(i) ? (now - this.blooms.get(i)!) / GROW : 1, rich = !z.over[i] && !nests.has(i) && known[t] && bloom > 0 && suits(z, i, t)
       const tone = (rich && RICH[t]) || (t === 0 || t === 4 ? GRASS[b] ?? TOPS[t] : t === 1 ? SAND[b] ?? TOPS[1] : t === 5 && (b === 'outback' || b === 'savanna') ? SAND[b] ?? TOPS[1] : t === 5 && b === 'arctic' ? TOPS[2] : TOPS[t])
       // A freshly painted tile falls into place.
       const age = this.drops.has(i) ? (now - this.drops.get(i)!) / 260 : 1
@@ -168,7 +217,20 @@ export class Board {
       } else this.tops.add(x, -0.2 + lift, y, tone[odd], 0, 1, 0.2, 1)
       const over = z.over[i]
       if (over === 1) {
-        const linked = d.linked.has(i), wet = t === 3
+        const linked = d.linked.has(i), wet = t === 3, way = linked ? wayOf(z, i) : 'path', risen = way === 'path' ? 1 : spring(i)
+        const toward = (n: number) => Math.atan2(-(yOf(n) - yOf(i)), xOf(n) - xOf(i))
+        if (way === 'lookout') this.pools.lookout.add(x, 0, y, 0xffffff, toward(N4[i].find((n) => z.owner[n])!), 1, risen, 1)
+        else if (way === 'boardwalk') for (const n of [i - 1, i + 1, i - GW, i + GW]) { if (Math.abs(xOf(n) - xOf(i)) <= 1 && z.over[n] !== 1) this.pools.rail.add(x, 0, y, 0xffffff, toward(n), 1, risen, 1) }
+        else if (way === 'tunnel') {
+          const on = N4[i].filter((n) => z.over[n] === 1), straight = on.length === 2 && Math.abs(on[0] - on[1]) !== GW + 1 && Math.abs(on[0] - on[1]) !== GW - 1
+          for (const n of on) {
+            const a = toward(n)
+            this.pools.vault.add(x, 0.03, y, 0xd8f4fc, a, 1, risen, 1)
+            // One frame stands on every edge the tunnel crosses.
+            if (n > i || !z.owner[n]) this.pools.rib.add(x + Math.cos(a) * 0.5, 0.03, y - Math.sin(a) * 0.5, z.owner[n] ? 0xf7fcfd : 0xffffff, a, 1, risen, 1)
+          }
+          if (!straight) this.pools.dome.add(x, 0.03, y, 0xd8f4fc, 0, 1, risen, 1)
+        }
         const base = !linked ? 0x9a958a : wet ? 0x8a5a34 : 0xc79a5e, top = !linked ? (odd ? 0xb9b4a8 : 0xb1aca0) : wet ? (odd ? 0xb67f4c : 0xad7644) : odd ? 0xecd09a : 0xe6c88f
         if (wet) {
           this.path.add(x, -0.12, y, base, 0, 1, 0.13, 1)
@@ -176,7 +238,9 @@ export class Board {
         } else {
           this.path.add(x, 0, y, base, 0, 1, 0.03, 1)
           // The pale middle joins up with neighboring path tiles.
-          this.path.add(x, 0.025, y, top, 0, wide, 0.03, wide)
+          const full = paved.has(i)
+          this.path.add(x, 0.025, y, full ? (odd ? 0xf6e0ae : 0xf1d8a2) : top, 0, full ? 1 : wide, 0.03, full ? 1 : wide)
+          if (full) continue
           for (const n of N4[i]) if (z.over[n] === 1) {
             const dx = xOf(n) - xOf(i), dy = yOf(n) - yOf(i)
             this.path.add(x + dx * (0.5 - lip / 2), 0.025, y + dy * (0.5 - lip / 2), top, 0, dx ? lip : wide, 0.03, dy ? lip : wide)
@@ -193,16 +257,37 @@ export class Board {
       else if (t === 5) this.pools[`rock-${b}`].add(x + jx * 0.5, lift, y + jz * 0.5, 0xffffff, turn, size * 1.05)
       else if (t === 0 && noise(i, 6) > 0.72) this.tuft.add(x + (noise(i, 7) - 0.5) * 0.6, 0, y + (noise(i, 8) - 0.5) * 0.6, noise(i, 9) > 0.7 && b !== 'savanna' ? [0xf6d653, 0xf5f0e2, 0xef8fae][Math.floor(noise(i, 10) * 3)] : tone[0] - 0x101808, turn)
     }
+    this.hang(z.lanterns || this.party)
     all.forEach((p) => p.end())
+  }
+  /** Puts up lanterns along the paths for the evening, or takes them down. */
+  private hang(on: boolean) {
+    const z = this.zoo!, taken = new Set<number>()
+    this.hung = on; this.lamps = []
+    this.lantern.start(); this.glow.start()
+    if (on) for (const t of [...this.d!.linked].sort((a, b) => noise(a, 50) - noise(b, 50))) {
+      // Never two in a row, and never where they would stand in the way.
+      if (t === GATE || taken.has(t) || wayOf(z, t) === 'tunnel' || this.lamps.length >= 160) continue
+      for (const n of [t, ...N4[t]]) taken.add(n)
+      const side = [t - 1, t - GW, t + GW, t + 1].find((n) => z.over[n] !== 1) ?? t - 1, dx = xOf(side) - xOf(t), dz = yOf(side) - yOf(t), x = xOf(t) + 0.5 + dx * 0.44, zz = yOf(t) + 0.5 + dz * 0.44, turn = Math.atan2(dz, -dx)
+      this.pools.post.add(x, 0, zz, 0xffffff, turn)
+      const at = { t, x: x + Math.cos(turn) * 0.19, z: zz - Math.sin(turn) * 0.19 }
+      this.lamps.push(at)
+      this.lantern.add(at.x, 0.82, at.z, PAPER[Math.floor(noise(t, 51) * PAPER.length)], noise(t, 52), 1.1)
+      this.glow.add(at.x, 0.07, at.z, 0xffa53a, 0, 1.35)
+    }
+    this.lantern.end(); this.glow.end()
   }
 
   private edges(tiles: Set<number>, f: (x: number, z: number, alongX: boolean) => void) {
+    // A fence opens where a tunnel goes through.
+    const over = this.zoo?.over ?? [], open = (t: number, n: number) => over[t] === 1 && over[n] === 1
     for (const t of tiles) {
       const x = xOf(t), y = yOf(t)
-      if (!tiles.has(t - 1) || x === 0) f(x, y + 0.5, false)
-      if (!tiles.has(t + 1) || x === GW - 1) f(x + 1, y + 0.5, false)
-      if (!tiles.has(t - GW)) f(x + 0.5, y, true)
-      if (!tiles.has(t + GW)) f(x + 0.5, y + 1, true)
+      if ((!tiles.has(t - 1) || x === 0) && !open(t, t - 1)) f(x, y + 0.5, false)
+      if ((!tiles.has(t + 1) || x === GW - 1) && !open(t, t + 1)) f(x + 1, y + 0.5, false)
+      if (!tiles.has(t - GW) && !open(t, t - GW)) f(x + 0.5, y, true)
+      if (!tiles.has(t + GW) && !open(t, t + GW)) f(x + 0.5, y + 1, true)
     }
   }
   private dashes(p: Pool, tiles: Set<number>, color: number, h: number, w: number, y = 0.02) {
@@ -252,6 +337,23 @@ export class Board {
     this.ghost.end()
   }
 
+  /** As the evening gets dark, the lanterns light the paths, and more of them drift up into the sky. */
+  private fly(now: number) {
+    this.shine.opacity = this.hung ? this.dusk * 0.6 : 0
+    this.sky.start()
+    if (!this.hung || !this.party || !this.dusk || reducedMotion()) this.flew = 0
+    else {
+      this.flew ||= now
+      const n = Math.min(44, Math.max(14, this.lamps.length * 1.6))
+      for (let i = 0; i < n; i++) {
+        const age = (now - this.flew) / 1000 - noise(i, 60) * 2.6, k = age / (3.6 + noise(i, 61) * 1.6), from = this.lamps[i % this.lamps.length]
+        if (age < 0 || k > 1 || !from) continue
+        const sway = Math.sin(now / 700 + i) * 0.18
+        this.sky.add(from.x + (noise(i, 62) - 0.5) * 1.6 + sway, 0.9 + k * (5 + noise(i, 63) * 3), from.z + (noise(i, 64) - 0.5) * 1.6 - sway, PAPER[i % PAPER.length], i + k * 2, Math.min(1, age * 3) * Math.min(1, (1 - k) * 4) * 1.7)
+      }
+    }
+    this.sky.end()
+  }
   /** Draws the doors as far open as they are. */
   private swing() {
     const a = this.ajar * this.ajar * (3 - 2 * this.ajar) * 1.85
@@ -270,6 +372,8 @@ export class Board {
       for (const [t, at] of this.blooms) if (now - at > GROW) this.blooms.delete(t)
       for (const [t, at] of this.drops) if (now - at > 300) this.drops.delete(t)
     }
+    if (this.zoo && this.hung !== (this.zoo.lanterns || this.party)) this.drawLand(now)
+    this.fly(now)
     this.glint.start()
     for (const i of this.glints) {
       const p = (now / 2600 + noise(i, 11)) % 1, w = Math.sin(p * Math.PI)

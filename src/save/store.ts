@@ -28,12 +28,20 @@ export let startedOver = false
 
 const isZoo = (z: unknown): z is Zoo => {
   const o = z as Zoo | null
-  return !!o && o.v === 6 && Array.isArray(o.ground) && Array.isArray(o.exhibits) && Array.isArray(o.plots) && typeof o.coins === 'number' && typeof o.season === 'number' && typeof o.name === 'string'
+  return !!o && o.v === 7 && Array.isArray(o.ground) && Array.isArray(o.exhibits) && Array.isArray(o.plots) && typeof o.coins === 'number' && typeof o.season === 'number' && typeof o.name === 'string'
 }
-const left = (p: Profile) => p.zoos.some((z) => z && !isZoo(z))
+/** What became of each upgrade from before the Family and Paths branches were about things you do. */
+const NOW: Record<string, string> = { nests: 'nest', gifts: 'pals', little: 'move', fever: 'golden', snacks: 'plaza', wide: 'lookout', friends: 'boardwalk', toys: 'boardwalk', bus: 'lanterns' }
+/** Brings a zoo from the version just before this one along. */
+function forward(z: unknown): unknown {
+  const o = z as (Omit<Zoo, 'v'> & { v: number }) | null
+  if (o?.v !== 6 || !Array.isArray(o.research)) return z
+  return { ...o, v: 7, research: [...new Set(o.research.map((id) => NOW[id] ?? id))], nests: [], pals: [], unanswered: 0, mailed: false, lanterns: false }
+}
+const left = (p: Profile) => p.zoos.some((z) => z && !isZoo(forward(z)))
 /** Reads a saved profile. Zoos of an older kind cannot be opened, so their places are free again. */
 function read(p: Profile): Profile {
-  return { ...fresh(), ...p, zoos: p.zoos.map((z) => (isZoo(z) ? z : null)), active: [0, 1, 2].includes(p.active) ? p.active : 0, ...(left(p) && { guide: null, guideDone: false, tips: [] }) }
+  return { ...fresh(), ...p, zoos: p.zoos.map(forward).map((z) => (isZoo(z) ? z : null)), active: [0, 1, 2].includes(p.active) ? p.active : 0, ...(left(p) && { guide: null, guideDone: false, tips: [] }) }
 }
 export function parseBackup(text: string): Profile | null {
   try {

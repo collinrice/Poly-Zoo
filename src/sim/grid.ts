@@ -6,6 +6,9 @@ export const CELLS = GW * GH
 /** Plot slots step up the screen in a zigzag, so a full zoo fills a portrait phone. */
 export const SLOTS: [number, number][] = [[3, 2], [2, 2], [2, 1], [1, 1], [1, 0], [0, 0]]
 
+/** Which plot a tile belongs to, or -1 for land that is never sold. */
+export const slotAt = (t: number) => SLOT_AT[t] ?? -1
+
 export const at = (x: number, y: number) => y * GW + x
 export const xOf = (i: number) => i % GW
 export const yOf = (i: number) => Math.floor(i / GW)
@@ -26,6 +29,7 @@ function neighbors(i: number, diag: boolean): number[] {
   }
   return out
 }
+const SLOT_AT = Array.from({ length: CELLS }, (_, i) => SLOTS.findIndex(([x, y]) => x === Math.floor(xOf(i) / PLOT) && y === Math.floor(yOf(i) / PLOT)))
 export const N4: number[][] = Array.from({ length: CELLS }, (_, i) => neighbors(i, false))
 export const N8: number[][] = Array.from({ length: CELLS }, (_, i) => neighbors(i, true))
 

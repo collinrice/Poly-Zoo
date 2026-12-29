@@ -1,4 +1,4 @@
-export type ArmId = 'habitat' | 'family' | 'crowd'
+export type ArmId = 'habitat' | 'family' | 'paths'
 export interface ResearchNode {
   id: string
   arm: ArmId
@@ -17,7 +17,10 @@ export interface ResearchNode {
   icon: string
 }
 
-/** Three arms: habitats to paint with, babies and guests. The first upgrade of an arm opens the others. */
+/**
+ * Three arms, one for each thing you do: paint, look after families and lay paths. Each makes a button you already use do more.
+ * The first upgrade of an arm opens the others.
+ */
 export const RESEARCH: ResearchNode[] = [
   { id: 'reeds', arm: 'habitat', from: null, side: 0, cost: 0, name: 'Reeds', text: 'Grass beside water grows into reeds, everywhere in your zoo.', brief: 'Grass beside water', icon: 'h0' },
   { id: 'forest', arm: 'habitat', from: 'reeds', side: -1, cost: 0, name: 'Forest', text: 'Three trees together grow into a forest, everywhere in your zoo.', brief: '3 trees together', icon: 'h4' },
@@ -26,16 +29,16 @@ export const RESEARCH: ResearchNode[] = [
   { id: 'beach', arm: 'habitat', from: 'reeds', side: -0.5, ring: 2, cost: 0, name: 'Beach', text: 'Sand beside water turns into a beach, everywhere in your zoo.', brief: 'Sand beside water', icon: 'h1' },
   { id: 'ice', arm: 'habitat', from: 'reeds', side: 0.5, ring: 2, cost: 0, name: 'Ice', text: 'Snow beside water freezes into ice, everywhere in your zoo.', brief: 'Snow beside water', icon: 'h2' },
 
-  { id: 'nests', arm: 'family', from: null, side: 0, cost: 15, name: 'Soft Nests', text: 'Babies arrive about a day sooner.', brief: 'Babies a day sooner', icon: 'nest' },
-  { id: 'gifts', arm: 'family', from: 'nests', side: -1, cost: 50, name: 'Baby Gifts', text: 'Babies get presents. Visitors leave 8 to 20 coins for each one.', brief: '8 to 20 coins per baby', icon: 'gift' },
-  { id: 'little', arm: 'family', from: 'nests', side: 0, cost: 80, name: 'Snuggle Up', text: 'Babies take up no room until they are grown, so the next one can come sooner.', brief: 'Babies need no room', icon: 'heart' },
-  { id: 'twins', arm: 'family', from: 'nests', side: 1, cost: 160, name: 'Twins', text: 'Babies sometimes arrive in pairs: about 3 births in 10.', brief: '3 births in 10 are twins', icon: 'twins' },
-  { id: 'fever', arm: 'family', from: 'twins', side: 1, cost: 600, name: 'Baby Fever', text: 'Babies are the talk of the town. Each one draws 6 more guests until it is grown.', brief: '+6 guests per baby', icon: 'baby' },
+  { id: 'nest', arm: 'family', from: null, side: 0, cost: 15, name: 'Nests', text: 'Each land gets a nest for one happy home. Babies come about twice as fast there.', brief: 'Babies twice as fast', icon: 'nest' },
+  { id: 'pals', arm: 'family', from: 'nest', side: -1, cost: 100, name: 'Pen Pals', text: 'Kids who leave for another zoo write home. About 1 in 5 has met an animal from a land you don\'t have.', brief: 'Kids find new animals', icon: 'letter' },
+  { id: 'move', arm: 'family', from: 'nest', side: 0, cost: 80, name: 'Moving Day', text: 'Someone born in your zoo can start a home of their own. A partner joins them for free.', brief: 'Kids start a new home', icon: 'send' },
+  { id: 'twins', arm: 'family', from: 'nest', side: 1, cost: 220, name: 'Twins', text: 'Babies from a nest often come in pairs, about 1 time in 2.', brief: 'Pairs from a nest', icon: 'twins' },
+  { id: 'golden', arm: 'family', from: 'twins', side: 1, cost: 900, name: 'Golden Eggs', text: 'About 1 in 5 babies from a nest is golden. Each golden animal draws 8 more guests.', brief: 'Golden babies from a nest', icon: 'goldegg' },
 
-  { id: 'snacks', arm: 'crowd', from: null, side: 0, cost: 15, name: 'Snack Cart', text: 'Guests get hungry. About 1 in 5 buys a snack for 1 coin.', brief: '1 in 5 pays 1 coin more', icon: 'snack' },
-  { id: 'wide', arm: 'crowd', from: 'snacks', side: -1, cost: 80, name: 'Wide Paths', text: 'Guests fit closer together. Each path tile holds 5, not 3.', brief: '5 guests per path tile', icon: 'path' },
-  { id: 'toys', arm: 'crowd', from: 'snacks', side: 0, cost: 100, name: 'Balloons', text: 'Guests love balloons. About 1 in 25 takes one home for 5 coins.', brief: '1 in 25 pays 5 coins', icon: 'balloon' },
-  { id: 'friends', arm: 'crowd', from: 'snacks', side: 1, cost: 160, name: 'Bring a Friend', text: 'Guests tell their friends. About 1 in 10 brings one along.', brief: '1 in 10 brings a friend', icon: 'friends' },
-  { id: 'bus', arm: 'crowd', from: 'friends', side: 1, cost: 600, name: 'Tour Bus', text: 'Guests come by the busload about 1 day in 5, and the whole crowd doubles.', brief: '1 day in 5, twice the crowd', icon: 'bus' },
+  { id: 'plaza', arm: 'paths', from: null, side: 0, cost: 15, name: 'Plazas', text: 'Four path tiles in a square open up into a plaza, where hungry guests buy snacks.', brief: '4 path tiles in a square', icon: 'plaza' },
+  { id: 'lookout', arm: 'paths', from: 'plaza', side: -1, cost: 80, name: 'Lookouts', text: 'A path that ends beside a home turns into a lookout. It fits 9 guests, not 3.', brief: 'Where a path ends', icon: 'lookout' },
+  { id: 'lanterns', arm: 'paths', from: 'plaza', side: 0, cost: 350, name: 'Lantern Night', text: 'Hang lanterns along your paths for an evening. Half as many guests again come, and some nights a tour bus does too.', brief: 'A big evening, for coins', icon: 'lantern' },
+  { id: 'boardwalk', arm: 'paths', from: 'plaza', side: 1, cost: 100, name: 'Boardwalks', text: 'A path over water turns into a boardwalk. It fits 6 guests on each tile, not 3.', brief: 'Path over water', icon: 'boardwalk' },
+  { id: 'tunnel', arm: 'paths', from: 'boardwalk', side: 1, cost: 700, name: 'Glass Tunnels', text: 'Paths can run right through a home. A glass tunnel fits 12 guests on each tile.', brief: 'Path through a home', icon: 'tunnel' },
 ]
 export const RESEARCH_BY_ID = Object.fromEntries(RESEARCH.map((r) => [r.id, r]))

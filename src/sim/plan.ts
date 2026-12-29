@@ -1,6 +1,7 @@
 /** Suggestions: where a new exhibit fits, which tiles to paint, and where a path should go. */
-import { linkedPaths, needsOf, spread, suits, type Need } from './derive.ts'
-import { GW, N4, PLOT, SLOTS, at, inGrid, slotTiles, xOf, yOf } from './grid.ts'
+import { fits, isSpecial, linkedPaths, needsOf, plazasOf, spread, suits, type Need } from './derive.ts'
+import { GATE, GW, N4, PLOT, SLOTS, at, inGrid, slotTiles, xOf, yOf } from './grid.ts'
+import { BAL } from '../data/balance.ts'
 import type { Exhibit, Terrain, Zoo } from './types.ts'
 
 export const rect = (x: number, y: number, w: number, h: number): number[] => {
@@ -50,21 +51,76 @@ export function roadInto(z: Zoo, slot: number): number[] {
   return [...(way ?? []).filter((t) => z.over[t] !== 1), edge + step, edge + 2 * step, edge + 3 * step]
 }
 
-/** Shortest path tiles to lay so that `tiles` gets at least `spots` viewing spots. Null if it cannot be reached. */
-export function laneFor(z: Zoo, linked: Set<number>, tiles: number[], spots: number): number[] | null {
-  const pen = new Set(tiles)
-  const edge = new Set(tiles.flatMap((t) => N4[t]).filter((t) => !pen.has(t)))
-  const out: number[] = []
-  let have = linked
-  const count = () => [...edge].filter((t) => have.has(t)).length
-  for (let guard = 0; guard < 12 && count() < spots; guard++) {
-    const way = wayTo(z, have, (t) => edge.has(t) && !have.has(t), { shut: (t) => pen.has(t) })
-    if (!way) break
-    out.push(...way.filter((t) => z.over[t] !== 1 && !have.has(t)))
-    // Old paths that the new ones touch join in for free.
-    have = spread(z, [...have, ...way])
+/** What a path may do about fences: go around them, or once tunnels are known, also run through at a price. */
+export const crossing = (z: Zoo, own?: Set<number>) => (z.research.includes('tunnel') ? (t: number) => (own?.has(t) ? 1 : 4) : undefined)
+/** Whether a path on a tile would cover ground that a favorite inside some home depends on, such as the only water beside its reeds. */
+function spoiler(z: Zoo): (t: number) => boolean {
+  const known = new Map<number, boolean>(), land = { ground: z.ground, over: [...z.over], owner: z.owner }
+  return (t) => {
+    let bad = known.get(t)
+    if (bad === undefined) {
+      const near = [...new Set(N4[t].flatMap((n) => [n, ...N4[n]]))].filter((n) => n !== t && z.owner[n] && isSpecial(z, n)), was = land.over[t]
+      land.over[t] = 1
+      bad = !z.owner[t] && !was && near.some((n) => !suits(land, n, z.ground[n] as Terrain))
+      land.over[t] = was; known.set(t, bad)
+    }
+    return bad
   }
-  return count() ? out : null
+}
+/**
+ * Path tiles to lay so that `guests` fit beside a home, as few as it can find. Null if the home cannot be reached.
+ * Once lookouts and tunnels are known, they are used wherever they save path.
+ */
+export function laneFor(z: Zoo, linked: Set<number>, tiles: number[], guests: number): number[] | null {
+  const pen = new Set(tiles), tunnel = z.research.includes('tunnel'), spoils = spoiler(z)
+  const edge = new Set(tiles.flatMap((t) => N4[t]).filter((t) => !pen.has(t))), spot = (t: number) => edge.has(t) || pen.has(t)
+  const out: number[] = [], land = { ...z, over: [...z.over], owner: [...z.owner] }
+  for (const t of pen) land.owner[t] ||= -1
+  let have = linked, seats = [...linked].filter(spot)
+  const room = () => seats.reduce((n, t) => n + fits(land, t), 0)
+  // Path that runs on past a lookout can seat fewer people than before, so the best plan so far is remembered.
+  let most = room(), good = 0
+  for (let guard = 0; guard < 14 && room() < guests; guard++) {
+    // A big crowd is worth a tunnel. A few more people fit along the fence.
+    const inside = tunnel && guests - room() > BAL.fits.path * 2, goal = (t: number) => (inside ? pen.has(t) : edge.has(t)) && !have.has(t) && t !== GATE
+    const next = [...new Set(seats.flatMap((t) => N4[t]))].filter((t) => goal(t) && z.ground[t] >= 0 && (inside || !z.owner[t]) && !spoils(t))
+    let way: number[] | null
+    if (next.length) {
+      // One more tile will do: the one that makes the most room, and then the one deepest inside.
+      const worth = (t: number) => { const was = land.over[t]; land.over[t] = 1; seats.push(t); const n = room(); seats.pop(); land.over[t] = was; return n + (inside ? N4[t].filter((n) => pen.has(n)).length * 0.1 : 0) }
+      way = [next.reduce((a, b) => (worth(b) > worth(a) ? b : a))]
+    } else {
+      const shut = (t: number) => !inside && pen.has(t), through = crossing(z, pen)
+      way = wayTo(land, have, goal, { shut: (t) => shut(t) || spoils(t), through })
+      // Being seen at all matters more than keeping every favorite.
+      if (!way && !seats.length) way = wayTo(land, have, goal, { shut, through })
+    }
+    if (!way) break
+    const fresh = way.filter((t) => land.over[t] !== 1 && !have.has(t))
+    out.push(...fresh)
+    for (const t of fresh) land.over[t] = 1
+    // Old paths that the new ones touch join in for free.
+    have = spread(land, [...have, ...way]); seats = [...have].filter(spot)
+    if (room() > most) { most = room(); good = out.length }
+  }
+  return most ? out.slice(0, good) : null
+}
+
+/** Where a plaza takes the fewest new tiles: open land that makes a square with the path. Empty if there is none. */
+export function plazaSpot(z: Zoo, linked: Set<number>): number[] {
+  const used = new Set(plazasOf(z, linked).flatMap((t) => [t, t + 1, t + GW, t + GW + 1]))
+  const spoils = spoiler(z)
+  let best: number[] = [], least = Infinity
+  for (const p of linked) for (const c of [p, p - 1, p - GW, p - GW - 1]) {
+    const four = [c, c + 1, c + GW, c + GW + 1]
+    if (c % GW > GW - 2 || !four.every((t) => z.ground[t] >= 0 && !z.owner[t] && !used.has(t))) continue
+    const fresh = four.filter((t) => !z.over[t])
+    if (fresh.some(spoils)) continue
+    // Meadow is easier to give up than water and trees, and a path that ends keeps its lookout.
+    const cost = fresh.length + fresh.filter((t) => z.ground[t] > 2).length * 0.2 + four.filter((t) => linked.has(t) && fits(z, t) > BAL.fits.path).length * 0.5
+    if (fresh.length && cost < least) { least = cost; best = fresh }
+  }
+  return best
 }
 
 /**
@@ -75,10 +131,10 @@ export function paintSpots(z: Zoo, e: Exhibit, paint: Terrain): number[] {
   if (!e.species) return []
   const needs = needsOf(z, e, e.species), need = needs.find((n) => n.kind === paint)
   if (!need) return []
-  const land = { ground: [...z.ground], over: z.over }, inside = new Set(e.tiles), out: number[] = []
-  const special = (n: Need) => n.loved && n.known
+  const land = { ground: [...z.ground], over: z.over, owner: z.owner }, inside = new Set(e.tiles), out: number[] = []
+  const special = (n: Need) => n.loved && n.known, dry = (t: number) => !z.over[t] || !!z.owner[t]
   const count = (n: Need) => e.tiles.filter((t) => land.ground[t] === n.kind && (!special(n) || suits(land, t, n.kind))).length
-  const soft = needs.find((n) => n.loved && n.kind < 3), shore = (t: number) => N4[t].some((n) => land.ground[n] === 3 && !land.over[n])
+  const soft = needs.find((n) => n.loved && n.kind < 3), shore = (t: number) => N4[t].some((n) => land.ground[n] === 3 && dry(n))
   /** Tiles that nothing else needs. Those of a paint nobody asked for go first. */
   const spare = () => {
     const extra = new Map(needs.map((n) => [n.kind, e.tiles.filter((t) => land.ground[t] === n.kind).length - n.want]))
@@ -89,11 +145,11 @@ export function paintSpots(z: Zoo, e: Exhibit, paint: Terrain): number[] {
       if (!extra.has(g)) return true
       if (extra.get(g)! <= 0) return false
       // Water that is the only shore for a neighbor stays, and so do trees and rocks that hold up a group, unless there is plenty.
-      if (g === 3 && soft && N4[t].some((n) => inside.has(n) && land.ground[n] === soft.kind && !N4[n].some((m) => m !== t && land.ground[m] === 3 && !land.over[m]))) return false
+      if (g === 3 && soft && N4[t].some((n) => inside.has(n) && land.ground[n] === soft.kind && !N4[n].some((m) => m !== t && land.ground[m] === 3 && dry(m)))) return false
       return !good.has(g) || !suits(land, t, g) || good.get(g)! > (g < 3 ? 0 : 2)
     })
   }
-  const same = (t: number) => N4[t].filter((n) => land.ground[n] === paint && !land.over[n]).length
+  const same = (t: number) => N4[t].filter((n) => land.ground[n] === paint && dry(n)).length
   // Ground nobody asked for goes first, water last. Otherwise the back looks best.
   const plain = (t: number) => (land.ground[t] === 3 ? -0.9 : needs.some((n) => n.kind === land.ground[t]) ? -0.4 : 0) - (xOf(t) + yOf(t)) * 0.01
   const put = (t: number) => { land.ground[t] = paint; out.push(t) }
@@ -169,7 +225,7 @@ export function findSite(z: Zoo, w: number, h: number, near: [number, number], k
       let s = -away
       if (kind !== 'any') {
         if (kind === 'meadow' && (n(0) < 5 || n(4) || n(3) || !rect(x, y, a + 1, b + 1).every((i) => isOpen(z, i) && z.ground[i] !== 4 && x + a < px * PLOT + PLOT && y + b < py * PLOT + PLOT))) continue
-        const lane = laneFor(z, linked, tiles, 2)
+        const lane = laneFor(z, linked, tiles, 4)
         if (!lane || lane.length < 1) continue
         s = (kind === 'lagoon' && (n(3) < 2 || n(0) < 2) ? -20 : 0) - Math.abs(lane.length - 3) * 2 - (kind === 'meadow' ? n(1) + n(5) : Math.abs(n(3) - 4)) - away * 0.05
       } else if (tiles.some((i) => N4[i].some((k) => linked.has(k)))) s += 1.2

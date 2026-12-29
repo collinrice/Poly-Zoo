@@ -5,7 +5,7 @@ import { RESEARCH } from '../src/data/research.ts'
 import { SPECIES, SPECIES_BY_ID } from '../src/data/species.ts'
 import { derive, needsOf, spread } from '../src/sim/derive.ts'
 import { GATE, GW, N4, connected, slotTiles } from '../src/sim/grid.ts'
-import { boxOf, findSite, laneFor, mainPart, nextPaint, rect, shift, stretch, wayTo } from '../src/sim/plan.ts'
+import { boxOf, findSite, laneFor, mainPart, nextPaint, plazaSpot, rect, shift, stretch, wayTo } from '../src/sim/plan.ts'
 import { fenceProblem, newZoo, reduce } from '../src/sim/reduce.ts'
 import { BAL } from '../src/data/balance.ts'
 import { advise, blocker } from '../src/ui/advice.ts'
@@ -37,7 +37,7 @@ describe('suggested sites', () => {
         expect(derive(z).byId[id].face, `${kind} seed ${s}`).toBe(kind === 'meadow' ? 'green' : 'yellow')
         // Once reeds are learned, the glow leads flamingos to green too.
         expect(derive(glow({ ...z, research: ['reeds'] }, id)).byId[id].face, `${kind} seed ${s}`).toBe('green')
-        const lane = laneFor(z, derive(z).linked, tiles, 2)!
+        const lane = laneFor(z, derive(z).linked, tiles, 6)!
         expect(lane.length, `${kind} lane seed ${s}`).toBeGreaterThan(0)
         z = run(z, { type: 'path', tiles: lane })
         expect(derive(z).byId[id].spots).toBeGreaterThanOrEqual(2)
@@ -195,7 +195,7 @@ describe('advice', () => {
       for (const t of spots.slice(1)) { const r = reduce(z, { type: 'erase', tiles: [t] }); if (r.ok) z = r.state }
       const i = derive(z).byId[e.id], a = advise(e, i, z)
       if (a.fix !== 'path' && a.fix !== 'block') continue
-      const lane = a.fix === 'path' ? laneFor(z, derive(z).linked, e.tiles, i.spotsWanted) : null
+      const lane = a.fix === 'path' ? laneFor(z, derive(z).linked, e.tiles, i.best) : null
       expect(a.gain).toBe(i.draw - i.guests)
       if (!lane?.length) continue
       const more = derive(run(z, { type: 'path', tiles: lane })).byId[e.id].guests - i.guests
@@ -206,14 +206,25 @@ describe('advice', () => {
 })
 
 describe('what research says', () => {
-  const text = (id: string) => RESEARCH.find((r) => r.id === id)!, about = (n: number) => Math.floor(1 / n + 1e-9)
+  const text = (id: string) => RESEARCH.find((r) => r.id === id)!.text, about = (n: number) => Math.floor(1 / n + 1e-9)
   it('matches the odds and the numbers in the rules', () => {
-    const { luck } = BAL
-    expect(text('snacks').text).toContain(`1 in ${about(luck.snack)}`)
-    expect(text('toys').text).toContain(`1 in ${about(luck.toy)}`); expect(text('toys').text).toContain(`${luck.toyCoins} coins`)
-    expect(text('friends').text).toContain(`1 in ${about(luck.friend)}`)
-    expect(text('bus').text).toContain(`1 day in ${about(luck.bus)}`)
-    expect(text('twins').text).toContain(`${BAL.twins * 10} births in 10`)
-    expect(text('fever').text).toContain(`${BAL.fever} more guests`)
+    const { fits } = BAL
+    for (const w of ['boardwalk', 'lookout'] as const) { expect(text(w)).toContain(`fits ${fits[w]} guests`); expect(text(w)).toContain(`not ${fits.path}`) }
+    expect(text('tunnel')).toContain(`fits ${fits.tunnel} guests`)
+    expect(text('twins')).toContain(`1 time in ${about(BAL.twins)}`)
+    expect(text('golden')).toContain(`1 in ${about(BAL.goldenNest)}`); expect(text('golden')).toContain(`${BAL.goldenDraw} more guests`)
+    expect(BAL.lantern.extra, 'half as many again').toBe(0.5)
+    const mean = (c: number[]) => { let left = 1, days = 0; c.forEach((p, i) => { days += left * p * (i + 1); left *= 1 - p }); return days }
+    expect(mean(BAL.babyChance) / mean(BAL.nestChance), 'about twice as fast').toBeGreaterThan(1.8)
+    // One letter in about five, counting how the odds rise while nobody writes.
+    expect(1 / mean(BAL.letter)).toBeGreaterThan(0.17); expect(1 / mean(BAL.letter)).toBeLessThan(0.25)
+  })
+  it('plans plazas on open land beside the path, with as few new tiles as it can', () => {
+    for (let s = 0; s < 40; s++) {
+      const z = { ...newZoo(s * 7919), coins: 500, research: ['plaza'] }, spot = plazaSpot(z, derive(z).linked)
+      expect(spot.length, `seed ${s}`).toBe(2)
+      const made = run(z, { type: 'path', tiles: spot }); expect(derive(made).plazas).toHaveLength(1)
+      const more = plazaSpot(made, derive(made).linked); expect(derive(run(made, { type: 'path', tiles: more })).plazas.length).toBeGreaterThan(1)
+    }
   })
 })

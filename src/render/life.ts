@@ -1,6 +1,6 @@
 /** Animals and guests: everything that moves. */
 import * as THREE from 'three'
-import type { Derived } from '../sim/derive.ts'
+import { wayOf, type Derived } from '../sim/derive.ts'
 import { GATE, GW, N4, PLAZA, xOf, yOf } from '../sim/grid.ts'
 import type { Event, Zoo } from '../sim/types.ts'
 import type { TraitId } from '../data/traits.ts'
@@ -24,8 +24,8 @@ interface Actor {
 }
 type Sign = keyof typeof EMOTES
 interface Emote { kind: Sign; x: number; y: number; z: number; age: number }
-/** `at` runs along the route and back again. `joy` is how much cheering is left, `view` the way they face at the fence, `sx` and `sz` where on the square they start. */
-interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; sx: number; sz: number; view: number; look: Look; ex: number; age: number; back: boolean; joy: number }
+/** `at` runs along the route and back again. `joy` is how much cheering is left, `view` the way they face at the fence, `sx` and `sz` where on the square they start, `lift` how high they stand at the end. */
+interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; sx: number; sz: number; lift: number; view: number; look: Look; ex: number; age: number; back: boolean; joy: number }
 /** Steps past the end of a route in which a guest moves up to the fence. */
 const SETTLE = 1.6
 
@@ -71,10 +71,11 @@ export class Life {
     const e = this.z!.exhibits.find((x) => x.id === ex)!
     const g = this.z!.ground, how = MOVES[species] ?? 'walk'
     const ok = (t: number) => (how === 'swim' ? g[t] === 3 : how === 'both' ? g[t] <= 3 : g[t] <= 2)
-    const good = e.tiles.filter(ok)
+    // A glass tunnel is for guests.
+    const open = e.tiles.filter((t) => !this.z!.over[t]), good = open.filter(ok)
     if (good.length) return good
-    const dry = e.tiles.filter((t) => g[t] !== 3)
-    return dry.length ? dry : e.tiles
+    const dry = open.filter((t) => g[t] !== 3)
+    return dry.length ? dry : open.length ? open : e.tiles
   }
 
   sync(z: Zoo, d: Derived, quiet: boolean) {
@@ -84,7 +85,14 @@ export class Life {
       alive.add(a.id)
       let o = this.actors.get(a.id)
       // Another zoo uses the same numbers for other animals.
-      if (o && (o.ex !== e.id || o.species !== e.species)) o = undefined
+      if (o && (o.species !== e.species || (o.ex !== e.id && quiet))) o = undefined
+      if (o && o.ex !== e.id) {
+        // Moving day: off to the new home, in a hurry.
+        o.ex = e.id
+        const to = this.spots(e.id, e.species!)
+        this.send(o, a.id, to[Math.floor(noise(a.id, 20) * to.length)])
+        o.dur = Math.min(2.4, o.dur * 0.35); o.nap = 0
+      }
       const size = a.baby ? 0.58 : 1
       if (!o) {
         const spots = this.spots(e.id, e.species!)
@@ -166,7 +174,9 @@ export class Life {
   /** Where an animal would like to go next, by its trait. -1 stays put. */
   private wish(o: Actor, any = false): number {
     const spots = this.spots(o.ex, o.species), mates = [...this.actors.values()].filter((x) => x !== o && x.ex === o.ex), busy = new Set(mates.map((x) => x.tile))
-    const near = (any ? spots : N4[o.tile].filter((t) => spots.includes(t))).filter((t) => !busy.has(t))
+    // Dolphins jump right over a tunnel.
+    const beyond = o.species === 'dolphin' ? N4[o.tile].filter((t) => this.z!.over[t] && this.z!.owner[t] === o.ex).map((t) => 2 * t - o.tile) : []
+    const near = (any ? spots : [...N4[o.tile], ...beyond, ...beyond].filter((t) => spots.includes(t))).filter((t) => !busy.has(t))
     if (!near.length) return -1
     const view = this.d?.byId[o.ex]?.spotTiles ?? [], gap = (t: number, to: number[]) => Math.min(...to.map((v) => Math.abs(xOf(t) - xOf(v)) + Math.abs(yOf(t) - yOf(v))))
     const random = near[Math.floor(Math.random() * near.length)]
@@ -209,13 +219,13 @@ export class Life {
         // Every third visitor is a child, walking beside the grown-up just ahead.
         const parent = i % 3 === 2 ? this.guests[this.guests.length - 1] : null
         const spot = e.spotTiles[(parent ? i - 1 : i) % e.spotTiles.length], route = way(spot), walk = time(route.length)
-        const mine = N4[spot].find((t) => z.owner[t] === e.id)!, dx = xOf(mine) - xOf(spot), dz = yOf(mine) - yOf(spot)
-        const along = parent ? 0.17 : (r(0) - 0.5) * 0.56, deep = parent ? 0.29 : 0.1 + r(1) * 0.2
+        const beside = N4[spot].filter((t) => z.owner[t] === e.id), mine = beside.find((t) => !z.over[t]) ?? beside[0] ?? spot, form = wayOf(z, spot), dx = xOf(mine) - xOf(spot), dz = yOf(mine) - yOf(spot)
+        const along = parent ? 0.17 : (r(0) - 0.5) * 0.56, deep = form === 'tunnel' ? (parent ? 0.05 : 0.12 + r(1) * 0.12) : parent ? 0.29 : 0.1 + r(1) * 0.2
         this.guests.push({
           route, at: 0, delay: 0.25 + (parent ? parent.delay - 0.22 : r(2) * spreadOut), speed: route.length / walk, ex: e.id,
           sx: parent ? parent.sx + 0.2 : (r(5) - 0.5) * 2.2, sz: parent ? parent.sz : (r(6) - 0.6) * 0.7,
           ox: dx * deep + (parent && !dx ? parent.ox + (parent.ox > 0 ? -along : along) : dz ? along : 0), oz: dz * deep + (parent && !dz ? parent.oz + (parent.oz > 0 ? -along : along) : dx ? along : 0),
-          view: Math.atan2(-dz, dx) + (r(3) - 0.5) * 0.5, look: this.dressed(makeLook((c) => r(4 + c), !!parent), r(20), z.research.includes('toys')), age: 0, back: false, joy: 0,
+          lift: form === 'lookout' ? 0.12 : 0, view: Math.atan2(-dz, dx) + (r(3) - 0.5) * 0.5, look: this.dressed(makeLook((c) => r(4 + c), !!parent), r(20), d.plazas.length > 0), age: 0, back: false, joy: 0,
         })
         const here = this.guests[this.guests.length - 1].delay + walk
         first.set(e.id, Math.min(first.get(e.id) ?? 99, here)); last = Math.max(last, here)
@@ -235,8 +245,8 @@ export class Life {
     this.busHere = false
     return last
   }
-  /** Balloons are for sale once they are researched, and grown-ups like them too. */
-  private dressed(l: Look, chance: number, toys: boolean): Look { return { ...l, balloon: !toys ? 0 : l.balloon || (chance < 0.12 ? 0xe9584f : 0) } }
+  /** Plazas sell balloons as well, and grown-ups like them too. */
+  private dressed(l: Look, chance: number, sold: boolean): Look { return { ...l, balloon: !sold ? 0 : l.balloon || (chance < 0.12 ? 0xe9584f : 0) } }
   /** The day is over at once: nobody is left in the zoo. */
   skip() { this.guests = []; this.busHere = false }
 
@@ -281,7 +291,8 @@ export class Life {
       let y = wet ? -0.2 : 0, pitch = 0
       if (o.species === 'dolphin') {
         const arc = moving ? Math.sin(o.hop * Math.PI) : 0
-        y = -0.13 + arc * 0.55; pitch = moving ? Math.cos(o.hop * Math.PI) * 0.75 : Math.sin(now / 500 + id) * 0.05
+        const far = Math.abs(o.tx - o.fx) + Math.abs(o.tz - o.fz) > 1.7
+        y = -0.13 + arc * (far ? 1.15 : 0.55); pitch = moving ? Math.cos(o.hop * Math.PI) * (far ? 1 : 0.75) : Math.sin(now / 500 + id) * 0.05
       } else if (moving && !wet) y += Math.abs(Math.sin(o.hop * o.dur * (how === 'hop' ? 6 : 9))) * (how === 'hop' ? 0.24 : 0.07)
       else if (wet) y += Math.sin(now / 600 + id) * 0.02
       if (o.leap > 0) { o.leap = Math.max(0, o.leap - dt * 1.7); if (!calm) y += Math.sin((1 - o.leap) * Math.PI) * 0.32 }
@@ -354,7 +365,7 @@ export class Life {
       const point = there && !calm ? Math.max(0, Math.sin(now / 1700 + g.ox * 60)) ** 8 * 0.55 : 0
       const joy = calm ? 0 : Math.min(1, g.joy * 3), hop = there ? joy * Math.abs(Math.sin(now / 130 + g.oz * 30)) * 0.1 : still ? 0 : Math.abs(Math.sin(beat)) * 0.035
       this.people.add(g.look, {
-        x, y: 0.05 + hop, z, face: there ? g.view : Math.atan2(-(yOf(b) - yOf(a)), xOf(b) - xOf(a)) + (g.back ? Math.PI : 0),
+        x, y: 0.05 + hop + g.lift * Math.max(0, Math.min(1, at - last + 1)), z, face: there ? g.view : Math.atan2(-(yOf(b) - yOf(a)), xOf(b) - xOf(a)) + (g.back ? Math.PI : 0),
         scale: 1.16 * Math.min(1, g.age), stride: still ? 0 : Math.sin(beat) * 0.7,
         arms: Math.max(point, joy), sway: calm ? 0 : Math.sin(now / 700 + g.ox * 20) * 0.12,
       })
