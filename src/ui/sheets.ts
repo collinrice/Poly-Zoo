@@ -92,7 +92,7 @@ function season(g: Game): string {
     <button class="big go full" data-act="${finale ? 'sheet:finale' : 'sheet:plot'}">${icon(finale ? 'trophy' : 'gate')}<span>${finale ? 'Grand finale' : 'Choose new land'}</span></button>`
 }
 function plot(g: Game): string {
-  return `${head('Choose your new land', false)}<div class="offers">${g.z.offer.map((id) => { const b = BIOMES[id as 'home']; return `<button class="offer b-${id}" data-act="plot:${id}"><b>${b.name}</b><small>${b.blurb}</small><div>${SPECIES.filter((s) => s.biome === id).map((s) => `<span><img src="${thumb(s.id)}" alt="">${s.name}<em>${icon('guest')}+${herdDraw(s)}</em></span>`).join('')}</div></button>` }).join('')}</div><p class="note">Each new animal is worth ${BAL.score.species} points. Prices rise as your zoo grows, and so do the star goals.</p>`
+  return `${head('Choose your new land', false)}<div class="offers">${g.z.offer.map((id) => { const b = BIOMES[id as 'home']; return `<button class="offer b-${id}" data-act="plot:${id}"><b>${b.name}</b><small>${b.blurb}</small><div>${SPECIES.filter((s) => s.biome === id).map((s) => `<span><img src="${thumb(s.id)}" alt="">${s.name}<em>${icon('guest')}+${herdDraw(s)}${s.loves.map((k) => icon(`h${k}`, 'love')).join('')}</em></span>`).join('')}</div></button>` }).join('')}</div><p class="note">Each new animal is worth ${BAL.score.species} points. Prices rise as your zoo grows, and so do the star goals.</p>`
 }
 function finale(g: Game): string {
   const z = g.z, st = zooStars(z), avg = Math.round(st / BAL.seasons), kinds = [...new Set(z.exhibits.filter((e) => e.animals.length).map((e) => e.species!))]

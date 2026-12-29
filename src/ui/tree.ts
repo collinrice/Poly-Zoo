@@ -159,6 +159,6 @@ function draw(z: Zoo, on: string, fresh: string): string {
       <span class="disc">${icon(n.icon)}${s === 'owned' ? `<i>${icon('check')}</i>` : `<u>${s === 'locked' ? icon('lock') : icon('coin')}${cost}</u>`}</span><span class="plate"><b>${n.name}</b>${n.id in HABITAT_BY_ID ? `<small class="fans">${lovers(z, n.id).slice(0, 4).map(([s, here]) => `<img src="${thumb(s)}" class="${here ? '' : 'away'}" alt="">`).join('')}</small>` : `<small>${n.brief}</small>`}</span></button>`
   }).join('')
   // Each name stands by the hub, and again in big letters at the open edge of its field.
-  const labels = arms.flatMap((a) => [['near', ANGLE[a] - 48, 205], ['out', ANGLE[a] + 18, 490]].map(([k, deg, r]) => `<span class="arm ${a} ${k}" style="${pos(spot(deg as number, r as number))}">${icon(ARM[a][0])}${ARM[a][1]}</span>`)).join('')
+  const labels = arms.flatMap((a) => [['near', ANGLE[a] - 48, 205], ['out', ANGLE[a] + (a === 'habitat' ? 0 : 18), 490]].map(([k, deg, r]) => `<span class="arm ${a} ${k}" style="${pos(spot(deg as number, r as number))}">${icon(ARM[a][0])}${ARM[a][1]}</span>`)).join('')
   return `<svg width="1" height="1" aria-hidden="true">${fields}${rings}${lines}</svg><span class="hub">${icon('paw')}</span>${labels}${nodes}`
 }

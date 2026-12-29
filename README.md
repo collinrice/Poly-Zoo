@@ -4,7 +4,9 @@ A one-thumb, low-poly zoo game for phones. Fence homes of any shape, paint what 
 
 **A zoo is six seasons of 15 days.** Each season is scored on Care, Family and Crowd, and ends with a choice of new land, all behind the same gate. Tap the star bar to see what earns points. After the finale the zoo is yours to keep playing.
 
-**Three things decide how many guests an exhibit draws:** its animals, whether they are happy, and the path beside it. The number on its tag is the result, and tapping it inside an exhibit shows the sum. Upgrades work on the whole zoo, and some bring a little luck each day.
+**Paint grows into habitats.** Soft ground changes beside water: grass turns into reeds, sand into a beach, snow into ice. Trees, rocks and water change where three are together, into a forest, a den and deep water. You learn them in Research, and then they grow everywhere in the zoo. Most animals love one of them.
+
+**Three things decide how many guests an exhibit draws:** its animals, their home, and the path beside it. A home that misses something draws a quarter of the crowd, a comfy one half, and one with the habitat they love all of it, and babies. The number on its tag is the result, and tapping it inside an exhibit shows the sum. Upgrades work on the whole zoo, and some bring a little luck each day.
 
 **Every animal has a personality** that shows in how it moves. Babies often take after a parent, and a few are born golden. Traits never change the numbers.
 
@@ -30,7 +32,7 @@ npm run dev
 - `src/data`: animals, land, research, wishes, names and every balance number
 - `src/render`: the 3D board, animals and guests
 - `src/guide.ts`: Pip the penguin, who walks new players through their first two exhibits
-- `src/ui`, `src/input`, `src/save`: dock, panels, the ones that explain stars and guests (`explain.ts`), the research map (`tree.ts`), gestures, saves (older saves are converted on load)
+- `src/ui`, `src/input`, `src/save`: dock, panels, the ones that explain stars and guests (`explain.ts`), the research map (`tree.ts`), gestures, saves (zoos from before habitats start over, the album and records stay)
 - `scripts/art.mjs`: redraws the app icons and splash screens
 
 ## Publish it
