@@ -228,19 +228,19 @@ export class Life {
     if (k < 0.82) return { x: under[0], y: under[1] + Math.abs(Math.sin(now / 150)) * 0.05, z: under[2], face: away + Math.sin(now / 75) * 0.28, pitch: 0 }
     return { ...leap((k - 0.82) / 0.18, under, land, 0.25), face: away, pitch: 0 }
   }
-  /** Where an animal can be seen best: nothing tall in front of it, plenty of zoo behind it, and not far off. */
-  private stand(o: Actor, dry: boolean): number {
+  /** Where an animal can be seen best: nothing tall in front of it, plenty of zoo behind it, and not far off, or close to a light. */
+  private stand(o: Actor, dry: boolean, lamps: { x: number; z: number }[] = []): number {
     const z = this.z!, taken = this.props.get(o.ex)?.taken, x = Math.floor(o.x), y = Math.floor(o.z)
     const tall = (t: number) => (z.ground[t] === 4 || z.ground[t] === 5 || taken?.has(t) || (z.over[t] && z.owner[t]) ? 1 : 0)
-    const cost = (t: number) => tall(t + 1 + GW) * 6 + (tall(t + 1) + tall(t + GW)) * 3 + tall(t) * 9 + (isSpecial(z, t) && z.ground[t] === 0 ? 1.5 : 0) + (dry && z.ground[t] === 3 ? 4 : 0) + (z.ground[t - 1 - GW] >= 0 ? 0 : 2) + Math.hypot(xOf(t) - x, yOf(t) - y) * 0.4
+    const cost = (t: number) => tall(t + 1 + GW) * 6 + (tall(t + 1) + tall(t + GW)) * 3 + tall(t) * 9 + (isSpecial(z, t) && z.ground[t] === 0 ? 1.5 : 0) + (dry && z.ground[t] === 3 ? 4 : 0) + (z.ground[t - 1 - GW] >= 0 ? 0 : 2) + (lamps.length ? Math.min(...lamps.map((l) => Math.hypot(xOf(t) + 0.5 - l.x, yOf(t) + 0.5 - l.z))) * 4 : Math.hypot(xOf(t) - x, yOf(t) - y) * 0.4)
     return this.spots(o.ex, o.species).reduce((a, b) => (cost(b) < cost(a) ? b : a))
   }
   /** Gets everyone in place for a picture, as if by luck. Null if the star has left. */
-  pose(m: Moment): Pose | null {
+  pose(m: Moment, lamps: { x: number; z: number }[]): Pose | null {
     const o = this.actors.get(m.animal), mate = m.mate ? this.actors.get(m.mate) : undefined
     if (!o) return null
     const size = Math.max(...[o, mate].map((a) => (a ? animalGeometry(a.species).boundingBox!.max.y * a.sizeGoal : 0))), p = this.props.get(o.ex), wet = this.z!.ground[o.tile] === 3, calm = reducedMotion()
-    const camera = -Math.PI / 4, spot = this.stand(o, m.id === 'nap')
+    const camera = -Math.PI / 4, spot = this.stand(o, m.id === 'nap', m.id === 'lights' ? lamps : [])
     this.focus = o.ex; this.emotes = []
     o.tile = spot; o.hop = 1; o.x = o.tx = o.fx = xOf(spot) + 0.5; o.z = o.tz = o.fz = yOf(spot) + 0.5; o.wait = 6; o.nap = 0; o.face = camera + 0.55; o.play = 0
     const shot: Pose = { x: o.x, y: size * 0.5, z: o.z, tiles: Math.max(2.1, size * 2.6), wait: 700 }
@@ -265,7 +265,7 @@ export class Life {
     else if (m.id === 'tumble') { this.after(250, () => { o.roll = 1 }); shot.wait = 680 }
     else if (m.id === 'laps') { this.after(300, () => { o.spin = 1 }); shot.wait = 620 }
     else if (m.id === 'splash') { this.after(250, () => { o.flip = 1 }); this.after(470, () => this.splash(o.x, 0, o.z, 18, 1.3)); shot.y += 0.4; shot.tiles += 0.9; shot.wait = 680 }
-    else if (m.id === 'gold' || m.id === 'secret') { for (const d of [350, 550, 700]) this.after(d, () => this.emote('spark', o)); o.leap = 0; shot.wait = 850 }
+    else if (m.id === 'gold' || m.id === 'secret') { for (const d of [350, 550, 700]) this.after(d, () => this.emote('spark', o, -0.2)); o.leap = 0; shot.wait = 850 }
     else if (m.id === 'hello') { this.after(300, () => { o.leap = 1; this.emote('heart', o, 0.3) }); shot.y += 0.12; shot.wait = 640 }
     else if ((m.id === 'hug' || m.id === 'pals' || m.id === 'baby') && mate) beside(mate, m.mate!)
     else if (m.id === 'herd') {
@@ -283,7 +283,12 @@ export class Life {
     } else if (m.id === 'tunnel') {
       const e = this.z!.exhibits.find((x) => x.id === o.ex)!, t = e.tiles.filter((n) => this.z!.over[n]).sort((a, b) => Math.hypot(xOf(a) + 0.5 - o.x, yOf(a) + 0.5 - o.z) - Math.hypot(xOf(b) + 0.5 - o.x, yOf(b) + 0.5 - o.z))[0]
       if (t !== undefined) { this.after(350, () => { o.leap = 1 }); return { x: (xOf(t) + 0.5 + o.x) / 2, y: 0.4, z: (yOf(t) + 0.5 + o.z) / 2, tiles: 3.6, wait: 650 } }
-    } else if (m.id === 'lights') { shot.tiles = 5.5; shot.wait = 900 }
+    } else if (m.id === 'lights') {
+      // The closest lantern is in the picture too.
+      const l = [...lamps].sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z))[0]
+      if (l) { shot.x += (l.x - o.x) * 0.45; shot.z += (l.z - o.z) * 0.45 }
+      shot.tiles = 4.2; shot.wait = 950
+    }
     if (wet) shot.y -= 0.15
     return shot
   }

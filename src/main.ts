@@ -105,6 +105,10 @@ function nextToast() {
   els.toast.classList.toggle('show', !!t)
   if (!t) return void (toastTimer = 0)
   els.toast.innerHTML = t
+  // A hint about the camera goes under it when it would cover it.
+  els.toast.style.top = ''
+  const c = g.over.cameraPoint(), { offsetTop: top, offsetHeight: tall } = els.toast
+  if (c && c[1] > top - 40 && c[1] < top + tall + 40) els.toast.style.top = `${c[1] + 66}px`
   toastTimer = window.setTimeout(() => { els.toast.classList.remove('show'); toastTimer = window.setTimeout(nextToast, 160) }, queue.length ? 1100 : 1900)
 }
 g.onChange = render

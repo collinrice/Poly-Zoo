@@ -12,7 +12,7 @@ const says = (text) => p.waitForFunction((x) => document.querySelector('#toast')
 const count = (kind) => p.evaluate((k) => game.board.pools[k].n, kind)
 zoo.morning = zoo.today = null; zoo.wish = null; zoo.coins = 5000; zoo.research = ['reeds', 'deep', 'forest', 'den', 'beach', 'ice']; zoo.nests = []; zoo.lanterns = false
 // One path tile is over water, so boardwalks have somewhere to grow.
-await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends'] })
+await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great'] })
 zoo.exhibits = zoo.exhibits.slice(0, 5); zoo.owner = zoo.owner.map((o) => (zoo.exhibits.some((e) => e.id === o) ? o : 0)); await t.open(zoo)
 const wet = await p.evaluate(() => [...game.d.linked].find((x) => x % 48 < 47 && game.z.over[x] && !(x === 1721))); await p.evaluate((x) => { const z = structuredClone(game.z); z.ground[x] = 3; game.z = z; game.refresh() }, wet)
 
@@ -51,6 +51,7 @@ await p.evaluate(() => game.setMode('idle')); await act('undo'); now = await t.z
 await p.evaluate(() => { const z = structuredClone(game.z), e = z.exhibits.find((x) => x.id !== home); e.species = null; e.animals = []; game.z = z; game.refresh(); game.select(e.id) }); await t.wait(200)
 check(/Free/.test(await p.locator('.card.mover').first().textContent()), 'an empty home offers the same, for free'); await t.shot(`${size}-branch-picker`); await act('moveIn:' + await p.evaluate(() => home)); await t.wait(300); check((await t.z()).exhibits.some((e) => e.id !== undefined && e.animals.length === 2 && e.animals[0].name === who), 'and a tap moves them in')
 // A letter home.
+await p.evaluate(() => { game.z = { ...game.z, research: [...game.z.research, 'share'] }; game.refresh() })
 await learn('pals', 'Good to know'); const knew = (await t.z()).pals; const kid = await p.evaluate(() => { const z = { ...structuredClone(game.z), unanswered: 99, mailed: false }; game.z = z; game.refresh(); game.select(home); return z.exhibits.find((e) => e.id === home).animals.findLast((a) => a.born).id })
 await act('sheet:family'); await t.wait(400); await t.shot(`${size}-branch-family`); await act(`send:${kid}`); await t.wait(450); const pal = (await t.z()).pals.at(-1); check(pal && !knew.includes(pal) && await p.evaluate((id) => game.sheet === 'letter' && game.mail.species === id, pal), `a letter brings word of an animal from far away: ${pal}`); await t.shot(`${size}-branch-letter`)
 await act(`welcome:${pal}`); await t.wait(200); check(await p.evaluate(() => game.mode === 'fence' && game.outline.size > 0 && !game.sheet), 'and one tap starts a home for it')

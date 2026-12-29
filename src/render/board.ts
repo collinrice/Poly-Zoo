@@ -99,7 +99,7 @@ export class Board {
   private pools: Record<string, Pool> = {}
   private lantern: Pool; private glow: Pool; private sky: Pool
   /** Path tiles with a lantern beside them tonight, and where each lantern hangs. */
-  private lamps: { t: number; x: number; z: number }[] = []
+  lamps: { t: number; x: number; z: number }[] = []
   /** Whether tonight's lanterns are still up while guests visit, how dark it is, and when the first ones flew. */
   party = false
   dusk = 0

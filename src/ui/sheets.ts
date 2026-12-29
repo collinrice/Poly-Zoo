@@ -112,7 +112,7 @@ function family(g: Game): string {
     ${a.baby ? `<span class="tag">${icon('heart')}${a.baby}d</span>` : ''}<button class="send" data-act="send:${a.id}" aria-label="Send ${esc(a.name)} to a partner zoo">${icon('send')}<span class="price">+${sendPrice(species)}${icon('coin')}</span></button></div>`
   const title = shared ? cap(folk(e)) : `${SPECIES_BY_ID[e.species].name} family`
   // In a shared home, each family has a line of its own above its names.
-  return `${head(shared ? `<span class="long">${title}</span>` : title)}${shared ? '' : `<div class="nest">${icon('baby')}<p>${next(all[0], i.families[0])}</p></div>`}${perks}<div class="scroll list">${all.map((f, k) => `${shared ? `<div class="nest kin"><img src="${thumb(f.species)}" alt=""><p><b>${cap(SPECIES_BY_ID[f.species].plural)}</b>${next(f, i.families[k])}</p></div>` : ''}${f.animals.map((a) => row(f.species, a)).join('')}`).join('')}</div><p class="note">The truck takes an animal to a partner zoo.${knows('pals') ? ' Kids born here may write home.' : ''}</p>`
+  return `${head(shared ? `<span class="long">${title}</span>` : title)}${shared ? '' : `<div class="nest">${icon('baby')}<p>${next(all[0], i.families[0])}</p></div>`}<div class="scroll list">${perks}${all.map((f, k) => `${shared ? `<div class="nest kin"><img src="${thumb(f.species)}" alt=""><p><b>${cap(SPECIES_BY_ID[f.species].plural)}</b>${next(f, i.families[k])}</p></div>` : ''}${f.animals.map((a) => row(f.species, a)).join('')}`).join('')}</div><p class="note">The truck takes an animal to a partner zoo.${knows('pals') ? ' Kids born here may write home.' : ''}</p>`
 }
 
 /* ---------- toys ---------- */

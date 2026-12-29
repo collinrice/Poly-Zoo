@@ -32,7 +32,7 @@ export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
   const d = derive(after), stories: Story[] = []
 
   for (const e of of('secret')) stories.push({ about: 'secret', species: e.species, title: `Surprise! ${cap(SPECIES_BY_ID[e.species].plural)}`, text: 'A secret animal wants to move in.', tone: 'good' })
-  for (const i of d.list) for (const f of i.families) if (f.great && !derive(before).byId[i.id]?.families.some((x) => x.species === f.species && x.great)) stories.push({ about: 'great', icon: 'statue', title: `${cap(SPECIES_BY_ID[f.species].plural)}: a great herd!`, text: `They got a statue, and ${BAL.great} more guests a day.`, tone: 'good' })
+  for (const i of d.list) for (const f of i.families) if (f.great && !derive(before).byId[i.id]?.families.some((x) => x.species === f.species && x.great)) stories.push({ about: 'great', icon: 'statue', title: `${cap(SPECIES_BY_ID[f.species].plural)}: a great herd!`, text: `A statue, and ${BAL.great} more guests a day.`, tone: 'good' })
   const births = of('birth'), kids = births.flatMap((b) => b.kids), names = kids.map((k) => k.name)
   for (const e of of('letter')) stories.push({ about: 'letter', species: e.species, title: `A letter from ${e.from}`, text: `“I met some ${SPECIES_BY_ID[e.species].plural}!” You can welcome them now.`, tone: 'good' })
   for (const b of births) for (const k of b.kids) if (k.golden) stories.push({ species: b.species, golden: true, title: `${k.name} was born golden!`, text: `A rare golden ${SPECIES_BY_ID[b.species].name.toLowerCase()}, now in your album.`, tone: 'good' })

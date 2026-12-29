@@ -31,7 +31,7 @@ await p.evaluate(() => { game.setMode('idle'); game.viewAll(1) }); await t.still
 check(await p.evaluate(() => { const n = [...document.querySelectorAll('.badge b')].map((b) => +b.textContent); return n.length === game.d.list.length && n.reduce((a, b) => a + b, 0) === game.d.guests && [...document.querySelectorAll('.badge b')].every((b) => b.getBoundingClientRect().height > 11) }), `${size} every exhibit shows its guests from far away`)
 await t.shot(`${size}-far`)
 const apart = () => p.evaluate(() => { const r = [...document.querySelectorAll('.badge')].map((b) => b.getBoundingClientRect()); let n = 0; r.forEach((a, i) => r.slice(0, i).forEach((b) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 6 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 6) n++ })); return [n, r.length] })
-await enter('help', () => { game.select(0); const z = structuredClone(game.z); z.exhibits[1].species = null; z.exhibits[1].animals = []; game.z = z; game.refresh(); profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'share', 'friends']; render() })
+await enter('help', () => { game.select(0); const z = structuredClone(game.z); z.exhibits[1].species = null; z.exhibits[1].animals = []; game.z = z; game.refresh(); profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'share', 'friends', 'poster', 'toys', 'great']; render() })
 await enter('tip', () => { profile().tips = []; render() })
 await enter('path', () => game.setMode('path'))
 const learned = () => { game.setMode('idle'); game.z = { ...game.z, coins: 2000, research: ['reeds', 'forest', 'deep', 'den', 'beach', 'ice', 'nest', 'share', 'pals', 'move', 'twins', 'plaza', 'lookout', 'lanterns', 'boardwalk', 'tunnel'] }; game.refresh() }
@@ -61,7 +61,13 @@ await enter('shared-family', () => { game.sheet = 'family'; render() })
 await enter('shared-guests', () => { game.sheet = 'guests'; render() })
 await enter('shared-fence', () => { game.sheet = null; render(); game.reshape() })
 await enter('shared-album', () => { game.setMode('idle'); profile().album = ['zebra', 'capybara', 'tiger', 'hippo', 'flamingo']; ui.albumPick = 'capybara'; game.sheet = 'album'; render() })
+// Toys for the longest pair of names, a full page of photos, one of them large, and the longest poster.
+await enter('toys', () => { game.z = { ...game.z, research: [...game.z.research, 'toys', 'great', 'pals'], coins: 300 }; game.refresh(); game.select(den); game.sheet = 'toys'; render() })
+await enter('family-extras', () => { game.sheet = 'family'; render() })
+await enter('photos', () => { game.setMode('idle'); const c = document.createElement('canvas'); c.width = c.height = 60; const x = c.getContext('2d'); x.fillStyle = '#4a9'; x.fillRect(0, 0, 60, 60); const url = c.toDataURL('image/jpeg'); setPhotos(['baby', 'nap', 'nap', 'hug', 'hello', 'lights'].map((id, i) => ({ id, url, who: 'Christopher', species: 'snowleopard', zoo: 'Oak Hollow', season: 3, day: i + 9 }))); ui.albumTab = 'photos'; game.sheet = 'album'; render() })
+await enter('photo', () => { game.picture = photos().at(-1); game.sheet = 'photo'; render() })
 await t.open(zoo('end3')); await enter('season', () => {}); await enter('plot', () => { game.sheet = 'plot'; render() })
+await enter('poster', () => { const z = structuredClone(game.z); z.phase = 'build'; z.season = 4; z.posters = ['rock', 'friends']; game.open(z, 0) })
 await t.open(zoo('finale')); await enter('finale', () => { game.sheet = 'finale'; render() })
 await enter('full', () => { game.finish(); game.z = { ...game.z, quiet: 0 }; game.refresh() })
 // The report's button waits where Open gates was, so the thumb never moves.

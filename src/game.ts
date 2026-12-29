@@ -406,7 +406,7 @@ export class Game {
     if (!reducedMotion()) this.board.bloom(this.z, 'props', performance.now() + 120, new Set([propsOf(this.z, e, this.d).toy]))
     this.life.cheer(ex)
     this.stage.wake(1500)
-    this.toast(happy ? `${icon('toy')} The ${folk(e)} love their ${t.name.toLowerCase()}` : `${icon('faceYellow')} They will play once they are happy`)
+    this.toast(happy ? `${icon('toy')} ${e.friend ? 'They all' : `The ${folk(e)}`} love their ${t.name.toLowerCase()}` : `${icon('faceYellow')} They will play once they are happy`)
   }
   /** Someone born in the open home gets one of their own: an outline for two, close by. */
   moveOut() {
@@ -740,7 +740,7 @@ export class Game {
   photo() {
     const s = this.shot
     if (!s || s.step !== 'ready' || !this.running) return
-    const p = this.life.pose(s.m)
+    const p = this.life.pose(s.m, this.board.lamps)
     this.over.setCamera(null)
     if (!p) { this.shot = null; return this.onChange() }
     this.hold()
@@ -889,9 +889,10 @@ export class Game {
   private dusk = 0
   private shine(dt: number) {
     if (!this.running && !this.sheet) this.evening = false
-    const to = this.evening && !reducedMotion() ? 1 : 0
+    // A picture by lantern light is taken while the sky still has some gold in it.
+    const to = !this.evening || reducedMotion() ? 0 : this.shot?.m.id === 'lights' && this.shot.step !== 'ready' ? 0.55 : 1
     if (this.dusk === to) return
-    const k = this.dusk = this.board.dusk = to ? Math.min(1, this.dusk + dt * 0.62) : Math.max(0, this.dusk - dt * 1.5), { sun, sky } = this.stage
+    const k = this.dusk = this.board.dusk = this.dusk < to ? Math.min(to, this.dusk + dt * 0.62) : Math.max(to, this.dusk - dt * 1.5), { sun, sky } = this.stage
     // Gold first, then the blue of a calm evening.
     const mix = (a: number, b: number, c: number) => (k < 0.5 ? a + (b - a) * k * 2 : b + (c - b) * (k * 2 - 1))
     sun.color.setRGB(mix(1, 1, 0.72), mix(0.87, 0.66, 0.6), mix(0.65, 0.34, 0.8)); sun.intensity = mix(2, 2.3, 1.15); sky.intensity = mix(1.75, 1.35, 1.2)
