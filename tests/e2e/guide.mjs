@@ -1,20 +1,20 @@
 /** A brand-new player who only ever does what the coach's hand shows. The walkthrough must never leave them stuck. */
 import { check, phone } from './lib.mjs'
-const size = process.argv[3] ?? 'iphone', pics = process.argv[4] === 'shots', t = await phone(process.argv[2], size), { p } = t
+const size = process.argv[3] ?? 'iphone', first = Number(process.argv[4] ?? 11), pics = process.argv[5] === 'shots', t = await phone(process.argv[2], size), { p } = t
 const cue = () => p.evaluate(() => { const c = game.guide.cue(); return c && { ...c, step: game.guide.step, sheet: game.sheet } })
-for (const seed of [11, 7919, 424242]) {
+for (const seed of [first]) {
   await p.evaluate((s) => { const r = Math.random; Math.random = () => s / 2 ** 31; profile().guideDone = false; game.start(0); Math.random = r }, seed)
   await t.still()
   let last = '', same = 0, n = 0, far = -1
   for (; await p.evaluate(() => game.guide.on); n++) {
     await p.waitForFunction(() => !game.running); await t.still(); await t.wait(320)
-    if (await p.evaluate(() => !!game.sheet)) { if (await p.evaluate(() => game.sheet === 'day')) await t.morning(); else await t.act('close'); await t.wait(350); continue }
+    if (await p.evaluate(() => !!game.sheet)) { const on = await p.evaluate(() => game.sheet); if (on === 'day') await t.morning(); else if (on === 'research' && !(await t.z()).research.length) { if (pics) await t.shot(`guide-${size}-learn`); await t.act('research:reeds'); await t.wait(300); await t.act('close') } else await t.act('close'); await t.wait(350); continue }
     const c = await cue()
     if (!c) break
     const key = JSON.stringify(c)
     same = key === last ? same + 1 : 0; last = key
     if (same > 3 || n > 90) throw new Error(`stuck at step ${c.step}: ${key}`)
-    if (pics && seed === 11 && c.step !== far) { far = c.step; await t.shot(`guide-${size}-${String(far).padStart(2, '0')}`) }
+    if (pics && c.step !== far) { far = c.step; await t.shot(`guide-${size}-${String(far).padStart(2, '0')}`) }
     if (c.next) { await t.act('coach'); continue }
     if (c.tap) {
       // The hand must point at a button that is on screen and big enough.
@@ -28,6 +28,7 @@ for (const seed of [11, 7919, 424242]) {
       const slide = c.drag === 'stretch' ? pull : pull.map(([, d]) => [-d * 0.8, -d * 0.5])
       await t.drag(slide.map(([x, y]) => [from[0] + x, from[1] + y])); continue
     }
+    if (!c.tiles?.length) throw new Error(`step ${c.step} lights up nothing: ${key}`)
     if (c.tiles.length > 1) await t.stroke(c.tiles); else { const [x, y] = await t.tile(c.tiles[0]); await t.touch('touchStart', [x, y]); await t.touch('touchEnd') }
   }
   const z = await t.z(), d = await p.evaluate(() => game.d.list.map((i) => [i.face, i.spots]))
@@ -36,7 +37,9 @@ for (const seed of [11, 7919, 424242]) {
 }
 // Removing the first exhibit mid-way must not strand anyone.
 await p.evaluate(() => { profile().guideDone = false; game.start(0) }); await t.still()
-await t.act('coach'); await p.evaluate(() => { game.startFence(); game.confirmFence(); game.adopt('zebra') }); await t.still(); await t.act('reshape'); await t.still(); await t.act('demolish'); await t.still()
+await t.act('coach'); await p.evaluate(() => { game.startFence(); game.confirmFence() }); await t.still()
+// Built at the smallest size, it is too small for zebras, and the guide says how to fix that.
+check((await cue()).tap === '[data-act="reshape"]', 'a home that is too small leads to Edit'); await t.act('reshape'); await t.still(); check((await cue()).drag === 'stretch', 'and to the grip'); await t.act('demolish'); await t.still()
 check((await cue()).tap === '[data-act="mode:fence"]', 'removing the exhibit brings the guide back to New exhibit')
 await t.act('quitGuide'); check(!(await p.evaluate(() => game.guide.on)), 'the guide can be skipped')
 check(await p.locator('#dock [data-act="mode:path"]').count() === 1 && await p.locator('#dock .open:not(.off)').count() === 1, 'and every tool is there at once')

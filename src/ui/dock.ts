@@ -1,17 +1,18 @@
 /** Top bar and bottom dock. Everything here is drawn from the game state. */
 import { BAL } from '../data/balance.ts'
+import { HABITATS } from '../data/habitats.ts'
 import { SPECIES, SPECIES_BY_ID } from '../data/species.ts'
 import { WISHES } from '../data/wishes.ts'
 import { cap, esc, type Game } from '../game.ts'
-import { available, canResearch, crowdPoints, fenceCost, fenceProblem, pathCost, priceOf, researchOpen, starTargets, totalScore } from '../sim/reduce.ts'
-import { hasRoom, needsOf, perSpot, spaceOf, tilesFor } from '../sim/derive.ts'
-import { SIZES, boxOf } from '../sim/plan.ts'
+import { available, canResearch, crowdPoints, fenceCost, fenceProblem, priceOf, researchCost, researchOpen, starTargets, totalScore } from '../sim/reduce.ts'
+import { hasRoom, needsOf, perSpot, tilesFor } from '../sim/derive.ts'
+import { SIZES, boxOf, nextPaint } from '../sim/plan.ts'
 import { advise } from './advice.ts'
 import { gainChip } from './explain.ts'
 import { RESEARCH } from '../data/research.ts'
-import { TERRAINS, TERRAIN_NAMES } from '../sim/types.ts'
+import { TERRAINS, TERRAIN_NAMES, type Terrain } from '../sim/types.ts'
 import { thumb } from '../render/thumbs.ts'
-import { faceIcon, icon, needIcon } from './icons.ts'
+import { faceIcon, icon } from './icons.ts'
 import { rewardText } from './sheets.ts'
 
 export const price = (n: number, z: { coins: number }) => `<span class="price ${n > z.coins ? 'short' : ''}">${n}${icon('coin')}</span>`
@@ -48,7 +49,7 @@ function wishRow(g: Game): string {
 
 function idle(g: Game): string {
   const z = g.z, may = g.guide
-  const canBuy = researchOpen(z) && RESEARCH.some((n) => canResearch(z, n.id) === 'ready' && n.cost <= z.coins)
+  const canBuy = researchOpen(z) && RESEARCH.some((n) => canResearch(z, n.id) === 'ready' && researchCost(z, n.id) <= z.coins)
   return `${wishRow(g)}<div class="row tools">
     ${tool('mode:fence', 'newFence', 'New exhibit', { wide: true })}
     ${may.allows('path') ? tool('mode:path', 'path', 'Path') : ''}
@@ -59,7 +60,7 @@ function idle(g: Game): string {
 
 /** Names the animals that a number of tiles has room for. */
 function fitsText(g: Game, tiles: number): string {
-  const list = SPECIES.filter((s) => available(g.z, s) && s.herd * spaceOf(g.z, s) <= tiles).sort((a, b) => b.space * b.herd - a.space * a.herd)
+  const list = SPECIES.filter((s) => available(g.z, s) && s.herd * s.space <= tiles).sort((a, b) => b.space * b.herd - a.space * a.herd)
   if (!list.length) return 'Too small for a family yet'
   return `Room for ${list.slice(0, 3).map((s) => s.plural).join(', ')}${list.length > 3 ? ` +${list.length - 3}` : ''}`
 }
@@ -68,7 +69,7 @@ function fence(g: Game): string {
   const tiles = [...g.outline], n = tiles.length, e = g.reshaping ? g.z.exhibits.find((x) => x.id === g.ex) : null, i = e && g.d.byId[e.id]
   const problem = fenceProblem(g.z, tiles, e ? g.ex : null)
   const s = e?.species ? SPECIES_BY_ID[e.species] : null
-  const room = s ? (g.pen === 'move' ? 'Paint and animals come along' : `Room for ${Math.max(e!.animals.length, Math.floor(n / spaceOf(g.z, s)))} ${s.plural}`) : fitsText(g, n)
+  const room = s ? (g.pen === 'move' ? 'Paint and animals come along' : `Room for ${Math.max(e!.animals.length, Math.floor(n / s.space))} ${s.plural}`) : fitsText(g, n)
   const b = boxOf(tiles), pens = (['move', 'draw', 'trim'] as const).map((p) => tool(`pen:${p}`, p, PENS[p][1], { on: g.pen === p })).join('')
   // While a home is being moved, its guests are counted live.
   const chip = s && i ? `<span class="visit">${icon('guest')}<b>${i.guests}</b><small>a day</small></span>` : `<span class="chip ${problem ? 'miss' : 'ok'}">${icon('space')}<b>${n}</b></span>`
@@ -81,7 +82,7 @@ function path(g: Game): string {
   const erase = g.mode === 'erase', lane = erase ? 0 : g.lane().length, stuck = erase ? null : g.stuck()
   if (stuck) return `<div class="ctx tip">${icon('noPath')}<p>${stuck.who} in the way<small>Move that fence to make room for a path</small></p><button class="mini" data-act="help:${stuck.ex}">${icon('fence')}<span>Go</span></button></div>
   <div class="row tools">${tool('mode:path', 'path', 'Path', { on: true })}${tool('mode:erase', 'erase', 'Erase')}</div>`
-  return `<div class="ctx tip">${icon(erase ? 'erase' : 'path')}<p>${erase ? 'Slide over paths to clear them' : lane ? 'Slide along the glowing tiles' : 'Slide to lay a path'}<small>${erase ? 'Clearing is free' : `${perSpot(g.z)} guests fit on each tile by a fence`}</small></p>${erase ? '' : `<span class="price">${pathCost(g.z) ? `1${icon('coin')} each` : 'Free'}</span>`}</div>
+  return `<div class="ctx tip">${icon(erase ? 'erase' : 'path')}<p>${erase ? 'Slide over paths to clear them' : lane ? 'Slide along the glowing tiles' : 'Slide to lay a path'}<small>${erase ? 'Clearing is free' : `${perSpot(g.z)} guests fit on each tile by a fence`}</small></p>${erase ? '' : `<span class="price">${BAL.tileCost}${icon('coin')} each</span>`}</div>
   <div class="row tools">${tool('mode:path', 'path', 'Path', { on: !erase })}${tool('mode:erase', 'erase', 'Erase', { on: erase })}</div>`
 }
 
@@ -90,7 +91,7 @@ function exhibit(g: Game): string {
   if (!e || !i) return idle(g)
   if (!e.species) {
     const list = SPECIES.filter((s) => available(z, s))
-    const fits = (s: (typeof SPECIES)[0]) => s.herd * spaceOf(z, s) <= e.tiles.length
+    const fits = (s: (typeof SPECIES)[0]) => s.herd * s.space <= e.tiles.length
     // Newest arrivals first, then whatever fits this exhibit.
     list.sort((a, b) => Number(fits(b)) - Number(fits(a)) || Number(z.seen.includes(a.id)) - Number(z.seen.includes(b.id)) || a.cost - b.cost)
     // The coach's pick leads, so its card is always in view.
@@ -101,19 +102,27 @@ function exhibit(g: Game): string {
     <div class="row cards">${list.map((s) => {
       const needs = needsOf(z, e, s.id)
       return `<button class="card ${fits(s) ? '' : 'dim'}" data-act="adopt:${s.id}"><img src="${thumb(s.id)}" alt=""><b>${s.name}<small>herd of ${s.herd}</small></b>${z.seen.includes(s.id) || z.phase === 'sandbox' ? '' : `<em class="new">+${BAL.score.species}${icon('star')}</em>`}
-      <span class="wants">${needs.map((n) => `<i class="${n.ok ? 'ok' : ''}">${needIcon(n.kind)}${n.want}</i>`).join('')}<i class="${fits(s) ? 'ok' : 'miss'}">${icon('space')}${s.herd * spaceOf(z, s)}</i></span>
+      <span class="wants">${needs.map((n) => `<i class="${n.ok ? 'ok' : ''}">${icon(n.loved ? `h${n.kind}` : `t${n.kind}`)}${n.want}</i>`).join('')}<i class="${fits(s) ? 'ok' : 'miss'}">${icon('space')}${s.herd * s.space}</i></span>
       <span class="foot">${price(priceOf(z, s.id, e.id) * s.herd, z)}<span class="draw">${icon('guest')}+${s.draw + (s.herd - 1) * s.extra}</span></span></button>`
     }).join('')}</div>`
   }
   const s = SPECIES_BY_ID[e.species], cost = priceOf(z, s.id, e.id), a = advise(e, i, z)
   // One more animal only draws more guests if there is path left for them to stand on.
-  const room = hasRoom(z, e), draw = i.face === 'green' ? i.best + s.extra : Math.ceil((i.best + s.extra) / 2), more = Math.min(draw, i.spots * perSpot(z)) - i.guests
-  const worth = more > 0 ? `+${more} ${more === 1 ? 'guest' : 'guests'}` : !i.spots ? 'no path yet' : draw > i.guests ? 'path is full' : 'paint first'
+  const room = hasRoom(z, e), draw = Math.ceil((i.best + s.extra) * BAL.crowd[i.face as 'green']), more = Math.min(draw, i.spots * perSpot(z)) - i.guests
+  const worth = more > 0 ? `+${more} ${more === 1 ? 'guest' : 'guests'}` : !i.spots ? 'no path yet' : draw > i.guests ? 'path is full' : i.face === 'red' ? 'paint first' : 'no more guests'
   const need = (t: number) => i.needs.find((n) => n.kind === t), short = tilesFor(z, e, 1) - e.tiles.length
   const count = (have: number, want: number, ok = have >= want) => `<em class="${ok ? 'ok' : 'miss'}">${ok ? icon('check') : `${have}/${want}`}</em>`
-  const doing = g.paint !== null ? `Slide over tiles to ${['paint grass', 'paint sand', 'paint snow', 'paint water', 'plant trees', 'place rocks'][g.paint]}` : a.text
-  return `<div class="ctx who">${faceIcon(i.face)}<p><b>${cap(s.plural)}</b><small>${doing}</small></p><button class="visit draws ${i.guests < i.best ? 'less' : ''}" data-act="sheet:why" aria-label="Why ${i.guests} guests?">${icon('guest')}<b>${i.guests}</b><small>${i.guests < i.best ? `could be ${i.best}` : 'guests a day'}</small>${icon('info', 'why')}</button></div>
-  <div class="row paints">${TERRAINS.map((t) => { const n = need(t); return `<button class="paint ${g.paint === t ? 'on' : ''} ${n && !n.ok && g.paint !== t ? 'hint' : ''}" data-act="paint:${t}">${needIcon(t)}<span>${TERRAIN_NAMES[t]}</span>${n ? count(n.have, n.want) : ''}</button>` }).join('')}</div>
+  const next = nextPaint(z, e)?.paint, on = g.paint === null ? undefined : need(g.paint)
+  const doing = g.paint === null || g.paint === a.paint ? a.text : on?.loved && on.known && !on.ok ? HABITATS[on.kind].how : `Slide over tiles to ${['paint grass', 'paint sand', 'paint snow', 'paint water', 'plant trees', 'place rocks'][g.paint]}`
+  // A favorite that is still to be learned leads to Research.
+  const says = a.learn && g.paint === null && g.guide.allows('research') ? `<button class="says" data-act="learn:${a.learn}"><b>${cap(s.plural)}</b><small>${a.text}${icon('go')}</small></button>` : `<p><b>${cap(s.plural)}</b><small>${doing}</small></p>`
+  const paint = (t: Terrain) => {
+    const n = need(t), grown = n?.loved && n.known, hint = t === next && g.paint !== t
+    const badge = !n ? '' : n.loved && !n.known && n.basic ? `<em class="wish">${icon(`h${t}`)}${icon('lock')}</em>` : count(n.have, n.want, n.ok)
+    return `<button class="paint ${g.paint === t ? 'on' : ''} ${hint ? 'hint' : ''}" data-act="paint:${t}">${icon(grown ? `h${t}` : `t${t}`)}<span>${grown ? HABITATS[t].name : TERRAIN_NAMES[t]}</span>${badge}</button>`
+  }
+  return `<div class="ctx who">${faceIcon(i.face)}${says}<button class="visit draws ${i.guests < i.best ? 'less' : ''}" data-act="sheet:why" aria-label="Why ${i.guests} guests?">${icon('guest')}<b>${i.guests}</b><small>${i.guests < i.best ? `could be ${i.best}` : 'guests a day'}</small>${icon('info', 'why')}</button></div>
+  <div class="row paints">${TERRAINS.map(paint).join('')}</div>
   <div class="row acts">${room ? `<button class="act wide" data-act="adopt:${s.id}"><img src="${thumb(s.id)}" alt=""><span>Add one<small>${worth}</small></span>${price(cost, z)}</button>`
       : `<button class="act wide full" data-act="reshape"><img src="${thumb(s.id)}" alt=""><span>No room<small>needs ${short} more ${short === 1 ? 'tile' : 'tiles'}</small></span></button>`}
     <button class="act" data-act="sheet:family">${icon('heart')}<span>Family</span><em class="plain">${e.animals.length}</em></button>

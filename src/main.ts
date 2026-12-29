@@ -5,7 +5,8 @@ import { makeThumbs } from './render/thumbs.ts'
 import { load, parseBackup, profile, restore, save, saved, type Profile } from './save/store.ts'
 import type { Terrain } from './sim/types.ts'
 import { GW } from './sim/grid.ts'
-import { reduce } from './sim/reduce.ts'
+import { reduce, researchOpen } from './sim/reduce.ts'
+import { BAL } from './data/balance.ts'
 import { coach, dock, hud } from './ui/dock.ts'
 import { fillScreen, holdStill } from './ui/screen.ts'
 import { FIXED, isInstalled, sheet, ui } from './ui/sheets.ts'
@@ -50,7 +51,7 @@ function render() {
   if (!g.sheet) last.sheet = ''
   const map = g.sheet === 'research'
   if (map) {
-    if (last.id !== 'research') { ui.node = nextUp(g.z); tree.fresh = '' }
+    if (last.id !== 'research') { ui.node = ui.want || nextUp(g.z); ui.want = tree.fresh = '' }
     tree.render(g, ui.node)
     if (last.id !== 'research') { tree.open(g.z, ui.node); tree.render(g, ui.node) }
   }
@@ -116,9 +117,10 @@ const acts: Record<string, (arg: string) => void> = {
     if (g.z.phase === 'finale' && g.sheet !== 'finale') return show('finale')
     if (g.z.phase === 'seasonEnd') return show('season')
     show(null)
+    g.sprout()
   },
   undo: () => g.undo(), zoom: () => g.toggleZoom(), size: (id) => g.setSize(id), pen: (p) => g.setPen(p as Pen), watch: () => g.watch(), help: (id) => { if (g.sheet) show(null); g.select(Number(id)) },
-  road: () => g.road(), fix: (a) => { const [how, n] = a.split(':'); show(null); if (how === 'paint') { if (g.paint !== Number(n)) g.setPaint(Number(n) as Terrain) } else if (how === 'path') g.watch(); else if (how === 'room') g.reshape(); else if (how === 'block') g.select(Number(n)) },
+  road: () => g.road(), fix: (a) => { const [how, n] = a.split(':'); show(null); if (how === 'paint') { if (g.paint !== Number(n)) g.setPaint(Number(n) as Terrain) } else if (how === 'path') g.watch(); else if (how === 'learn') acts.learn(n); else if (how === 'room') g.reshape(); else if (how === 'block') g.select(Number(n)) },
   coach: () => { g.guide.next(); g.refresh() }, quitGuide: () => { g.guide.finish(); g.toast('You can turn the guide back on in Settings'); g.refresh() },
   replayGuide: () => { profile.guideDone = false; profile.tips = []; save(); show('zoos') },
   open: () => g.openGates(),
@@ -128,7 +130,8 @@ const acts: Record<string, (arg: string) => void> = {
   paint: (t) => g.setPaint(Number(t) as Terrain),
   node: (id) => { ui.node = id; render(); tree.reveal(id) },
   treeZoom: () => tree.toggle(ui.node),
-  research: (id) => { tree.fresh = id; if (!g.act({ type: 'research', id })) tree.fresh = '' },
+  research: (id) => { tree.fresh = id; if (!g.learn(id)) tree.fresh = '' },
+  learn: (id) => { if (!researchOpen(g.z)) return g.toast(`Research opens on day ${BAL.researchFromDay}`); ui.want = id; show('research') },
   pick: (i) => { if (performance.now() - shownAt > 450) g.choose(Number(i) as 0 | 1) },
   albumPick: (id) => { ui.albumPick = id; render() },
   send: (id) => { if (g.act({ type: 'send', ex: g.ex, animal: Number(id) }) && !g.z.exhibits.find((e) => e.id === g.ex)?.animals.length) show(null) },

@@ -1,11 +1,14 @@
-export type ArmId = 'care' | 'family' | 'crowd'
+export type ArmId = 'habitat' | 'family' | 'crowd'
 export interface ResearchNode {
   id: string
   arm: ArmId
   /** The upgrade this one grows out of, or null for the three beside the hub. */
   from: string | null
-  /** Where it sits among its siblings: -1, 0 or 1. */
-  side: -1 | 0 | 1
+  /** Where it sits among its siblings, from -1 on the left to 1 on the right. */
+  side: number
+  /** Steps from the hub, if that is not one more than the upgrade it grows out of. */
+  ring?: number
+  /** Coins. Habitats are priced by how many you know already: see BAL.habitatCost. */
   cost: number
   name: string
   text: string
@@ -14,13 +17,14 @@ export interface ResearchNode {
   icon: string
 }
 
-/** Each arm is about one group: keepers, babies or guests. Its first upgrade opens three choices, and one leads on to a finale. */
+/** Three arms: habitats to paint with, babies and guests. The first upgrade of an arm opens the others. */
 export const RESEARCH: ResearchNode[] = [
-  { id: 'keepers', arm: 'care', from: null, side: 0, cost: 15, name: 'Zoo Keepers', text: 'Keepers join your zoo and do all the painting for free.', brief: 'Free painting', icon: 'keeper' },
-  { id: 'handy', arm: 'care', from: 'keepers', side: -1, cost: 50, name: 'Handy Keepers', text: 'Keepers put up fences and lay paths for free too.', brief: 'Free fences and paths', icon: 'hammer' },
-  { id: 'cozy', arm: 'care', from: 'keepers', side: 0, cost: 120, name: 'Cozy Corners', text: 'Keepers find room for more. Every animal needs 1 tile less, so each exhibit fits more.', brief: '1 tile less each', icon: 'space' },
-  { id: 'feeding', arm: 'care', from: 'keepers', side: 1, cost: 160, name: 'Feeding Time', text: 'Keepers feed the animals by hand. Each happy exhibit gets a turn about every 12 days, and draws twice its crowd that day.', brief: 'Some days, twice the crowd', icon: 'bucket' },
-  { id: 'famous', arm: 'care', from: 'feeding', side: 1, cost: 600, name: 'Star Keepers', text: 'Keepers become famous. Each happy exhibit has a feeding time about every 4 days.', brief: 'Feeding 3 times as often', icon: 'star' },
+  { id: 'reeds', arm: 'habitat', from: null, side: 0, cost: 0, name: 'Reeds', text: 'Grass beside water grows into reeds, everywhere in your zoo.', brief: 'Grass beside water', icon: 'h0' },
+  { id: 'forest', arm: 'habitat', from: 'reeds', side: -1, cost: 0, name: 'Forest', text: 'Three trees together grow into a forest, everywhere in your zoo.', brief: '3 trees together', icon: 'h4' },
+  { id: 'deep', arm: 'habitat', from: 'reeds', side: 0, cost: 0, name: 'Deep Water', text: 'Three waters together turn into deep water, everywhere in your zoo.', brief: '3 water together', icon: 'h3' },
+  { id: 'den', arm: 'habitat', from: 'reeds', side: 1, cost: 0, name: 'Dens', text: 'Three rocks together pile up into a den, everywhere in your zoo.', brief: '3 rocks together', icon: 'h5' },
+  { id: 'beach', arm: 'habitat', from: 'reeds', side: -0.5, ring: 2, cost: 0, name: 'Beach', text: 'Sand beside water turns into a beach, everywhere in your zoo.', brief: 'Sand beside water', icon: 'h1' },
+  { id: 'ice', arm: 'habitat', from: 'reeds', side: 0.5, ring: 2, cost: 0, name: 'Ice', text: 'Snow beside water freezes into ice, everywhere in your zoo.', brief: 'Snow beside water', icon: 'h2' },
 
   { id: 'nests', arm: 'family', from: null, side: 0, cost: 15, name: 'Soft Nests', text: 'Babies arrive about a day sooner.', brief: 'Babies a day sooner', icon: 'nest' },
   { id: 'gifts', arm: 'family', from: 'nests', side: -1, cost: 50, name: 'Baby Gifts', text: 'Babies get presents. Visitors leave 8 to 20 coins for each one.', brief: '8 to 20 coins per baby', icon: 'gift' },

@@ -3,10 +3,11 @@ import { BIOMES, CHOICE_BIOMES } from '../data/biomes.ts'
 import { NAMES, ZOO_PLACES, ZOO_WORDS } from '../data/names.ts'
 import { GROUP, INVITES, type InviteDef } from '../data/invites.ts'
 import { RESEARCH_BY_ID } from '../data/research.ts'
+import { HABITAT_BY_ID } from '../data/habitats.ts'
 import { SPECIES_BY_ID, type BiomeId, type Species } from '../data/species.ts'
 import { TRAIT_IDS, traitFor } from '../data/traits.ts'
 import { TUTORIAL, WISHES } from '../data/wishes.ts'
-import { compute, hasRoom, spaceOf, tilesFor } from './derive.ts'
+import { compute, hasRoom, tilesFor } from './derive.ts'
 import { CELLS, GATE, N4, PLOT, SLOTS, START, at, connected, inGrid, slotTiles, xOf, yOf } from './grid.ts'
 import { roadInto } from './plan.ts'
 import type { Action, Animal, Event, Exhibit, Invite, Kid, Score, Terrain, Zoo } from './types.ts'
@@ -41,15 +42,15 @@ function addPlot(z: Zoo, biome: Exclude<BiomeId, 'secret'>) {
   const keep = new Set(entry.flatMap((t) => [t, ...N4[t]]))
   // The first plot always has a clearing near the gate for the first exhibit.
   if (!slot) {
-    const [px, py] = SLOTS[0], x = px * PLOT + (rand(z) < 0.5 ? 0 : 6)
-    for (const t of tiles) if (xOf(t) >= x && xOf(t) < x + 4 && yOf(t) >= py * PLOT + 2 && yOf(t) < py * PLOT + 6) keep.add(t)
+    const [px, py] = SLOTS[0], x = px * PLOT + (rand(z) < 0.5 ? 0 : 7)
+    for (const t of tiles) if (xOf(t) >= x && xOf(t) < x + 5 && yOf(t) >= py * PLOT + 3 && yOf(t) < py * PLOT + 8) keep.add(t)
   }
   for (const t of tiles) z.ground[t] = b.base
   const open = () => tiles.filter((t) => z.ground[t] === b.base && !keep.has(t))
   for (const [terrain, size, count] of b.blobs) {
     for (let c = 0; c < count; c++) {
       // The first lagoon begins up at the back, where it always has room to grow.
-      const start = open().filter((t) => slot || yOf(t) < SLOTS[0][1] * PLOT + 4)
+      const start = open().filter((t) => slot || yOf(t) < SLOTS[0][1] * PLOT + 5)
       if (!start.length) break
       const blob = [pick(z, start)]
       z.ground[blob[0]] = terrain
@@ -75,7 +76,7 @@ function addPlot(z: Zoo, biome: Exclude<BiomeId, 'secret'>) {
 
 export function newZoo(seed: number): Zoo {
   const z: Zoo = {
-    v: 5, seed, rng: seed | 0, nextId: 1, name: '', season: 1, day: 1, phase: 'build', coins: BAL.startCoins,
+    v: 6, seed, rng: seed | 0, nextId: 1, name: '', season: 1, day: 1, phase: 'build', coins: BAL.startCoins,
     plots: [], offer: [], ground: Array(CELLS).fill(-1), over: Array(CELLS).fill(0), owner: Array(CELLS).fill(0),
     exhibits: [], research: [], births: 0, usedNames: [], seen: [], secrets: [],
     score: { care: 0, family: 0, crowd: 0 }, results: [], wish: null, wishesDone: 0, lastGuests: 0,
@@ -99,22 +100,25 @@ export const priceOf = (z: Zoo, speciesId: string, ex: number | null) => {
 export const babyChance = (z: Zoo, day: number) => BAL.babyChance[Math.min(day - 1 + (z.research.includes('nests') ? 1 : 0), BAL.babyChance.length - 1)]
 export const refund = (cost: number) => Math.floor(cost / 2)
 export const sendPrice = (speciesId: string) => refund(SPECIES_BY_ID[speciesId].cost)
-/** Half of what a home cost. Fences that keepers put up for free pay nothing back. */
-export const demolishRefund = (z: Zoo, e: Exhibit) => refund((z.research.includes('handy') ? 0 : e.tiles.length * BAL.tileCost) + (e.species ? SPECIES_BY_ID[e.species].cost * e.animals.length : 0))
+/** Half of what a home cost. */
+export const demolishRefund = (e: Exhibit) => refund(e.tiles.length * BAL.tileCost + (e.species ? SPECIES_BY_ID[e.species].cost * e.animals.length : 0))
 /** Fencing costs a coin for every tile gained. Moving a home is free. */
-export const fenceCost = (z: Zoo, tiles: number, ex: number | null) => (z.research.includes('handy') ? 0 : Math.max(0, tiles - (z.exhibits.find((e) => e.id === ex)?.tiles.length ?? 0)) * BAL.tileCost)
-export const paintCost = (z: Zoo) => (z.research.includes('keepers') ? 0 : BAL.tileCost)
-export const pathCost = (z: Zoo) => (z.research.includes('handy') ? 0 : BAL.tileCost)
+export const fenceCost = (z: Zoo, tiles: number, ex: number | null) => Math.max(0, tiles - (z.exhibits.find((e) => e.id === ex)?.tiles.length ?? 0)) * BAL.tileCost
 export const researchOpen = (z: Zoo) => z.season > 1 || z.day >= BAL.researchFromDay || z.research.length > 0
 export const totalScore = (s: Score) => s.care + s.family + Math.floor(s.crowd / BAL.score.guestsPerPoint)
 export const crowdPoints = (s: Score) => Math.floor(s.crowd / BAL.score.guestsPerPoint)
 export const starTargets = (season: number) => BAL.starSteps.map((m) => Math.round(BAL.target[Math.min(season, 6) - 1] * m))
 export const starsFor = (season: number, total: number) => starTargets(season).filter((t) => total >= t).length
+/** Habitats cost more with each one you know, in whatever order you learn them. */
+export const researchCost = (z: Zoo, id: string) => (id in HABITAT_BY_ID ? BAL.habitatCost[Math.min(Math.max(id === 'reeds' ? 0 : 1, z.research.filter((r) => r in HABITAT_BY_ID).length), BAL.habitatCost.length - 1)] : RESEARCH_BY_ID[id].cost)
 export function canResearch(z: Zoo, id: string): 'owned' | 'ready' | 'locked' {
   if (z.research.includes(id)) return 'owned'
   const { from } = RESEARCH_BY_ID[id]
   return !from || z.research.includes(from) ? 'ready' : 'locked'
 }
+
+/** Whether an upgrade can be bought right now. */
+export const canLearn = (z: Zoo, id: string) => id in RESEARCH_BY_ID && researchOpen(z) && canResearch(z, id) === 'ready' && researchCost(z, id) <= z.coins
 
 /** Checks a drawn exhibit outline. Returns a reason if it cannot be fenced. */
 export function fenceProblem(z: Zoo, tiles: number[], ex: number | null): string | null {
@@ -222,7 +226,7 @@ export function applyTo(z: Zoo, a: Action): Event[] {
     }
     case 'demolish': {
       const e = exhibit(z, a.ex)
-      gain(z, demolishRefund(z, e), ev, { tile: e.tiles[0] })
+      gain(z, demolishRefund(e), ev, { tile: e.tiles[0] })
       for (const t of e.tiles) z.owner[t] = 0
       z.exhibits = z.exhibits.filter((x) => x !== e)
       if (z.rainbow === e.id) z.rainbow = 0
@@ -233,7 +237,7 @@ export function applyTo(z: Zoo, a: Action): Event[] {
       const s = SPECIES_BY_ID[a.species]
       if (!s || !available(z, s)) refuse('Not discovered yet')
       if (e.species && e.animals.length && e.species !== a.species) refuse('One species per exhibit')
-      if (e.animals.length ? !hasRoom(z, e) : spaceOf(z, s) > e.tiles.length) refuse('Needs a bigger exhibit')
+      if (e.animals.length ? !hasRoom(z, e) : s.space > e.tiles.length) refuse('Needs a bigger exhibit')
       pay(z, priceOf(z, s.id, e.id), ev, { ex: e.id })
       e.species = a.species
       e.animals.push({ id: z.nextId, name: nextName(z), baby: 0, trait: traitFor(z.seed, z.nextId++, e.animals.map((x) => x.trait)) })
@@ -252,7 +256,7 @@ export function applyTo(z: Zoo, a: Action): Event[] {
     case 'paint': {
       const tiles = [...new Set(a.tiles)].filter((t) => z.owner[t] && z.ground[t] !== a.terrain)
       if (!tiles.length) refuse('Nothing to paint')
-      pay(z, tiles.length * paintCost(z), ev, { tile: tiles[tiles.length - 1] })
+      pay(z, tiles.length * BAL.tileCost, ev, { tile: tiles[tiles.length - 1] })
       for (const t of tiles) z.ground[t] = a.terrain
       ev.push({ type: 'painted', tiles })
       break
@@ -260,7 +264,7 @@ export function applyTo(z: Zoo, a: Action): Event[] {
     case 'path': {
       const tiles = [...new Set(a.tiles)].filter((t) => z.ground[t] >= 0 && !z.owner[t] && !z.over[t])
       if (!tiles.length) refuse('Paths go on open land')
-      pay(z, tiles.length * pathCost(z), ev, { tile: tiles[tiles.length - 1] })
+      pay(z, tiles.length * BAL.tileCost, ev, { tile: tiles[tiles.length - 1] })
       for (const t of tiles) z.over[t] = 1
       break
     }
@@ -275,7 +279,7 @@ export function applyTo(z: Zoo, a: Action): Event[] {
       const n = RESEARCH_BY_ID[a.id] ?? refuse('No such research'), can = canResearch(z, n.id)
       if (can === 'owned') refuse('Already yours')
       if (can === 'locked') refuse(`Research ${RESEARCH_BY_ID[n.from!].name} first`)
-      pay(z, n.cost, ev)
+      pay(z, researchCost(z, n.id), ev)
       z.research.push(a.id)
       break
     }
@@ -365,10 +369,6 @@ function openGates(z: Zoo, ev: Event[]) {
   z.morning = z.today = null
   let guests = d.guests
   for (const i of d.list) if (i.guests) ev.push({ type: 'guests', ex: i.id, amount: i.guests })
-  if (has('feeding')) for (const i of d.list) if (i.guests && i.face === 'green' && rand(z) < (has('famous') ? luck.famous : luck.feeding)) {
-    guests += i.guests
-    ev.push({ type: 'luck', kind: 'feeding', amount: i.guests, ex: i.id })
-  }
   if (has('friends')) { const n = some(z, guests, luck.friend); guests += n; if (n) ev.push({ type: 'luck', kind: 'friends', amount: n }) }
   if (has('bus') && guests && rand(z) < luck.bus) { ev.push({ type: 'luck', kind: 'bus', amount: guests }); guests *= 2 }
   if (today?.reward === 'guests' && guests) { guests += today.n; ev.push({ type: 'luck', kind: 'visit', amount: today.n, ex: today.ex }) }

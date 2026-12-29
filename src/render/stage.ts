@@ -14,7 +14,7 @@ export class Stage {
   sun = new THREE.DirectionalLight(0xfff0d2, 2.0)
   sky = new THREE.HemisphereLight(0xfff8e8, 0xa9946f, 1.75)
   /** Ground point in the middle of the open part of the screen. */
-  x = 35; z = 25
+  x = 42; z = 30
   /** Pixels per tile edge. */
   zoom = 40
   minZoom = 14; maxZoom = 130
@@ -23,7 +23,7 @@ export class Stage {
   top = 0; bottom = 0
   /** Follows `bottom` smoothly, so the board glides when the coach comes and goes. */
   eased = 0
-  bounds = { x0: 0, x1: 40, z0: 0, z1: 30 }
+  bounds = { x0: 0, x1: 48, z0: 0, z1: 36 }
   private goal: { x: number; z: number; zoom: number; t: number; dur: number; from: [number, number, number] } | null = null
   private vx = 0; private vz = 0
   private last = 0; private busyUntil = 0
@@ -70,11 +70,11 @@ export class Stage {
     c.lookAt(this.x, 0, this.z)
     c.updateProjectionMatrix(); c.updateMatrixWorld()
     // The shadow box follows the view and snaps to whole tiles so edges stay still.
-    const r = Math.min(26, Math.max(7, (Math.max(this.w, this.h) / u) * 0.62)), s = this.sun.shadow.camera
+    const r = Math.min(32, Math.max(7, (Math.max(this.w, this.h) / u) * 0.62)), s = this.sun.shadow.camera
     const sx = Math.round(this.x), sz = Math.round(this.z)
     this.sun.target.position.set(sx, 0, sz)
     this.sun.position.set(sx - 9, 22, sz + 13)
-    if (Math.abs(s.right - r) > 0.5) { s.left = s.bottom = -r; s.right = s.top = r; s.near = 1; s.far = 70; s.updateProjectionMatrix() }
+    if (Math.abs(s.right - r) > 0.5) { s.left = s.bottom = -r; s.right = s.top = r; s.near = 1; s.far = 80; s.updateProjectionMatrix() }
   }
 
   /** Screen point to ground point. */

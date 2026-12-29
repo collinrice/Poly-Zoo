@@ -1,18 +1,19 @@
 /** Connects the rules, the board and the interface. */
 import { BAL } from './data/balance.ts'
+import { HABITATS, HABITAT_BY_ID } from './data/habitats.ts'
 import { SPECIES_BY_ID } from './data/species.ts'
 import { TRAITS } from './data/traits.ts'
 import { WISHES } from './data/wishes.ts'
-import { Board, FORECOURT, forecourtSides } from './render/board.ts'
+import { Board, FORECOURT, forecourtSides, type Hint } from './render/board.ts'
 import { Life } from './render/life.ts'
 import { Stage, reducedMotion } from './render/stage.ts'
 import { dayReport, type DayReport } from './ui/report.ts'
 import { attachGestures } from './input/gestures.ts'
-import { derive, spaceOf, type Derived, type ExhibitInfo } from './sim/derive.ts'
+import { derive, needsOf, type Derived, type ExhibitInfo } from './sim/derive.ts'
 import { GATE, GH, GW, N4, SLOTS, PLOT, slotTiles, xOf, yOf } from './sim/grid.ts'
-import { SIZES, boxOf, findSite, isOpen, laneFor, mainPart, paintSpots, shift, stretch, wayTo } from './sim/plan.ts'
+import { SIZES, boxOf, findSite, isOpen, laneFor, mainPart, nextPaint, paintSpots, shift, stretch, wayTo } from './sim/plan.ts'
 import { Guide } from './guide.ts'
-import { fenceProblem, newZoo, reduce } from './sim/reduce.ts'
+import { canLearn, fenceProblem, newZoo, reduce } from './sim/reduce.ts'
 import { type Action, type Event, type Terrain, type Zoo } from './sim/types.ts'
 import { profile, recordSeason, recordZoo, save } from './save/store.ts'
 import { Overlay, exhibitAnchor, type Anchor } from './ui/overlay.ts'
@@ -26,6 +27,7 @@ export type Mode = 'idle' | 'fence' | 'path' | 'erase' | 'exhibit'
 export type Pen = 'move' | 'draw' | 'trim'
 export type SheetId = 'research' | 'day' | 'album' | 'family' | 'season' | 'plot' | 'finale' | 'settings' | 'title' | 'install' | 'zoos' | 'records' | 'stars' | 'guests' | 'why' | 'help'
 
+const RANK = { none: 0, red: 1, yellow: 2, green: 3 }
 const inSlot = (slot: number) => { const own = new Set(slotTiles(slot)); return (t: number) => own.has(t) }
 
 export class Game {
@@ -117,16 +119,16 @@ export class Game {
   /** Shows a changed outline. */
   private redraw() { if (this.reshaping) return this.refresh(); this.hints(); this.stage.wake(); this.onChange() }
   private hints() {
-    const h: { tiles: Iterable<number>; color: number }[] = []
+    const h: Hint[] = []
     const z = this.z, e = this.z.exhibits.find((x) => x.id === this.ex)
     const problem = this.mode === 'fence' ? fenceProblem(z, [...this.outline], this.reshaping ? this.ex : null) : null
     if (this.mode === 'fence') {
       const bad = [...this.outline].filter((t) => !isOpen(z, t) && !(this.reshaping && z.owner[t] === this.ex))
       h.push({ tiles: [...this.outline].filter((t) => !bad.includes(t)), color: 0xffffff }, { tiles: bad, color: 0xf0533f })
     } else if (this.mode === 'path') h.push({ tiles: this.lane(), color: 0xffe27a })
-    else if (this.mode === 'exhibit' && e && this.paint !== null) h.push({ tiles: this.wanted(this.paint), color: 0xffe27a })
+    else if (this.mode === 'exhibit' && e && this.paint !== null) h.push({ tiles: this.wanted(this.paint), color: 0xffd21f, frame: true })
     const lit = new Set(h.flatMap((x) => [...x.tiles]))
-    if (this.mode === 'exhibit') h.push({ tiles: this.guide.glow().filter((t) => !lit.has(t)), color: 0xffe27a })
+    if (this.mode === 'exhibit') h.push({ tiles: this.guide.glow().filter((t) => !lit.has(t)), color: 0xffd21f, frame: true })
     this.board.setSelected(this.mode === 'exhibit' || this.reshaping ? this.ex : 0)
     this.board.setHints(h)
     if (this.mode === 'fence') this.board.outline(this.outline, problem ? 0xf0533f : 0xffd84f)
@@ -187,17 +189,49 @@ export class Game {
     this.changes(was, z)
   }
   /** Says over each exhibit what the last thing the player did was worth. */
-  private changes(was: Zoo, now: Zoo) {
+  private changes(was: Zoo, now: Zoo, far = false) {
     if (this.sheet) return
     const a = derive(was), b = derive(now)
-    const all = b.list.map((i) => ({ i, more: i.guests - (a.byId[i.id]?.guests ?? 0), happy: i.face === 'green' && a.byId[i.id]?.face !== 'green' })).filter((x) => x.more || x.happy).sort((x, y) => Math.abs(y.more) - Math.abs(x.more))
-    for (const { i, more, happy } of all.slice(0, 5)) {
+    const all = b.list.map((i) => ({ i, more: i.guests - (a.byId[i.id]?.guests ?? 0), better: RANK[i.face] > RANK[a.byId[i.id]?.face ?? 'none'] && i.face !== 'red' })).filter((x) => x.more || x.better).sort((x, y) => Math.abs(y.more) - Math.abs(x.more))
+    for (const { i, more, better } of all.slice(0, far ? 9 : 5)) {
+      // With the whole zoo in view, one short popup each keeps them apart.
+      if (far && better) { this.over.pop(this.anchor(i.id), `${icon(i.face === 'green' ? 'faceGreen' : 'faceYellow')}${more > 0 ? `+${more}` : ''}`, 'happy'); continue }
       if (more) this.over.pop(this.anchor(i.id), `${more > 0 ? '+' : '−'}${Math.abs(more)}${icon('guest')}`, more > 0 ? 'guests' : 'spend')
-      if (happy) this.over.pop(this.anchor(i.id), `${icon('faceGreen')}Happy!`, 'happy')
+      if (better) this.over.pop(this.anchor(i.id), i.face === 'green' ? `${icon('faceGreen')}Happy!` : `${icon('faceYellow')}Comfy!`, i.face === 'green' ? 'happy' : 'comfy')
     }
+  }
+  /** Habitats learned on the research map that have yet to grow, and the zoo from before. */
+  sprouts: Terrain[] = []
+  private before: Zoo | null = null
+  learn(id: string): boolean {
+    const was = this.z, had = this.sprouts
+    // Noted first, so the button that leads back to the zoo is there right away.
+    if (id in HABITAT_BY_ID) this.sprouts = [...had, HABITAT_BY_ID[id].paint]
+    if (!this.act({ type: 'research', id })) { this.sprouts = had; return false }
+    if (id in HABITAT_BY_ID) this.before ??= was
+    return true
+  }
+  /** Back in the zoo after learning a habitat: every spot for it changes at once, and then everyone who is happier says so. */
+  sprout() {
+    const was = this.before, kinds = this.sprouts
+    this.before = null; this.sprouts = []
+    if (!was || !kinds.length) return
+    if (this.mode !== 'idle') this.select(0)
+    this.viewAll()
+    const calm = reducedMotion(), wave = calm ? 0 : Math.max(...kinds.map((k) => this.board.bloom(this.z, k, performance.now() + 380)))
+    this.stage.wake(wave + 1200)
+    window.setTimeout(() => {
+      if (this.running || this.sheet) return
+      this.changes(was, this.z, true)
+      const a = derive(was), happy = this.d.list.filter((i) => i.face === 'green' && a.byId[i.id]?.face !== 'green')
+      for (const i of happy) this.life.cheer(i.id)
+      if (!happy.length) this.toast(`${icon(`h${kinds[0]}`)} ${HABITATS[kinds[0]].how}`)
+      else this.toast(`${icon('faceGreen')} ${happy.length === 1 ? `The ${SPECIES_BY_ID[this.z.exhibits.find((e) => e.id === happy[0].id)!.species!].plural} are` : `${happy.length} homes are`} happy now`)
+    }, wave ? wave + 420 : 500)
   }
   undo() {
     if (this.running) return
+    this.sprouts = []; this.before = null
     const z = this.history.pop()
     if (!z) return
     this.z = z
@@ -207,7 +241,7 @@ export class Game {
     this.refresh()
   }
 
-  anchor(ex: number): Anchor { const e = this.z.exhibits.find((x) => x.id === ex); return e ? exhibitAnchor(e.tiles) : [35, 1, 25] }
+  anchor(ex: number): Anchor { const e = this.z.exhibits.find((x) => x.id === ex); return e ? exhibitAnchor(e.tiles) : [42, 1, 31] }
   tileAnchor = (t: number): Anchor => [xOf(t) + 0.5, 0.6, yOf(t) + 0.5]
 
   private show(events: Event[]) {
@@ -252,12 +286,13 @@ export class Game {
     if (e) this.look([...e.tiles, ...this.lane()])
     this.refresh()
   }
-  private size: (typeof SIZES)[number] = SIZES[1]
+  private size: (typeof SIZES)[number] = SIZES[0]
   /** Puts a ready-made outline on open land, near a point or the middle of the view. */
   startFence(near: [number, number] = [this.stage.x, this.stage.z]) {
     if (this.running) return
     const kind = this.guide.site()
-    const tries = kind ? [SIZES[1]] : [this.size, SIZES[1], SIZES[0]]
+    // The first exhibit starts small, so there is something to stretch.
+    const tries = kind === 'meadow' ? [{ w: 3, h: 3 }] : kind ? [SIZES[0]] : [this.size, SIZES[1], SIZES[0]]
     let tiles: number[] = []
     for (const t of tries) if (!tiles.length) tiles = findSite(this.z, t.w, t.h, near, kind ?? 'any')
     if (!tiles.length) return this.toast('No open land left. Remove or resize something first')
@@ -310,7 +345,7 @@ export class Game {
     const events: Event[] = []
     for (let n = e.species ? 1 : SPECIES_BY_ID[species].herd; n > 0; n--) {
       const r = reduce(z, { type: 'adopt', ex: e.id, species })
-      if (!r.ok) return this.toast(r.why === 'Needs a bigger exhibit' && !e.species ? `${cap(SPECIES_BY_ID[species].plural)} need ${SPECIES_BY_ID[species].herd * spaceOf(this.z, SPECIES_BY_ID[species])} tiles. Make the exhibit bigger first` : r.why)
+      if (!r.ok) return this.toast(r.why === 'Needs a bigger exhibit' && !e.species ? `${cap(SPECIES_BY_ID[species].plural)} need ${SPECIES_BY_ID[species].herd * SPECIES_BY_ID[species].space} tiles. Make the exhibit bigger first` : r.why)
       z = r.state; events.push(...r.events)
     }
     this.remember(this.z)
@@ -330,14 +365,22 @@ export class Game {
     this.look(r.state.exhibits.find((e) => e.id === id)!.tiles)
   }
   cancelTool() { if (this.reshaping) this.select(this.ex); else this.setMode('idle') }
-  setPaint(t: Terrain) { this.paint = this.paint === t ? null : t; this.hints(); this.stage.wake(); this.onChange() }
+  setPaint(t: Terrain) {
+    // Reeds, a beach or ice cannot grow without a shore, so water comes first.
+    const e = this.z.exhibits.find((x) => x.id === this.ex), n = e?.species && this.paint !== t ? needsOf(this.z, e, e.species).find((x) => x.kind === t) : null
+    if (e && n?.loved && n.known && !n.ok && t < 3 && !this.wanted(t).length && nextPaint(this.z, e)?.paint === 3) { t = 3; this.toast(`${HABITATS[n.kind].name} ${n.kind ? 'needs' : 'need'} water first`); if (this.paint === 3) return }
+    this.paint = this.paint === t ? null : t
+    this.hints(); this.stage.wake(); this.onChange()
+  }
 
   private releasePaint() { if (!this.wanted(this.paint!).length) { this.paint = null; this.hints() } }
 
   /** Exhibits that want attention: empty ones first, then whichever would gain the most guests. */
   attention(): number[] {
     const gain = (i: ExhibitInfo) => (i.face === 'none' ? 1e6 : i.best - i.guests)
-    return this.d.list.filter((i) => i.face !== 'green' || i.spots < Math.ceil(i.spotsWanted / 2)).sort((a, b) => gain(b) - gain(a)).map((i) => i.id)
+    // A favorite that cannot be learned yet is nothing to worry about today.
+    const wait = (i: ExhibitInfo) => { if (i.face !== 'yellow') return false; const a = advise(this.z.exhibits.find((e) => e.id === i.id)!, i, this.z); return !!a.learn && !canLearn(this.z, a.learn) }
+    return this.d.list.filter((i) => (i.face !== 'green' && !wait(i)) || i.spots < Math.ceil(i.spotsWanted / 2)).sort((a, b) => gain(b) - gain(a)).map((i) => i.id)
   }
   viewAll(dur = 420) {
     const pts = this.z.plots.flatMap((_, i) => { const [x, y] = SLOTS[i]; return [[x * PLOT, y * PLOT], [x * PLOT + PLOT, y * PLOT + PLOT], [x * PLOT + PLOT, y * PLOT], [x * PLOT, y * PLOT + PLOT]] as [number, number][] })
@@ -537,7 +580,7 @@ export class Game {
     // A lucky day shows where it happened: at the exhibit being fed, or at the gate.
     const noon = last * 1000 + 50, high = noon + (luck.length ? 400 : 0)
     luck.forEach((e, i) => this.later(noon + i * Math.min(120, 400 / luck.length), () => {
-      this.over.pop(e.ex ? this.anchor(e.ex) : gate, `${icon({ feeding: 'bucket', friends: 'friends', bus: 'bus', visit: 'guest', snack: 'snack', toy: 'balloon' }[e.kind])}+${e.amount}`, e.kind === 'snack' || e.kind === 'toy' ? 'gain' : 'guests')
+      this.over.pop(e.ex ? this.anchor(e.ex) : gate, `${icon({ friends: 'friends', bus: 'bus', visit: 'guest', snack: 'snack', toy: 'balloon' }[e.kind])}+${e.amount}`, e.kind === 'snack' || e.kind === 'toy' ? 'gain' : 'guests')
       if (e.ex) this.life.cheer(e.ex)
       this.shownCoins = coins += e.amount
       if (e.kind !== 'snack' && e.kind !== 'toy') this.tally.guests += e.amount

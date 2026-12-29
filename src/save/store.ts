@@ -1,7 +1,6 @@
 import { crowdPoints } from '../sim/reduce.ts'
 import type { SeasonResult, Zoo } from '../sim/types.ts'
 import { get, put } from './db.ts'
-import { migrate } from './migrate.ts'
 
 export interface Best { total: number; stars: number; zoo: string }
 export interface Profile {
@@ -24,23 +23,30 @@ export const SLOT_COUNT = 3
 const fresh = (): Profile => ({ v: 1, active: 0, zoos: [null, null, null], album: [], golden: [], bestSeason: Array(6).fill(null), bestZoo: null, installSeen: false, guide: null, guideDone: false, tips: [] })
 
 export let profile: Profile = fresh()
+/** True if zoos from before habitats were left behind. The album and the records stay, and the guide shows what is new. */
+export let startedOver = false
 
 const isZoo = (z: unknown): z is Zoo => {
   const o = z as Zoo | null
-  return !!o && [1, 2, 3, 4, 5].includes(o.v) && Array.isArray(o.ground) && Array.isArray(o.exhibits) && Array.isArray(o.plots) && typeof o.coins === 'number' && typeof o.season === 'number' && typeof o.name === 'string'
+  return !!o && o.v === 6 && Array.isArray(o.ground) && Array.isArray(o.exhibits) && Array.isArray(o.plots) && typeof o.coins === 'number' && typeof o.season === 'number' && typeof o.name === 'string'
+}
+const left = (p: Profile) => p.zoos.some((z) => z && !isZoo(z))
+/** Reads a saved profile. Zoos of an older kind cannot be opened, so their places are free again. */
+function read(p: Profile): Profile {
+  return { ...fresh(), ...p, zoos: p.zoos.map((z) => (isZoo(z) ? z : null)), active: [0, 1, 2].includes(p.active) ? p.active : 0, ...(left(p) && { guide: null, guideDone: false, tips: [] }) }
 }
 export function parseBackup(text: string): Profile | null {
   try {
     const p = JSON.parse(text) as Profile
-    if (p?.v !== 1 || !Array.isArray(p.zoos) || p.zoos.length !== SLOT_COUNT || !p.zoos.every((z) => z === null || isZoo(z))) return null
+    if (p?.v !== 1 || !Array.isArray(p.zoos) || p.zoos.length !== SLOT_COUNT || !p.zoos.every((z) => z === null || typeof z === 'object')) return null
     if (!Array.isArray(p.album) || !Array.isArray(p.bestSeason)) return null
-    return { ...fresh(), ...p, zoos: p.zoos.map((z) => z && migrate(z)), active: [0, 1, 2].includes(p.active) ? p.active : 0 }
+    return read(p)
   } catch { return null }
 }
 export async function load() {
   try {
     const p = await get<Profile>('profile')
-    if (p?.v === 1) profile = { ...fresh(), ...p, zoos: p.zoos.map((z) => z && migrate(z)) }
+    if (p?.v === 1) { startedOver = left(p); profile = read(p) }
   } catch { /* Private browsing can block storage. The game still runs. */ }
   void navigator.storage?.persist?.()
 }

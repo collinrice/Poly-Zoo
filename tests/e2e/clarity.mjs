@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { SHOTS, check, phone } from './lib.mjs'
 const t = await phone(process.argv[2]), { p, act } = t, zoo = JSON.parse(readFileSync(`${SHOTS}zoos/s3d9.json`)), nums = (sel) => p.evaluate((s) => [...document.querySelectorAll(s)].map((b) => Number(b.textContent.replace('−', '-').replace(/[^\d.-]/g, ''))), sel)
 zoo.morning = null; zoo.coins = 900
-await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why'] }); await t.open(zoo)
+await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love'] }); await t.open(zoo)
 // Stars, from the bar on top.
 await p.locator('#hud .meter').tap(); await t.wait(400)
 const parts = await nums('.ways > div > span b'), total = await p.evaluate(() => { const s = game.z.score; return Math.floor(s.crowd / 12) + s.care + s.family })
@@ -25,13 +25,13 @@ const adds = async () => {
 await adds()
 const before = await p.evaluate((i) => game.d.byId[i].guests, id), said = await nums('#sheet .big .gain'); await p.locator('#sheet .big').tap(); await t.wait(400)
 check(await p.evaluate(() => !game.sheet && game.paint !== null), 'the button hands over the right paint')
-await p.evaluate(() => { for (let n = 0; n < 6; n++) { const i = game.d.byId[game.ex], need = i.needs.find((x) => !x.ok), e = game.z.exhibits.find((x) => x.id === game.ex); if (!need) return; const free = e.tiles.filter((x) => !i.needs.some((o) => o.ok && o.kind === game.z.ground[x])); game.act({ type: 'paint', tiles: free.slice(0, need.want - need.have), terrain: need.kind }) } })
+await p.evaluate(() => { for (let n = 0; n < 12; n++) { if (game.paint === null) { const b = document.querySelector('#dock .paint.hint'); if (!b) return; game.setPaint(Number(b.dataset.act.split(':')[1])) } const k = game.paint; game.act({ type: 'paint', tiles: game.wanted(k), terrain: k }); game.paint = null; render() } })
 const after = await p.evaluate((i) => game.d.byId[i].guests, id)
 check(after - before === said[0], `it promised +${said[0]} guests, and ${after - before} more came`)
 check(await p.locator('.pop.guests').count() > 0, 'which floats up over the exhibit')
 await t.still(); await adds(); await act('close'); await t.wait(350)
 // Cut the road: the game says who lost their visitors and leads there.
-await p.evaluate(() => { game.setMode('idle'); const z = structuredClone(game.z); for (let i = 0; i < z.over.length; i++) if (z.over[i] && i !== 34 + 29 * 40 && i !== 34 + 28 * 40) if (Math.floor(i / 40) === 27) z.over[i] = 0; game.open(z, 0) }); await t.still()
+await p.evaluate(() => { game.setMode('idle'); const z = structuredClone(game.z); for (let i = 0; i < z.over.length; i++) if (z.over[i] && i !== 41 + 35 * 48 && i !== 41 + 34 * 48) if (Math.floor(i / 48) === 33) z.over[i] = 0; game.open(z, 0) }); await t.still()
 const alert = await p.locator('.alert').first().textContent(); check(/cut off from the gate/.test(alert), `the alert reads "${alert.trim()}"`)
 await p.locator('.alert').first().tap(); await t.still(); check(await p.evaluate(() => game.ex > 0 || game.mode === 'path'), 'and leads to it')
 check(!t.errors.length, `no console errors ${t.errors.join('; ')}`)

@@ -53,8 +53,8 @@ export type Phase = 'build' | 'seasonEnd' | 'finale' | 'sandbox'
 export interface SeasonResult { season: number; score: Score; total: number; stars: number }
 
 export interface Zoo {
-  /** Save format. 1 had 8 x 8 plots, 2 had buildings, 3 had animals without traits, 4 had a gate in every plot. */
-  v: 5
+  /** Save format. Zoos from before habitats and bigger land, up to 5, cannot be opened. */
+  v: 6
   seed: number
   rng: number
   nextId: number
@@ -112,11 +112,11 @@ export type Action =
   | { type: 'choosePlot'; biome: BiomeId }
   | { type: 'finishFinale' }
 
-export type Luck = 'feeding' | 'friends' | 'bus' | 'visit' | 'snack' | 'toy'
+export type Luck = 'friends' | 'bus' | 'visit' | 'snack' | 'toy'
 export type Event =
   | { type: 'coins'; amount: number; tile?: number; ex?: number }
   | { type: 'guests'; ex: number; amount: number }
-  /** A stroke of luck. Feeding, friends, bus and visit count guests, snack and toy count coins. */
+  /** A stroke of luck. Friends, bus and visit count guests, snack and toy count coins. */
   | { type: 'luck'; kind: Luck; amount: number; ex?: number }
   | { type: 'birth'; ex: number; kids: Kid[]; species: string; gifts: number }
   | { type: 'chosen'; invite: Invite }
