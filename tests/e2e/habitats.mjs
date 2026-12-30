@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { SHOTS, check, phone } from './lib.mjs'
 const t = await phone(process.argv[2], process.argv[3] ?? 'iphone'), { p, act } = t, zoo = JSON.parse(readFileSync(`${SHOTS}zoos/s2d9.json`))
 zoo.morning = null; zoo.coins = 700; zoo.research = zoo.research.filter((r) => !['reeds', 'beach', 'ice', 'deep', 'forest', 'den'].includes(r))
-await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great'] }); await t.open(zoo)
+await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great', 'landscape'] }); await t.open(zoo)
 const faces = () => p.evaluate(() => Object.fromEntries(game.d.list.map((i) => [i.id, i.face])))
 const plain = await faces()
 check(!Object.values(plain).includes('red') && Object.values(plain).includes('yellow'), `without habitats these homes are comfy at best: ${Object.values(plain).join(' ')}`)
@@ -27,7 +27,7 @@ check((await p.evaluate((i) => game.d.byId[i].face, id)) === 'red', 'without wat
 check(/deep/i.test(await p.locator('#dock [data-act="paint:3"]').textContent()), 'the water button now says Deep')
 for (let n = 0; n < 5 && await p.locator('#dock .paint.hint').count(); n++) {
   await p.locator('#dock .paint.hint').tap(); if (!n) await t.shot('habitats-7-glow')
-  await t.stroke(await p.evaluate(() => game.wanted(game.paint))); await t.wait(80); if (await p.evaluate(() => game.paint !== null)) await act(`paint:${await p.evaluate(() => game.paint)}`)
+  await t.stroke(await p.evaluate(() => game.wanted(game.paint))); await t.wait(80); if (await p.evaluate(() => game.paint !== null)) await act('cancel')
 }
 check((await p.evaluate((i) => game.d.byId[i].face, id)) === 'green', 'following the light makes them happy again'); await t.wait(500); await t.shot('habitats-8-happy')
 check(!t.errors.length, `no console errors ${t.errors.join('; ')}`)

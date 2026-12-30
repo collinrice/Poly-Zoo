@@ -18,7 +18,7 @@ const greens = (_: Zoo, d: Derived) => d.list.filter((e) => e.face === 'green').
 export const WISHES: Record<string, WishDef> = {
   fence: { id: 'fence', icon: 'fence', text: () => 'Build an exhibit', progress: (z) => Math.max(0, ...z.exhibits.map((e) => e.tiles.length)) },
   adopt: { id: 'adopt', icon: 'paw', text: (n) => `Welcome ${n} animals to an exhibit`, progress: (z) => Math.max(0, ...z.exhibits.map((e) => everyone(e).length)) },
-  green: { id: 'green', icon: 'faceGreen', text: (n) => (n === 1 ? 'Paint what they need for a green face' : `Have ${n} green exhibits`), progress: greens },
+  green: { id: 'green', icon: 'faceGreen', text: (n) => (n === 1 ? 'Give them the ground they love for a green face' : `Have ${n} green exhibits`), progress: greens },
   seen: { id: 'seen', icon: 'path', text: () => 'Lead a path from the gate past an exhibit', progress: (_, d) => Math.max(0, ...d.list.filter((e) => e.adults).map((e) => e.spots)) },
   open: { id: 'open', icon: 'gate', text: () => 'Open the gates and welcome your guests', progress: (z) => (z.day > 1 || z.season > 1 ? 1 : 0) },
   dolphin: { id: 'dolphin', icon: 'heart', text: () => 'Bring home 2 dolphins', progress: (z) => z.exhibits.flatMap(familiesOf).filter((f) => f.species === 'dolphin').reduce((n, f) => n + f.animals.length, 0) },

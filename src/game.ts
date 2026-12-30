@@ -8,11 +8,12 @@ import { TRAITS } from './data/traits.ts'
 import { WISHES } from './data/wishes.ts'
 import { Board, FORECOURT, forecourtSides, propsOf, type Hint } from './render/board.ts'
 import { Life, type Pose } from './render/life.ts'
+import { Film, type View } from './render/film.ts'
 import { lettersReady, posterArt } from './render/posters.ts'
 import { Stage, reducedMotion } from './render/stage.ts'
 import { dayReport, type DayReport } from './ui/report.ts'
 import { attachGestures } from './input/gestures.ts'
-import { derive, everyone, familiesOf, greatSize, kindsOf, maxFence, mover, plazasOf, sharedSpace, type Derived, type ExhibitInfo } from './sim/derive.ts'
+import { compute, derive, everyone, familiesOf, greatSize, kindsOf, maxFence, mover, plazasOf, sharedSpace, type Derived, type ExhibitInfo } from './sim/derive.ts'
 import { GATE, GH, GW, N4, SLOTS, PLOT, slotTiles, xOf, yOf } from './sim/grid.ts'
 import { SIZES, boxOf, crossing, findSite, isOpen, laneFor, mainPart, nextPaint, paintSpots, plazaSpot, shift, stretch, wayTo } from './sim/plan.ts'
 import { Guide } from './guide.ts'
@@ -41,7 +42,9 @@ export class Game {
   history: Zoo[] = []
   mode: Mode = 'idle'
   ex = 0
+  /** The ground that is being laid, and whether the drawer to pick it from is open. */
   paint: Terrain | null = null
+  land = false
   /** Outline being placed by the fence tool. */
   outline = new Set<number>()
   reshaping = false
@@ -91,11 +94,12 @@ export class Game {
     this.d = derive(this.z)
     this.stage.frame = (dt, now) => { this.shine(dt); this.board.tick(now); this.life.tick(dt, now) }
     let near = false
-    this.stage.moved = () => { this.over.place(); if (near !== this.zoomedIn) { near = this.zoomedIn; this.onChange() } }
+    let filming = false
+    this.stage.moved = () => { this.over.place(); const close = !!this.film?.close; if (close !== filming) document.body.classList.toggle('film', (filming = close)); if (near !== this.zoomedIn) { near = this.zoomedIn; this.onChange() } }
     attachGestures(canvas, {
       drawing: (x, y) => this.drawsAt(x, y), tap: (x, y) => this.tap(x, y),
       drawStart: (x, y) => this.drawStart(x, y), draw: (x, y) => this.draw(x, y), drawEnd: () => this.drawEnd(), drawCancel: () => this.drawCancel(),
-      pan: (x, y) => this.stage.panPixels(x, y), fling: (x, y) => this.stage.fling(x, y), zoom: (x, y, f) => this.stage.zoomAt(x, y, f), stop: () => this.stage.stop(),
+      pan: (x, y) => this.stage.panPixels(x, y), fling: (x, y) => this.stage.fling(x, y), zoom: (x, y, f) => this.stage.zoomAt(x, y, f), stop: () => { this.stage.stop(); if (this.land) this.toggleLand() },
     }, () => ({ top: this.stage.top, bottom: this.stage.h - this.stage.bottom }))
   }
 
@@ -105,7 +109,7 @@ export class Game {
     profile.zoos[slot] = z
     save()
     this.stopDay()
-    this.z = z; this.history = []; this.mode = 'idle'; this.ex = 0; this.paint = null; this.outline.clear();
+    this.z = z; this.history = []; this.mode = 'idle'; this.ex = 0; this.paint = null; this.land = false; this.outline.clear();
     this.over.clear()
     this.shownCoins = z.coins
     this.report = null
@@ -163,6 +167,7 @@ export class Game {
     if (this.mode === 'fence') this.board.outline(this.outline, problem ? 0xf0533f : 0xffd84f)
     const b = this.mode === 'fence' && this.pen === 'move' && this.outline.size ? boxOf(this.outline) : null
     this.over.setGrip(b ? [b.x1 + 1, b.y1 + 1] : null)
+    this.over.setSize(this.mode === 'fence' ? [...this.outline] : [], !!problem, this.mode === 'fence' && this.reshaping ? this.ex : 0)
   }
   /** Tiles worth painting to meet a need of the open exhibit. */
   wanted(t: Terrain): number[] { const e = this.z.exhibits.find((x) => x.id === this.ex); if (!e) return []; const spots = paintSpots(this.z, e, t), next = spots.length ? null : nextPaint(this.z, e); return next?.paint === t ? next.tiles : spots }
@@ -360,7 +365,7 @@ export class Game {
     if (this.running) return
     if (m === 'fence') return this.startFence()
     this.mode = m
-    this.paint = null
+    this.paint = null; this.land = false
     this.outline.clear()
     this.reshaping = false
     this.watching = this.from = 0
@@ -425,7 +430,7 @@ export class Game {
     if (!e?.species || e.friend) return
     // Only a happy home has room in its heart for others.
     if (this.d.byId[e.id].face !== 'green') return this.toast('Make this home happy first, then friends can move in')
-    this.inviting = true; this.paint = null
+    this.inviting = true; this.paint = null; this.land = false
     this.refresh()
   }
   /** Kids who are ready for a home of their own move in with friends. */
@@ -447,12 +452,12 @@ export class Game {
     let tiles: number[] = []
     for (const t of tries) if (!tiles.length) tiles = findSite(this.z, t.w, t.h, near, kind ?? 'any')
     if (!tiles.length) return this.toast('No open land left. Remove or resize something first')
-    this.mode = 'fence'; this.ex = 0; this.paint = null; this.reshaping = false; this.pen = 'move'; this.carried = [0, 0]
+    this.mode = 'fence'; this.ex = 0; this.paint = null; this.land = false; this.reshaping = false; this.pen = 'move'; this.carried = [0, 0]
     this.outline = new Set(tiles)
     this.look(tiles, 52)
     this.refresh()
   }
-  setPen(p: Pen) { this.pen = p; this.hints(); this.stage.wake(); this.onChange() }
+  setPen(p: Pen) { if (p !== 'move' && p !== this.pen) this.toast(p === 'draw' ? 'Slide over tiles to add them' : 'Slide over tiles to take them away'); this.pen = p; this.hints(); this.stage.wake(); this.onChange() }
   setSize(id: string) {
     const s = SIZES.find((x) => x.id === id)!, b = boxOf(this.outline)
     const tiles = findSite(this.z, s.w, s.h, [(b.x0 + b.x1 + 1) / 2, (b.y0 + b.y1 + 1) / 2])
@@ -474,21 +479,22 @@ export class Game {
     this.ex = ex
     this.inviting = false
     this.mode = ex ? 'exhibit' : 'idle'
-    this.paint = null
+    this.paint = null; this.land = false
     this.reshaping = false
     this.outline.clear()
     const e = this.z.exhibits.find((x) => x.id === ex)
     if (e && fly) this.look(e.tiles)
     if (fly) this.refresh()
   }
-  private look(tiles: number[], max = 70) {
+  private closeTo(tiles: number[], max = 70): View {
     const pts = tiles.flatMap((t) => [[xOf(t) - 0.6, yOf(t) - 0.6], [xOf(t) + 1.6, yOf(t) + 1.6], [xOf(t) + 1.6, yOf(t) - 0.6], [xOf(t) - 0.6, yOf(t) + 1.6]] as [number, number][])
     const f = this.stage.fit(pts, 56, max, 0.9)
     // Rest the exhibit low on the board, near the thumb.
     const drop = Math.max(0, (this.stage.h - this.stage.top - this.stage.bottom) * 0.08) / f.zoom / 0.61 * Math.SQRT1_2
-    this.stage.go(f.x - drop, f.z - drop, f.zoom)
+    return { x: f.x - drop, z: f.z - drop, zoom: f.zoom }
   }
-  reshape() { const e = this.z.exhibits.find((x) => x.id === this.ex); if (!e) return; this.inviting = false; this.mode = 'fence'; this.reshaping = true; this.pen = 'move'; this.carried = [0, 0]; this.paint = null; this.outline = new Set(e.tiles); this.look(e.tiles, 56); this.refresh() }
+  private look(tiles: number[], max = 70) { const v = this.closeTo(tiles, max); this.stage.go(v.x, v.z, v.zoom) }
+  reshape() { const e = this.z.exhibits.find((x) => x.id === this.ex); if (!e) return; this.inviting = false; this.mode = 'fence'; this.reshaping = true; this.pen = 'move'; this.carried = [0, 0]; this.paint = null; this.land = false; this.outline = new Set(e.tiles); this.look(e.tiles, 56); this.refresh() }
   /** Welcomes a whole starting herd at once, or one more of a kind that lives here. */
   adopt(species: string) {
     const e = this.z.exhibits.find((x) => x.id === this.ex)
@@ -521,12 +527,19 @@ export class Game {
     this.commit(r.state, r.events)
     this.look(r.state.exhibits.find((e) => e.id === id)!.tiles)
   }
-  cancelTool() { if (this.reshaping || this.inviting) this.select(this.ex); else this.setMode('idle') }
+  cancelTool() { if (this.paint !== null && this.mode === 'exhibit') this.setPaint(this.paint); else if (this.reshaping || this.inviting) this.select(this.ex); else this.setMode('idle') }
+  /** Slides the drawer with all kinds of ground out or in. */
+  toggleLand() { if (this.running) return; this.land = !this.land; this.onChange() }
   setPaint(t: Terrain) {
+    if (this.running) return
+    this.land = false
+    if (this.mode === 'path' || this.mode === 'erase') this.setMode('idle')
     // Reeds, a beach or ice cannot grow without a shore, so water comes first.
     const e = this.z.exhibits.find((x) => x.id === this.ex), n = e?.species && this.paint !== t ? this.d.byId[e.id].needs.find((x) => x.kind === t) : null
     if (e && n?.loved && n.known && !n.ok && t < 3 && !this.wanted(t).length && nextPaint(this.z, e)?.paint === 3) { t = 3; this.toast(`${HABITATS[n.kind].name} ${n.kind ? 'needs' : 'need'} water first`); if (this.paint === 3) return }
     this.paint = this.paint === t ? null : t
+    // Tiles have to be big enough for a thumb.
+    if (this.paint !== null && this.mode === 'idle' && this.stage.zoom < 40) this.stage.go(...this.focusPoint(), 46)
     this.hints(); this.stage.wake(); this.onChange()
   }
 
@@ -539,13 +552,14 @@ export class Game {
     const wait = (i: ExhibitInfo) => { if (i.face !== 'yellow') return false; const a = advise(this.z.exhibits.find((e) => e.id === i.id)!, i, this.z); return !!a.learn && !canLearn(this.z, a.learn) }
     return this.d.list.filter((i) => (i.face !== 'green' && !wait(i)) || i.spots < Math.ceil(i.spotsWanted / 2)).sort((a, b) => gain(b) - gain(a)).map((i) => i.id)
   }
-  viewAll(dur = 420) {
+  private wholeZoo(): View {
     const pts = this.z.plots.flatMap((_, i) => { const [x, y] = SLOTS[i]; return [[x * PLOT, y * PLOT], [x * PLOT + PLOT, y * PLOT + PLOT], [x * PLOT + PLOT, y * PLOT], [x * PLOT, y * PLOT + PLOT]] as [number, number][] })
     for (const [i, k] of forecourtSides(this.z).entries()) pts.push([FORECOURT.x + (i ? k : -k), FORECOURT.z + FORECOURT.d / 2])
     const f = this.stage.fit(pts, 24, 60, 0.7)
     this.stage.minZoom = f.zoom * 0.85
-    this.stage.go(f.x, f.z, f.zoom, dur)
+    return f
   }
+  viewAll(dur = 420) { const f = this.wholeZoo(); this.stage.go(f.x, f.z, f.zoom, dur) }
   get zoomedIn() { return this.stage.zoom > this.stage.minZoom * 1.45 }
   toggleZoom() {
     if (this.zoomedIn) this.viewAll()
@@ -560,7 +574,7 @@ export class Game {
     if (this.running || this.sheet) return false
     if (this.mode === 'fence') return this.pen === 'move' ? this.onGrip(x, y) || this.outline.has(this.tileAt(x, y)) : this.z.ground[this.tileAt(x, y)] >= 0
     if (this.mode === 'path' || this.mode === 'erase') return this.z.ground[this.tileAt(x, y)] >= 0
-    return this.mode === 'exhibit' && this.paint !== null && this.z.owner[this.tileAt(x, y)] === this.ex
+    return this.paint !== null && this.z.ground[this.tileAt(x, y)] >= 0
   }
   private onGrip(x: number, y: number) { const p = this.over.gripPoint(); return !!p && Math.hypot(x - p[0], y - p[1]) < 32 }
   private tap(x: number, y: number) {
@@ -651,7 +665,6 @@ export class Game {
     const s = this.stroke
     if (s.grab) return this.penTile(t)
     if (s.tiles.has(t) || !s.base) return
-    if (this.mode === 'exhibit' && this.z.owner[t] !== this.ex) return
     s.tiles.add(t)
     const tiles = [...s.tiles]
     const a: Action = this.mode === 'path' ? { type: 'path', tiles } : this.mode === 'erase' ? { type: 'erase', tiles } : { type: 'paint', tiles, terrain: this.paint! }
@@ -672,11 +685,11 @@ export class Game {
       s.grab = ''
       return this.onChange()
     }
-    if (!s.tiles.size || s.base === this.z) { if (s.why && !(s.why === 'Nothing to paint' || s.why === 'Nothing to erase')) this.toast(s.why); return }
-    if (this.mode === 'exhibit') {
+    if (!s.tiles.size || s.base === this.z) { if (s.why && !(s.why === 'Nothing to change' || s.why === 'Nothing to erase')) this.toast(s.why); return }
+    if (this.paint !== null) {
       this.guide.did('paint')
       // Let go of the paint once it has done its job, so the next drag moves the view.
-      if (this.guide.on || (s.wanted && !this.wanted(this.paint!).length)) this.releasePaint()
+      if (this.mode === 'exhibit' && (this.guide.on || (s.wanted && !this.wanted(this.paint!).length))) this.releasePaint()
     }
     if (this.mode === 'path' && this.z.research.includes('plaza') && this.d.plazas.length > plazasOf(s.base!, derive(s.base!).linked).length) {
       this.square = false
@@ -709,7 +722,7 @@ export class Game {
   /** Stops the clock of the day while a picture is taken, and starts it again. */
   private hold() { this.held = performance.now(); this.pending.forEach((p) => clearTimeout(p.timer)); this.life.hush = true }
   private resume() { const gap = performance.now() - this.held; this.tally.start += gap; for (const p of this.pending) { p.due += gap; this.arm(p) } this.life.hush = false; this.stage.wake(9000) }
-  private stopDay() { this.pending.forEach((p) => clearTimeout(p.timer)); this.pending = []; this.shot = null; this.over.setCamera(null); document.body.classList.remove('framing', 'flash'); this.running = this.evening = this.board.gateOpen = this.board.party = this.life.hush = false }
+  private stopDay() { this.pending.forEach((p) => clearTimeout(p.timer)); this.pending = []; this.shot = null; this.over.setCamera(null); this.film = null; document.body.classList.remove('framing', 'flash'); this.running = this.evening = this.board.gateOpen = this.board.party = this.life.hush = false }
   /** Everything left of the day happens at once, and the zoo is empty again. */
   skipDay() {
     // Not while someone is posing.
@@ -719,6 +732,7 @@ export class Game {
     while (this.pending.length) this.pending.shift()!.f()
     this.hurry = false
     this.life.skip()
+    if (this.film) { this.film = null; this.viewAll() }
   }
 
   /* ---------- photos ---------- */
@@ -779,7 +793,7 @@ export class Game {
   /** The picture is in the album, and the day goes on where it left off. */
   putAway() {
     this.sheet = null; this.shot = null
-    this.viewAll()
+    if (this.film) this.film.play(this.evening ? 'zoo' : 'home'); else this.viewAll()
     this.resume()
     this.onChange()
   }
@@ -790,7 +804,8 @@ export class Game {
     const before = this.z, d = this.d
     const r = reduce(before, { type: 'openGates' })
     if (!r.ok) return this.toast(r.why)
-    if (this.mode !== 'idle') { this.mode = 'idle'; this.paint = null; this.outline.clear(); this.ex = 0; this.reshaping = false; this.refresh() }
+    this.land = false
+    if (this.mode !== 'idle' || this.paint !== null) { this.mode = 'idle'; this.paint = null; this.outline.clear(); this.ex = 0; this.reshaping = false; this.refresh() }
     this.running = true
     this.history = []
     // Save the result now, so closing the app mid-animation loses nothing.
@@ -800,17 +815,23 @@ export class Game {
     this.report = dayReport(before, r.state, r.events)
     if (end?.type === 'seasonEnd') { this.lastBest = recordSeason(r.state, end.result); if (r.state.phase === 'finale') recordZoo(r.state) }
     save()
-    if (this.zoomedIn) this.viewAll()
     // Morning: the doors open, and each number pops as the first guests reach that exhibit.
-    const { first, last } = this.life.open(before, d)
-    this.board.gateOpen = true
+    const m = this.occasion(before, d), star = m && this.starOf(before, m), scene = reducedMotion() ? 0 : this.worthSeeing(d, r.state, r.events, m), { first, last } = this.life.open(before, d, scene)
+    if (scene) {
+      const home = before.exhibits.find((e) => e.id === scene)!, s = this.stage
+      this.film = new Film(s, {
+        gate: { x: FORECOURT.x, z: FORECOURT.z - 0.9, zoom: Math.min(s.w / 4.9, (s.h - s.top - s.bottom) / 4.5) },
+        home: this.closeTo([...home.tiles, d.byId[scene].spotTiles[0]], 76), zoo: this.wholeZoo(),
+      }, (ahead) => this.life.lead(ahead))
+      this.film.play('gate')
+      this.later(480, () => { this.board.gateOpen = true })
+    } else { if (this.zoomedIn) this.viewAll(); this.board.gateOpen = true }
     this.board.party = before.lanterns
     this.stage.wake(9000)
     this.onChange()
     const visits = r.events.filter((e) => e.type === 'guests')
     const luck = r.events.filter((e) => e.type === 'luck'), gate = this.tileAnchor(GATE), births = r.events.some((e) => e.type === 'birth')
     this.life.lucky(luck)
-    const m = this.occasion(before, d), star = m && this.starOf(before, m)
     this.tally = { guests: 0, coins: 0, start: performance.now(), length: 1 }
     visits.forEach((e) => this.later(first.get(e.ex)! * 1000, () => {
       this.over.pop(this.anchor(e.ex), `+${e.amount}`, 'guests')
@@ -843,7 +864,7 @@ export class Game {
     })
     // Evening: everyone walks home, the doors close, and the report comes up once the last of them have gone.
     // A chance of a picture stays open for a while, and is gone once the gates close.
-    const ready = m && m.id !== 'lights' ? first.get(m.ex)! * 1000 + 250 : 0, dusk = Math.max(high + (births || luck.length ? 750 : 400), ready && ready + (pictures.length ? 2400 : 4000))
+    const ready = m && m.id !== 'lights' ? first.get(m.ex)! * 1000 + 250 : 0, dusk = Math.max(high + (scene ? 1300 : births || luck.length ? 750 : 400), ready && ready + (pictures.length ? 2400 : 4000))
     if (m && star) this.later(ready || dusk + 1500, () => {
       if (this.hurry) return
       this.shot = { m, who: star.a.name, species: star.species, step: 'ready' }
@@ -856,6 +877,7 @@ export class Game {
     this.onChange()
     this.later(dusk, () => {
       this.evening = true
+      this.film?.cut('zoo')
       // On a lantern night the report waits until the lanterns have had their moment.
       const gone = Math.max(this.life.close() * 1000, before.lanterns && !reducedMotion() ? 4200 : 0)
       this.stage.wake(gone + 1500)
@@ -864,11 +886,23 @@ export class Game {
         this.board.gateOpen = this.board.party = false
         this.running = false
         this.shot = null
+        if (this.film?.playing) this.viewAll()
+        this.film = null
         this.over.setCamera(null)
         this.sheet = end ? 'season' : 'day'
         this.refresh()
       })
     })
+  }
+  /** The camera work of today, and the home it went to last. */
+  private film: Film | null = null
+  private filmed = 0
+  /** The home that the camera visits today: the one with something to photograph, else a new great herd or a baby, else any that guests go to. */
+  private worthSeeing(d: Derived, after: Zoo, events: Event[], m: Moment | null): number {
+    const open = d.list.filter((i) => i.guests && i.spotTiles.length), now = compute(after)
+    const grown = open.find((i) => now.byId[i.id]?.families.some((f, k) => f.great && !i.families[k]?.great)), kids = open.filter((i) => events.some((e) => e.type === 'birth' && e.ex === i.id)), rest = open.filter((i) => i.id !== this.filmed)
+    const from = kids.length ? kids : rest.length ? rest : open
+    return (this.filmed = open.find((i) => i.id === m?.ex)?.id ?? grown?.id ?? from[Math.floor(Math.random() * from.length)]?.id ?? 0)
   }
   private starOf(z: Zoo, m: Moment) { for (const f of familiesOf(z.exhibits.find((e) => e.id === m.ex)!)) { const a = f.animals.find((x) => x.id === m.animal); if (a) return { a, species: f.species } } return null }
   /** Plays one of the two morning cards. */

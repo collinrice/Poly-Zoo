@@ -341,8 +341,8 @@ export function applyTo(z: Zoo, a: Action): Event[] {
       return ev
     }
     case 'paint': {
-      const tiles = [...new Set(a.tiles)].filter((t) => z.owner[t] && z.ground[t] !== a.terrain)
-      if (!tiles.length) refuse('Nothing to paint')
+      const tiles = [...new Set(a.tiles)].filter((t) => z.ground[t] >= 0 && (z.owner[t] || !z.over[t]) && z.ground[t] !== a.terrain)
+      if (!tiles.length) refuse(a.tiles.some((t) => z.over[t] && !z.owner[t]) ? 'Clear the path first' : 'Nothing to change')
       pay(z, tiles.length * BAL.tileCost, ev, { tile: tiles[tiles.length - 1] })
       for (const t of tiles) z.ground[t] = a.terrain
       ev.push({ type: 'painted', tiles })

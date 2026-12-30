@@ -11,7 +11,7 @@ const report = () => p.waitForFunction(() => game.sheet === 'day' && !game.runni
 /** A tap goes where the camera is right now, and does not wait for it to stop bobbing. */
 const tapAt = async (f) => { await goOn(); const [x, y] = await p.evaluate(f); await p.touchscreen.tap(x, y) }
 const button = () => { const r = document.querySelector('.snap').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height] }
-await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great']; setPhotos([]) })
+await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great', 'landscape']; setPhotos([]) })
 
 // The first one, taken on the board itself.
 await start(zoo); const purse = zoo.coins; await act('open'); await moment(); await t.wait(350)

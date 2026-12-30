@@ -30,6 +30,8 @@ export class Stage {
   /** True while something hides the whole board. */
   covered = false
   frame: (dt: number, now: number) => void = () => {}
+  /** Moves the camera each frame until someone else does. */
+  drive: ((dt: number) => void) | null = null
   moved: () => void = () => {}
 
   constructor(canvas: HTMLCanvasElement) {
@@ -100,15 +102,15 @@ export class Stage {
     this.zoom = Math.min(this.maxZoom, Math.max(this.minZoom, this.zoom))
   }
   panPixels(dx: number, dy: number) {
-    this.goal = null
+    this.goal = this.drive = null
     const a = -dx / this.zoom, b = -dy / this.zoom / SIN
     this.x += (a + b) * Math.SQRT1_2; this.z += (b - a) * Math.SQRT1_2
     this.clamp(); this.wake()
   }
   fling(vx: number, vy: number) { if (!reducedMotion()) { this.vx = vx; this.vz = vy } }
-  stop() { this.vx = this.vz = 0; this.goal = null }
+  stop() { this.vx = this.vz = 0; this.goal = this.drive = null }
   zoomAt(px: number, py: number, factor: number) {
-    this.goal = null
+    this.goal = this.drive = null
     const [gx, gz] = this.ground(px, py)
     this.zoom = Math.min(this.maxZoom, Math.max(this.minZoom, this.zoom * factor))
     const [nx, nz] = this.ground(px, py)
@@ -116,7 +118,7 @@ export class Stage {
     this.clamp(); this.wake()
   }
   go(x: number, z: number, zoom = this.zoom, dur = 420) {
-    this.vx = this.vz = 0
+    this.vx = this.vz = 0; this.drive = null
     if (reducedMotion()) dur = 1
     this.goal = { x, z, zoom: Math.min(this.maxZoom, Math.max(this.minZoom, zoom)), t: 0, dur, from: [this.x, this.z, this.zoom] }
     this.wake(dur + 200)
@@ -163,7 +165,8 @@ export class Stage {
       if (Math.abs(this.bottom - this.eased) < 0.5) this.eased = this.bottom
       this.wake(100)
     }
-    if (this.goal) {
+    if (this.drive) { this.drive(dt); this.wake(100) }
+    else if (this.goal) {
       const g = this.goal
       g.t += dt * 1000
       const k = Math.min(1, g.t / g.dur), e = 1 - Math.pow(1 - k, 3)

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { SHOTS, check, phone } from './lib.mjs'
 const t = await phone(process.argv[2]), { p, act } = t, zoo = JSON.parse(readFileSync(`${SHOTS}zoos/s3d9.json`)), nums = (sel) => p.evaluate((s) => [...document.querySelectorAll(s)].map((b) => Number(b.textContent.replace('−', '-').replace(/[^\d.-]/g, ''))), sel)
 zoo.morning = null; zoo.coins = 900
-await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great'] }); await t.open(zoo)
+await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great', 'landscape'] }); await t.open(zoo)
 // Stars, from the bar on top.
 await p.locator('#hud .meter').tap(); await t.wait(400)
 const parts = await nums('.ways > div > span b'), total = await p.evaluate(() => { const s = game.z.score; return Math.floor(s.crowd / 12) + s.care + s.family })

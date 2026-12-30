@@ -14,7 +14,7 @@ const report = () => p.waitForFunction(() => game.sheet === 'day' && !game.runni
 const night = async () => { const was = (await t.z()).score; await act('open'); await t.wait(60); await act('open'); await report(); const now = (await t.z()).score; return { care: now.care - was.care, family: now.family - was.family } }
 zoo.morning = zoo.today = null; zoo.wish = null; zoo.coins = 9000; zoo.lanterns = false; zoo.poster = null; zoo.day = 4; zoo.research = ['reeds', 'deep', 'forest', 'den', 'beach', 'ice', 'nest', 'twins', 'share', 'move']
 for (const e of zoo.exhibits) { delete e.toy; for (const a of [...e.animals, ...(e.friend?.animals ?? [])]) a.baby = 0 }
-await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great'] }); await t.open(zoo)
+await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great', 'landscape'] }); await t.open(zoo)
 
 /* toys */
 await learn('toys', 'Pick a toy')

@@ -134,6 +134,10 @@ export function landOf(e: Exhibit): number {
 export const hasNest = (z: Zoo, id: number) => z.nests.includes(id)
 /** Grown-ups of a kind that a home has room for. Babies need no room of their own. */
 export const sleeps = (e: Exhibit, species = e.species) => (species ? Math.floor(e.tiles.length / SPECIES_BY_ID[species].space) : 0)
+/** How many more tiles let one more animal in than a home of this size holds, and which kind that is. */
+export function nextFit(e: Exhibit): { species: string; more: number } | undefined {
+  return familiesOf(e).map((f) => ({ species: f.species, more: (sleeps(e, f.species) + 1) * SPECIES_BY_ID[f.species].space - e.tiles.length })).sort((a, b) => a.more - b.more)[0]
+}
 /** The youngest grown-up who was born here and could start a home of their own, from a family that is out of room if there is one. A pair always stays behind. */
 export function mover(e: Exhibit, onlyFull = false): { who: Animal; family: Lived } | undefined {
   const ready = familiesOf(e).flatMap((family) => {

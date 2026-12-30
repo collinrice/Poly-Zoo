@@ -10,13 +10,13 @@ import type { Terrain } from './sim/types.ts'
 import { GW } from './sim/grid.ts'
 import { reduce, researchOpen } from './sim/reduce.ts'
 import { BAL } from './data/balance.ts'
-import { coach, dock, hud } from './ui/dock.ts'
+import { coach, dock, hud, side } from './ui/dock.ts'
 import { fillScreen, holdStill } from './ui/screen.ts'
 import { FIXED, isInstalled, sheet, ui } from './ui/sheets.ts'
 import { TreeMap, nextUp } from './ui/tree.ts'
 
 const $ = (id: string) => document.getElementById(id)!
-const els = { hud: $('hud'), dock: $('dock'), sheet: $('sheet'), shade: $('shade'), tree: $('tree'), toast: $('toast'), coach: $('coach'), file: $('file') as HTMLInputElement }
+const els = { hud: $('hud'), dock: $('dock'), side: $('side'), sheet: $('sheet'), shade: $('shade'), tree: $('tree'), toast: $('toast'), coach: $('coach'), file: $('file') as HTMLInputElement }
 
 fillScreen()
 holdStill()
@@ -28,7 +28,7 @@ const g = new Game($('board') as HTMLCanvasElement, $('layer'))
 const tree = new TreeMap(els.tree)
 /** When the open panel appeared, so a tap meant for what was there before cannot choose something in it. */
 let shownAt = 0
-const last = { hud: '', dock: '', main: '', sheet: '', coach: '', id: '' as string | null, guests: 0, zoo: -1 }
+const last = { hud: '', dock: '', side: '', main: '', sheet: '', coach: '', id: '' as string | null, guests: 0, zoo: -1 }
 function render() {
   g.guide.tick()
   const h = hud(g), d = dock(g), s = sheet(g), c = coach(g)
@@ -48,6 +48,9 @@ function render() {
     const cards = els.dock.querySelector('.cards')
     if (cards) cards.scrollLeft = scroll
   }
+  const l = side(g)
+  if (l.html !== last.side) els.side.innerHTML = last.side = l.html
+  els.side.classList.toggle('show', l.show); els.side.classList.toggle('out', l.show && g.land)
   if (c !== last.coach) els.coach.innerHTML = last.coach = c
   if (s && s !== last.sheet) {
     const scroll = last.id === g.sheet ? els.sheet.querySelector('.scroll')?.scrollTop ?? 0 : 0
@@ -95,6 +98,9 @@ function point() {
 function measure() {
   const top = els.hud.getBoundingClientRect().bottom, dockH = els.dock.getBoundingClientRect().height
   document.documentElement.style.setProperty('--dock', `${dockH}px`)
+  // The drawer sits on top of whatever the coach is saying.
+  const note = els.coach.firstElementChild
+  document.documentElement.style.setProperty('--low', `${dockH + (note ? note.getBoundingClientRect().height + (note.querySelector('.quit') ? 30 : 8) : 0)}px`)
   const card = els.coach.querySelector('.say'), bottom = dockH + (card ? card.getBoundingClientRect().height + 8 : 0)
   if (top !== g.stage.top || bottom !== g.stage.bottom) { g.stage.top = top; g.stage.bottom = bottom; g.stage.wake() }
 }
@@ -151,7 +157,7 @@ const acts: Record<string, (arg: string) => void> = {
   cancel: () => g.cancelTool(), confirmFence: () => g.confirmFence(), reshape: () => g.reshape(),
   demolish: () => { const ex = g.ex; g.setMode('idle'); if (g.act({ type: 'demolish', ex })) g.toast('Removed. Tap Undo to bring it back') },
   adopt: (s) => g.adopt(s),
-  paint: (t) => g.setPaint(Number(t) as Terrain),
+  land: () => g.toggleLand(), paint: (t) => g.setPaint(Number(t) as Terrain),
   node: (id) => { ui.node = id; render(); tree.reveal(id) },
   treeZoom: () => tree.toggle(ui.node),
   welcome: (id) => { show(null); g.welcome(id) },

@@ -5,6 +5,7 @@ import { GATE, GW, N4, PLAZA, xOf, yOf } from '../sim/grid.ts'
 import type { Event, Zoo } from '../sim/types.ts'
 import type { TraitId } from '../data/traits.ts'
 import type { Moment } from '../sim/moments.ts'
+import type { Lead } from './film.ts'
 import { MOVES, animalGeometry, goldenGeometry } from './animals.ts'
 import { People, makeLook, type Look } from './people.ts'
 import { FORECOURT, noise, propsOf, type Props } from './board.ts'
@@ -41,6 +42,8 @@ const MAX_GUESTS = 90
 const HERD_MAX = 200, MAX_SIGNS = 80
 /** Seconds that a turn on the slide or under the waterfall takes. */
 const TURN = { slide: 2.5, falls: 3.2 }
+/** Seconds until the first guests set off when the camera is at the gate, just after the doors swing open. */
+export const DOORS = 0.95
 
 export class Life {
   private actors = new Map<number, Actor>()
@@ -352,8 +355,10 @@ export class Life {
    * Sends today's guests in through the gate to the exhibits they will visit.
    * Returns when the first guest reaches each exhibit and when the last one of all does, in seconds.
    */
-  open(z: Zoo, d: Derived): { first: Map<number, number>; last: number } {
-    this.guests = []
+  open(z: Zoo, d: Derived, star = 0): { first: Map<number, number>; last: number } {
+    this.guests = []; this.followed = null
+    // With the camera at the gate, a crowd waits for the doors, streams in and takes its time.
+    const wait = star ? DOORS : 0.25
     const from = new Map<number, number>([[GATE, PLAZA[1]], [PLAZA[1], PLAZA[0]]]), first = new Map<number, number>()
     let front = [GATE], last = 0
     while (front.length) {
@@ -362,12 +367,15 @@ export class Life {
       front = next
     }
     const way = (spot: number) => { const route: number[] = []; for (let t = spot; t >= 0; t = from.get(t) ?? -1) route.unshift(t); return route }
-    const share = Math.min(1, MAX_GUESTS / Math.max(1, d.guests)), far = Math.max(1, ...d.list.filter((e) => e.guests).map((e) => way(e.spotTiles[0]).length))
+    // Someone goes to every home, and the rest are shared out, so the last homes never go without.
+    const homes = d.list.filter((e) => e.guests).length, share = Math.min(1, Math.max(0, MAX_GUESTS - homes) / Math.max(1, d.guests - homes)), far = Math.max(1, ...d.list.filter((e) => e.guests).map((e) => way(e.spotTiles[0]).length))
     // A walk takes longer the farther it goes, but nobody has to wait long in a big zoo.
-    const time = (steps: number) => (reducedMotion() ? 0.1 : Math.min(steps / 6.5, 0.5 + steps / far)), spreadOut = 0.2 + 0.35 * Math.min(1, d.guests / 60)
-    let k = 0
+    const time = (steps: number) => (reducedMotion() ? 0.1 : star ? Math.min(steps / 4.4, 1.5 + (2.4 * steps) / far) : Math.min(steps / 6.5, 0.5 + steps / far)), spreadOut = (0.2 + 0.35 * Math.min(1, d.guests / 60)) * (star ? 1.6 : 1)
+    let k = 0, owed = 0
     for (const e of d.list) {
-      const n = e.guests ? Math.max(1, Math.round(e.guests * share)) : 0
+      // What rounding leaves over goes to the next home.
+      const part = e.guests ? (e.guests - 1) * share + owed + 1e-6 : 0, n = e.guests ? 1 + Math.floor(part) : 0
+      if (e.guests) owed = part % 1
       for (let i = 0; i < n && this.guests.length < MAX_GUESTS; i++, k++) {
         const seed = k + z.day * 31, r = (c: number) => noise(seed, 30 + c)
         // Every third visitor is a child, walking beside the grown-up just ahead.
@@ -376,16 +384,28 @@ export class Life {
         const beside = N4[spot].filter((t) => z.owner[t] === e.id), mine = beside.find((t) => !z.over[t]) ?? beside[0] ?? spot, form = wayOf(z, spot), dx = xOf(mine) - xOf(spot), dz = yOf(mine) - yOf(spot)
         const along = parent ? 0.17 : (r(0) - 0.5) * 0.56, deep = form === 'tunnel' ? (parent ? 0.05 : 0.12 + r(1) * 0.12) : parent ? 0.29 : 0.1 + r(1) * 0.2
         this.guests.push({
-          route, at: 0, delay: 0.25 + (parent ? parent.delay - 0.22 : r(2) * spreadOut), speed: route.length / walk, ex: e.id,
+          route, at: 0, delay: parent ? parent.delay + 0.03 : wait + (e.id === star && i < 3 ? i * 0.1 : r(2) * spreadOut), speed: route.length / walk, ex: e.id,
           sx: parent ? parent.sx + 0.2 : (r(5) - 0.5) * 2.2, sz: parent ? parent.sz : (r(6) - 0.6) * 0.7,
           ox: dx * deep + (parent && !dx ? parent.ox + (parent.ox > 0 ? -along : along) : dz ? along : 0), oz: dz * deep + (parent && !dz ? parent.oz + (parent.oz > 0 ? -along : along) : dx ? along : 0),
           lift: form === 'lookout' ? 0.12 : 0, view: Math.atan2(-dz, dx) + (r(3) - 0.5) * 0.5, look: this.dressed(makeLook((c) => r(4 + c), !!parent), r(20), d.plazas.length > 0), age: 0, back: false, joy: 0,
         })
-        const here = this.guests[this.guests.length - 1].delay + walk
+        const g = this.guests[this.guests.length - 1]
+        if (e.id === star && !i) this.followed = g
+        if (star && ((e.id === star && i < 3) || k < 14)) g.age = 1
+        const here = g.delay + walk
         first.set(e.id, Math.min(first.get(e.id) ?? 99, here)); last = Math.max(last, here)
       }
     }
     return { first, last }
+  }
+  /** Someone from the family that the camera goes along with. */
+  private followed: Guest | null = null
+  /** Where that family will be in `ahead` seconds, once they are through the gate. */
+  lead(ahead: number): Lead | null {
+    const g = this.followed
+    if (!g || g.at < 0.9) return null
+    const last = g.route.length - 1, at = Math.min(last, g.at + g.speed * ahead), i = Math.min(last - 1, Math.floor(at)), a = g.route[i], b = g.route[i + 1], f = at - i
+    return { x: xOf(a) + 0.5 + (xOf(b) - xOf(a)) * f, z: yOf(a) + 0.5 + (yOf(b) - yOf(a)) * f, speed: g.speed, left: last - at }
   }
   /** Evening: everyone walks back out through the gate. Returns how long that takes, in seconds. */
   close(): number {
@@ -393,7 +413,7 @@ export class Life {
     const calm = reducedMotion()
     for (const [i, g] of this.guests.entries()) {
       const end = g.route.length - 1
-      g.at = calm ? 0 : Math.min(g.at, end + SETTLE); g.back = true; g.speed *= 1.3; g.delay = calm ? 0 : noise(i - (i % 3), 60) * 0.3
+      g.at = calm ? 0 : Math.min(g.at, end + SETTLE); g.back = true; g.speed = Math.max(g.speed * 1.3, end / 1.8); g.delay = calm ? 0 : noise(i - (i % 3), 60) * 0.3
       last = Math.max(last, g.delay + g.at / g.speed)
     }
     this.busHere = false

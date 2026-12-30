@@ -48,11 +48,24 @@ export const underGeometry = () => memo('under', () => [ball(0x3f7a35, 0.12, -0.
 
 const wheel = (x: number, z: number, r = 0.1) => tube(0x4a3a34, r, r, 0.07, x, r, z, [Math.PI / 2, 0, 0], 8)
 /* ---------- what paths turn into ---------- */
-/** The middle of a plaza: a ring in the paving and one round snack stand under a striped umbrella. */
-export const plazaGeometry = () => memo('plaza', () => [
-  tube(0xd98f5c, 0.88, 0.88, 0.02, 0, 0.065, 0, [0, Math.PI / 8, 0], 8), tube(0xf8ecc8, 0.76, 0.76, 0.02, 0, 0.075, 0, [0, Math.PI / 8, 0], 8),
-  tube(0xfbf0d6, 0.25, 0.25, 0.26, 0, 0.2, 0, undefined, 8), tube(0xe2543f, 0.29, 0.29, 0.05, 0, 0.35, 0, undefined, 8), tube(0x8a5a34, 0.025, 0.025, 0.7, 0, 0.68, 0, undefined, 5),
-  tint(cone(0xffffff, 0.56, 0.26, 0, 1.02, 0, undefined, 8), (x, _, z) => (Math.floor((Math.atan2(z, x) / Math.PI + 1) * 4) % 2 ? 0xfbf6e9 : 0xe2543f)), ball(0xffc936, 0.05, 0, 1.17, 0)])
+/** Tiny stands in the corners of a plaza, no taller than the people who shop there: snacks, ice cream and balloons. The front corner stays open. */
+export const plazaGeometry = () => memo('plaza', () => {
+  const at = (x: number, z: number, turn: number, parts: Part[]) => parts.map((p) => p.applyMatrix4(new THREE.Matrix4().makeRotationY(turn).setPosition(x, 0.05, z)))
+  const slices = (g: Part, color: number) => tint(g, (x, _, z) => (Math.floor((Math.atan2(z, x) / Math.PI + 1) * 4) % 2 ? 0xfbf6e9 : color))
+  return [
+    // A few warm stones mark the middle.
+    tube(0xe0b981, 0.3, 0.3, 0.012, 0, 0.058, 0, [0, Math.PI / 8, 0], 8), tube(0xf3dfb4, 0.19, 0.19, 0.012, 0, 0.066, 0, [0, Math.PI / 8, 0], 8),
+    ...at(-0.7, -0.7, Math.PI / 4, [
+      box(0xb57a45, 0.36, 0.17, 0.18), box(0xfbf0d6, 0.4, 0.03, 0.22, 0, 0.17, 0), ...[-0.16, 0.16].map((x) => box(0x8a5a34, 0.024, 0.42, 0.024, x, 0, -0.08)),
+      ...[0, 1, 2, 3, 4, 5, 6].map((i) => box(i % 2 ? 0xfbf6e9 : 0xe2543f, 0.062, 0.03, 0.27, (i - 3) * 0.062, 0.42, 0.02, [0.38, 0, 0])), ball(0xf0a63c, 0.036, -0.09, 0.225, 0.02), ball(0xe2543f, 0.036, 0, 0.225, 0.04), ball(0x8cc152, 0.036, 0.09, 0.225, 0.02)]),
+    ...at(0.72, -0.72, -Math.PI / 4, [
+      box(0x8fd3e0, 0.28, 0.15, 0.17, 0, 0.07, 0), box(0xfbf6e9, 0.3, 0.025, 0.19, 0, 0.22, 0), tube(0x4a3a34, 0.065, 0.065, 0.02, -0.07, 0.065, 0.095, [Math.PI / 2, 0, 0], 8), tube(0x4a3a34, 0.065, 0.065, 0.02, 0.07, 0.065, 0.095, [Math.PI / 2, 0, 0], 8),
+      tube(0x8a5a34, 0.011, 0.011, 0.26, 0, 0.36, 0, undefined, 4), slices(cone(0xffffff, 0.19, 0.1, 0, 0.51, 0, undefined, 8), 0xffc936), cone(0xe3b06a, 0.028, 0.07, 0.1, 0.27, 0.02, [Math.PI, 0, 0], 5), ball(0xf7a8c0, 0.034, 0.1, 0.32, 0.02)]),
+    ...at(-0.72, 0.72, 0, [
+      box(0xc98f55, 0.15, 0.13, 0.15), box(0xfbf0d6, 0.17, 0.022, 0.17, 0, 0.13, 0), tube(0x8a5a34, 0.01, 0.01, 0.3, 0, 0.29, 0, undefined, 4),
+      ball(0xe9584f, 0.062, -0.055, 0.47, 0.02, [1, 1.15, 1]), ball(0x3f9ec4, 0.062, 0.06, 0.46, 0.03, [1, 1.15, 1]), ball(0xf7c43c, 0.062, 0.005, 0.545, -0.04, [1, 1.15, 1])]),
+  ]
+})
 /** A wooden deck with a telescope, looking toward +x. */
 export const lookoutGeometry = () => memo('lookout', () => [
   box(0x8a5a34, 0.98, 0.1, 0.98), ...[-0.36, -0.12, 0.12, 0.36].map((z) => box(0xc98f55, 0.98, 0.04, 0.215, 0, 0.1, z)), box(0x8a5a34, 0.12, 0.06, 0.6, -0.54, 0, 0),
