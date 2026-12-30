@@ -4,6 +4,7 @@ import { HABITATS, HABITAT_BY_ID } from './data/habitats.ts'
 import { POSTER_BY_ID } from './data/posters.ts'
 import { REGULAR_BY_ID } from './data/regulars.ts'
 import { SPECIES_BY_ID } from './data/species.ts'
+import { timeOf } from './data/times.ts'
 import { TOY_BY_ID, type ToyId } from './data/toys.ts'
 import { TRAITS } from './data/traits.ts'
 import { WISHES } from './data/wishes.ts'
@@ -129,6 +130,8 @@ export class Game {
     if (this.ex && !this.d.byId[this.ex]) this.select(0, false)
     const xs = this.z.plots.map((_, i) => SLOTS[i])
     this.stage.bounds = { x0: Math.min(...xs.map((p) => p[0])) * PLOT, x1: Math.max(...xs.map((p) => p[0])) * PLOT + PLOT, z0: Math.min(...xs.map((p) => p[1])) * PLOT, z1: Math.max(...xs.map((p) => p[1])) * PLOT + PLOT }
+    // In free play the year goes on turning, but never in the middle of a day.
+    if (!this.running) this.board.setTime(timeOf(z))
     this.board.sync(z, this.d)
     this.life.sync(z, this.d, quiet)
     this.hang(z)
@@ -957,7 +960,7 @@ export class Game {
     const s = this.z.plots.length - 1
     this.board.drop(slotTiles(s).sort((a, b) => xOf(b) + yOf(b) - xOf(a) - yOf(a)), performance.now())
     this.viewAll(700)
-    this.toast(this.z.poster ? `Season ${this.z.season}: <b>${POSTER_BY_ID[this.z.poster].name}</b>` : `Season ${this.z.season} begins`)
+    this.toast(this.z.poster ? `${cap(timeOf(this.z))} begins: <b>${POSTER_BY_ID[this.z.poster].name}</b>` : `${cap(timeOf(this.z))} begins`)
   }
   finish() { const r = reduce(this.z, { type: 'finishFinale' }); if (r.ok) { this.sheet = null; this.commit(r.state, r.events); this.viewAll() } }
   wishProgress() { const w = this.z.wish; return w ? Math.min(w.n, WISHES[w.id].progress(this.z, this.d)) : 0 }

@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { BIOMES } from '../data/biomes.ts'
 import type { BiomeId } from '../data/species.ts'
+import type { Time } from '../data/times.ts'
 import { HABITATS } from '../data/habitats.ts'
 import { familiesOf, hasNest, isSpecial, kindsOf, knows, suits, wayOf, type Derived } from '../sim/derive.ts'
 import { CELLS, GATE, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
@@ -32,6 +33,11 @@ const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3
 const UP = new THREE.Vector3(0, 1, 0)
 /** How far neighboring pieces of path overlap, so that nothing dark shines through between them. */
 const HAIR = 0.012
+const LANDS = Object.keys(BIOMES) as (keyof typeof BIOMES)[]
+/** Little things that grow in the grass: how often there is a flower, and in which colors. */
+const FLOWERS: Record<Time, [often: number, colors: number[]]> = { spring: [0.6, [0xef8fae, 0xf5f0e2, 0xf9cbd9, 0xf6d653]], summer: [0.3, [0xf6d653, 0xf5f0e2, 0xef8fae]], autumn: [0.4, [0xe08a35, 0xc9552c, 0xf0b545]], winter: [0.35, [0xeef5f6, 0xd6e8ee]] }
+/** What drifts through the air: how much of it, and in which colors. In summer the air is clear. */
+const DRIFT: Record<Time, [many: number, colors: number[]]> = { spring: [26, [0xf9cbd9, 0xf5b3c8, 0xfff3f0]], summer: [0, []], autumn: [26, [0xe08a35, 0xd8622c, 0xf0b545]], winter: [80, [0xffffff, 0xeef7fb]] }
 /** How far inside its own land a fence stands. */
 const INSET = 0.075
 /** How long one tile takes to turn into its special form. */
@@ -143,13 +149,13 @@ export class Board {
     this.hint = new Pool(g, cube, this.glass, CELLS)
     this.frame = new Pool(g, cube, this.bright, 240)
     this.ghost = new Pool(g, cube, this.bright, 120)
-    this.glint = new Pool(g, cube, this.bright, 260)
+    this.glint = new Pool(g, cube, this.bright, 380)
     this.tuft = new Pool(g, tuftGeometry(), this.painted, 420)
     this.hint.mesh.renderOrder = 2
-    for (const b of Object.keys(BIOMES) as BiomeId[]) {
+    for (const b of LANDS) {
       // No kind of land has more than one plot, and a plot can be painted from edge to edge.
       const full = PLOT * PLOT
-      this.pools[`tree-${b}`] = new Pool(g, treeGeometry(b), this.painted, full, { cast: true, receive: true })
+      this.pools[`tree-${b}`] = new Pool(g, treeGeometry(b, this.time), this.painted, full, { cast: true, receive: true })
     }
     for (const k of ['plain', 'arctic'] as const) {
       const most = k === 'plain' ? CELLS : PLOT * PLOT
@@ -212,6 +218,15 @@ export class Board {
     return all.length ? Math.max(...all.map(far)) * pace + GROW : 0
   }
 
+  private time: Time = 'summer'
+  /** Trees change their colors with the time of the year. The ground never does, so that every kind of it stays easy to tell. */
+  setTime(t: Time) {
+    if (t === this.time) return
+    this.time = t
+    for (const b of LANDS) this.pools[`tree-${b}`].mesh.geometry = treeGeometry(b, t)
+  }
+  /** Where petals, leaves or snow come down. */
+  private sources: number[] = []
   sync(z: Zoo, d: Derived) {
     this.zoo = z; this.d = d
     this.drawLand(performance.now())
@@ -224,7 +239,7 @@ export class Board {
     const z = this.zoo!, d = this.d!
     const all = [this.dirt, this.tops, this.water, this.path, this.tuft, ...Object.values(this.pools)]
     all.forEach((p) => p.start())
-    this.glints = []
+    this.glints = []; this.sources = []
     z.plots.forEach((b, slot) => {
       const [px, py] = SLOTS[slot]
       this.dirt.add((px + 0.5) * PLOT, -0.95, (py + 0.5) * PLOT, b === 'arctic' ? 0x8fa9b5 : b === 'outback' ? 0xa5583a : 0x9a6b41, 0, PLOT - 0.02, 0.75, PLOT - 0.02)
@@ -315,13 +330,14 @@ export class Board {
       // The wind draws ripples in dry sand.
       if (t === 1 && !rich) for (const [k, s] of [[-1, 0.42], [1, 0.3]]) this.path.add(x + (noise(i, 11 + k) - 0.5) * 0.4, lift, y + k * 0.2 + (noise(i, 14 + k) - 0.5) * 0.16, tone[0] - 0x18170f, 0.25, s * grow, 0.014, 0.05)
       // Special ground springs up a little too big, then settles.
+      if (t === 4 || this.time === 'winter') this.sources.push(i)
       const turn = noise(i, 5) * 6.28, up = grow * (bloom < 1 ? 0.35 + 0.65 * bloom + Math.sin(Math.min(1, Math.max(0, bloom)) * Math.PI) * 0.35 : 1)
       if (rich && t < 3) { this.pools[['reeds', 'beach', 'ice'][t]].add(x, lift, y, 0xffffff, t === 2 ? Math.floor(noise(i, 5) * 4) * (Math.PI / 2) : turn, up); continue }
       const jx = (noise(i, 2) - 0.5) * 0.16, jz = (noise(i, 3) - 0.5) * 0.16, size = (0.88 + noise(i, 4) * 0.24) * (rich ? up : grow)
       if (t === 4) { this.pools[`tree-${b}`].add(x + jx, lift, y + jz, 0xffffff, turn, size * (rich ? 1.3 : 1)); if (rich) this.pools.under.add(x, lift, y, 0xffffff, turn, up) }
       else if (t === 5 && rich) this.pools[`den-${stoneOf(b)}`].add(x, lift, y, stoneColor(b), (noise(i, 5) - 0.2) * 0.9, size)
       else if (t === 5) this.pools[`rock-${stoneOf(b)}`].add(x + jx * 0.5, lift, y + jz * 0.5, stoneColor(b), turn, size * 1.05)
-      else if (t === 0 && noise(i, 6) > 0.72) this.tuft.add(x + (noise(i, 7) - 0.5) * 0.6, 0, y + (noise(i, 8) - 0.5) * 0.6, noise(i, 9) > 0.7 && b !== 'savanna' ? [0xf6d653, 0xf5f0e2, 0xef8fae][Math.floor(noise(i, 10) * 3)] : tone[0] - 0x101808, turn)
+      else if (t === 0 && noise(i, 6) > 0.72) this.tuft.add(x + (noise(i, 7) - 0.5) * 0.6, 0, y + (noise(i, 8) - 0.5) * 0.6, noise(i, 9) > 1 - FLOWERS[this.time][0] && b !== 'savanna' ? FLOWERS[this.time][1][Math.floor(noise(i, 10) * FLOWERS[this.time][1].length)] : tone[0] - 0x101808, turn)
     }
     this.hang(z.lanterns || this.party)
     all.forEach((p) => p.end())
@@ -459,6 +475,13 @@ export class Board {
     if (!reducedMotion()) for (const [k, [x, y, z, turn]] of this.pours.entries()) for (let i = 0; i < 5; i++) {
       const p = (now / 620 + noise(k * 7 + i, 14)) % 1, side = (noise(k * 7 + i, 15) - 0.5) * 0.24
       this.glint.add(x + Math.cos(turn) * 0.13 + Math.sin(turn) * side, y + 0.72 - p * p * 0.62, z - Math.sin(turn) * 0.13 + Math.cos(turn) * side, 0xffffff, turn, 0.02, 0.1 + p * 0.06, 0.03)
+    }
+    // Petals, leaves and snow drift down, each time from somewhere else.
+    const [many, colors] = DRIFT[this.time]
+    if (this.sources.length && !reducedMotion()) for (let i = 0; i < many; i++) {
+      const life = 5200 + noise(i, 81) * 2600, at = now / life + noise(i, 82), k = at % 1, turn = Math.floor(at), t = this.sources[Math.floor(noise(i * 53 + turn, 83) * this.sources.length)], snow = this.time === 'winter', high = snow ? 2.6 : 0.8
+      const sway = Math.sin(k * 9 + i) * 0.16 + k * (snow ? 0.4 : 0.9), size = Math.min(1, k * 8, (1 - k) * 8) * (snow ? 0.05 : 0.075)
+      this.glint.add(xOf(t) + noise(i + turn, 84) + sway, 0.06 + high * (1 - k), yOf(t) + noise(i + turn, 85) - sway * 0.4, colors[i % colors.length], k * 7 + i, size, snow ? size : 0.012, snow ? size : size * 0.65)
     }
     this.glint.end()
   }

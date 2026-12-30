@@ -1,19 +1,35 @@
 /** Trees, rocks, habitats, what paths turn into, nests, lanterns, the gate and the bus. */
 import * as THREE from 'three'
 import type { BiomeId } from '../data/species.ts'
+import type { Time } from '../data/times.ts'
 import { ball, box, cone, merge, tint, tube, type Part } from './geo.ts'
 
 const BARK = 0x7a5230
 
-const TREES: Record<string, () => Part[]> = {
-  home: () => [tube(BARK, 0.05, 0.07, 0.3, 0, 0.15, 0), ball(0x4f8f3c, 0.27, 0, 0.5, 0, [1, 1.05, 1]), ball(0x67a848, 0.17, 0.1, 0.66, 0.06)],
-  savanna: () => [tube(BARK, 0.035, 0.06, 0.46, 0, 0.23, 0, [0, 0, 0.12]), tube(0x7d9a3a, 0.3, 0.36, 0.11, -0.03, 0.52, 0, undefined, 7), tube(0x94b04a, 0.17, 0.24, 0.09, 0.03, 0.62, 0.02, undefined, 7)],
-  rainforest: () => [tube(BARK, 0.05, 0.08, 0.36, 0, 0.18, 0), ball(0x2f7a45, 0.28, 0, 0.5, 0, [1, 0.8, 1]), ball(0x3f9455, 0.21, -0.05, 0.7, 0.05, [1, 0.8, 1]), ball(0x57ad63, 0.12, 0.05, 0.85, 0)],
-  arctic: () => [tube(BARK, 0.045, 0.06, 0.16, 0, 0.08, 0), cone(0x3f7a68, 0.29, 0.36, 0, 0.32, 0), cone(0xf3f6f5, 0.21, 0.2, 0, 0.44, 0), cone(0x4a8a75, 0.21, 0.3, 0, 0.58, 0), cone(0xf3f6f5, 0.13, 0.17, 0, 0.71, 0)],
-  bamboo: () => [[-0.15, -0.1, 0.8], [0.08, -0.17, 0.95], [0.17, 0.1, 0.72], [-0.06, 0.15, 0.9]].flatMap(([x, z, h]) => [
-    tube(0x8fb848, 0.035, 0.035, h, x, h / 2, z, undefined, 5), box(0x6d9434, 0.085, 0.025, 0.085, x, h * 0.35, z), box(0x6d9434, 0.085, 0.025, 0.085, x, h * 0.65, z), cone(0x5fa043, 0.11, 0.2, x, h + 0.04, z, undefined, 4)]),
-  wetlands: () => [tube(BARK, 0.05, 0.09, 0.34, 0, 0.17, 0), ball(0x6d9a4e, 0.27, 0, 0.52, 0, [1.1, 0.75, 1.1]), ...[0, 1, 2, 3, 4].map((i) => box(0x7fae5b, 0.09, 0.26, 0.09, Math.cos(i * 1.256) * 0.24, 0.24, Math.sin(i * 1.256) * 0.24, undefined, 1.3))],
-  outback: () => [tube(0xd8c7ad, 0.045, 0.06, 0.4, 0, 0.2, 0, [0, 0, -0.1]), ball(0x86a06a, 0.21, 0.08, 0.52, 0, [1, 0.8, 1]), ball(0x9bb47c, 0.17, -0.13, 0.62, 0.05, [1, 0.8, 1]), ball(0x768f5b, 0.13, 0.05, 0.72, -0.05)],
+/** Snow on top of a crown in winter. It stays small, so that a tree is never taken for snowy ground. */
+const cap = (r: number, x: number, y: number, z: number): Part => ball(0xf3f6f5, r, x, y, z, [1, 0.55, 1])
+/** Colors of a crown in each time of the year, from the biggest part to the smallest. */
+type Crown = Record<Time, number[]>
+const CROWN = {
+  home: { spring: [0x62a34a, 0xf5b3c8, 0xf9cbd9], summer: [0x4f8f3c, 0x67a848], autumn: [0xd8762c, 0xeda03c], winter: [0x5c8a5a, 0x74a06c] },
+  savanna: { spring: [0x8fae42, 0xf0dc7a], summer: [0x7d9a3a, 0x94b04a], autumn: [0xbf6a2c, 0xd98a3c], winter: [0x7c8c50, 0x93a265] },
+  rainforest: { spring: [0x2f7a45, 0x3f9455, 0xf28fb0], summer: [0x2f7a45, 0x3f9455, 0x57ad63], autumn: [0x4a7d3c, 0xc9803a, 0xe2a243], winter: [0x2f7050, 0x3f8660, 0x57ad63] },
+  arctic: { spring: [0x4a8f6c, 0x62ab7e], summer: [0x3f7a68, 0x4a8a75], autumn: [0x8a8a42, 0xb99a48], winter: [0x34695c, 0x3f7a68] },
+  bamboo: { spring: [0x9cca50, 0x84c052], summer: [0x8fb848, 0x5fa043], autumn: [0xb9a848, 0xdf9a3a], winter: [0x86a552, 0x5f9450] },
+  wetlands: { spring: [0x8dbb55, 0xb4d670], summer: [0x6d9a4e, 0x7fae5b], autumn: [0xc98a34, 0xdfa948], winter: [0x68886a, 0x7fa07c] },
+  outback: { spring: [0x86a06a, 0xf2cf4a, 0xf6dc78], summer: [0x86a06a, 0x9bb47c, 0x768f5b], autumn: [0xb0603c, 0xd08048, 0xa05434], winter: [0x7a9474, 0x8fa88a, 0x6e8768] },
+} satisfies Record<Exclude<BiomeId, 'secret'>, Crown>
+
+const TREES: Record<Exclude<BiomeId, 'secret'>, (c: number[], t: Time) => Part[]> = {
+  home: ([a, b, d], t) => [tube(BARK, 0.05, 0.07, 0.3, 0, 0.15, 0), ball(a, 0.27, 0, 0.5, 0, [1, 1.05, 1]), ball(b, 0.17, 0.1, 0.66, 0.06), ...(t === 'spring' ? [ball(d, 0.13, -0.13, 0.6, 0.15, undefined, 0), ball(b, 0.11, 0.2, 0.47, 0.14, undefined, 0)] : t === 'winter' ? [cap(0.17, 0.07, 0.77, 0.03)] : [])],
+  savanna: ([a, b], t) => [tube(BARK, 0.035, 0.06, 0.46, 0, 0.23, 0, [0, 0, 0.12]), tube(a, 0.3, 0.36, 0.11, -0.03, 0.52, 0, undefined, 7), tube(b, 0.17, 0.24, 0.09, 0.03, 0.62, 0.02, undefined, 7), ...(t === 'winter' ? [tube(0xf3f6f5, 0.13, 0.17, 0.035, 0.03, 0.68, 0.02, undefined, 7)] : [])],
+  rainforest: ([a, b, d], t) => [tube(BARK, 0.05, 0.08, 0.36, 0, 0.18, 0), ball(a, 0.28, 0, 0.5, 0, [1, 0.8, 1]), ball(b, 0.21, -0.05, 0.7, 0.05, [1, 0.8, 1]), ball(d, 0.12, 0.05, 0.85, 0), ...(t === 'spring' ? [ball(d, 0.08, 0.2, 0.6, 0.14, undefined, 0), ball(d, 0.07, -0.15, 0.62, 0.22, undefined, 0)] : t === 'winter' ? [cap(0.11, 0.05, 0.94, 0)] : [])],
+  // Snow lies on these all year. There is less of it in spring and summer, and more in winter.
+  arctic: ([a, b], t) => { const s = t === 'winter' ? 1.2 : t === 'spring' ? 0.75 : 1; return [tube(BARK, 0.045, 0.06, 0.16, 0, 0.08, 0), cone(a, 0.29, 0.36, 0, 0.32, 0), cone(0xf3f6f5, 0.21 * s, 0.2 * s, 0, 0.44 + (1 - s) * 0.1, 0), cone(b, 0.21, 0.3, 0, 0.58, 0), cone(0xf3f6f5, 0.13 * s, 0.17 * s, 0, 0.71, 0)] },
+  bamboo: ([a, b], t) => [[-0.15, -0.1, 0.8], [0.08, -0.17, 0.95], [0.17, 0.1, 0.72], [-0.06, 0.15, 0.9]].flatMap(([x, z, h]) => [
+    tube(a, 0.035, 0.035, h, x, h / 2, z, undefined, 5), box(0x6d9434, 0.085, 0.025, 0.085, x, h * 0.35, z), box(0x6d9434, 0.085, 0.025, 0.085, x, h * 0.65, z), cone(b, 0.11, 0.2, x, h + 0.04, z, undefined, 4), ...(t === 'winter' ? [cone(0xf3f6f5, 0.065, 0.11, x, h + 0.095, z, undefined, 4)] : [])]),
+  wetlands: ([a, b], t) => [tube(BARK, 0.05, 0.09, 0.34, 0, 0.17, 0), ball(a, 0.27, 0, 0.52, 0, [1.1, 0.75, 1.1]), ...[0, 1, 2, 3, 4].map((i) => box(b, 0.09, 0.26, 0.09, Math.cos(i * 1.256) * 0.24, 0.24, Math.sin(i * 1.256) * 0.24, undefined, 1.3)), ...(t === 'winter' ? [cap(0.19, 0, 0.67, 0)] : [])],
+  outback: ([a, b, d], t) => [tube(0xd8c7ad, 0.045, 0.06, 0.4, 0, 0.2, 0, [0, 0, -0.1]), ball(a, 0.21, 0.08, 0.52, 0, [1, 0.8, 1]), ball(b, 0.17, -0.13, 0.62, 0.05, [1, 0.8, 1]), ball(d, 0.13, 0.05, 0.72, -0.05), ...(t === 'winter' ? [cap(0.11, 0.05, 0.81, -0.05), cap(0.12, -0.13, 0.73, 0.05)] : [])],
 }
 const ROCK_COLORS: Record<string, [number, number]> = {
   home: [0x9b9a94, 0xb5b3ab], savanna: [0xb08a62, 0xc9a67a], rainforest: [0x7f8a83, 0x9aa59b], arctic: [0x9fb4c2, 0xe9f1f4], bamboo: [0x8d9199, 0xabafb5], wetlands: [0x8a8a7a, 0xa5a592], outback: [0xb5583a, 0xd0734e],
@@ -27,7 +43,7 @@ const STONES: Record<Stone, [big: number, small: number, hole: number]> = { plai
 const cache = new Map<string, THREE.BufferGeometry>()
 const memo = (key: string, make: () => Part[]) => { let g = cache.get(key); if (!g) cache.set(key, (g = merge(make()))); return g }
 
-export const treeGeometry = (b: BiomeId) => memo(`tree-${b}`, TREES[b])
+export const treeGeometry = (b: Exclude<BiomeId, 'secret'>, t: Time) => memo(`tree-${b}-${t}`, () => TREES[b](CROWN[b][t], t))
 export const rockGeometry = (k: Stone) => memo(`rock-${k}`, () => {
   const [a, c] = STONES[k]
   return [ball(a, 0.27, -0.05, 0.13, 0.03, [1.1, 0.85, 1], 0, [0.3, 0.4, 0]), ball(c, 0.17, 0.2, 0.09, -0.13, [1, 0.9, 1], 0, [0.8, 0, 0.3]), ball(c, 0.13, 0.13, 0.07, 0.24, [1, 0.8, 1], 0)]

@@ -87,6 +87,7 @@ Balance goals, played by bots: casual play earns about 2 to 3 stars a season, fo
 Nostalgia in the colors, modern in the shapes.
 - True 3D, flat-shaded, low-poly, fixed isometric camera, one warm light, soft shadows.
 - Grassy greens, wooden brown panels, cream paper, the rounded Fredoka typeface. Water, faces, coins and babies are the only very bright things.
+- **The year turns.** Seasons 1 to 6 are spring, summer, autumn, winter, spring and summer, and free play goes on every 15 days. Trees, small flowers and a few drifting petals, leaves or snowflakes change. **The ground never does,** and in winter trees only get white tops, because snow is a kind of ground.
 - Every kind of ground is told apart at a glance. Paths are one **smooth, seamless** pale walkway with a slim darker edge; plazas are a shade lighter; sand is yellow with ripples.
 - Fences are wood: a post at every tile, and a top rail painted in the color of the face, as bright as the tag. From far away the rail gets thicker. Homes that touch each keep their own fence. Faces differ in shape as well as color.
 - Whole numbers pop up over what earned them, and never overlap.

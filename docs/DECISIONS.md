@@ -7,6 +7,7 @@ Each of these came from people playing on a real phone, in December 2026.
 
 | Change | Why |
 |---|---|
+| **Seasons that look different** (Dec 30) | Each season should feel new. Whole white trees were tried and looked like snowy ground, so winter only touches the tops |
 | **Wooden fences** (Dec 30) | Dashed lines read well but looked like a drawing app. A painted rail reads just as fast. Two posts a tile were tried and made a full zoo too busy |
 | **Regulars** (Dec 30): named guests who bring a story and nothing else | In season 1, the second story of the report was filler on 7 or 8 of 10 days. They are kept out of the rules, so nobody has to please them |
 | **Slim dock** (Dec 30): one row of tools in place of two, needs moved to a tab on its edge, about a quarter lower | The bar took nearly a third of the screen. The needs row had also become a second copy of the Landscape drawer |
@@ -43,9 +44,8 @@ Each of these came from people playing on a real phone, in December 2026.
 
 ## Ideas still open
 Discussed and liked, not built:
-- **Good neighbors:** animals that enjoy what lives next door, with hearts over the fence and an album entry. It must not add guests, or it becomes a fourth thing that affects a home.
+- **Good neighbors** (on hold): animals that enjoy what lives next door, with hearts over the fence and an album entry. It must not add guests, or it becomes a fourth thing that affects a home.
 - **Decorating for its own sake:** flowers, benches, lanterns, with no effect on numbers.
-- **Seasons that look different:** autumn leaves, snow.
 - **Rare sightings** to tap if you notice: a shooting star, a wild fox.
 
 ## Turned down

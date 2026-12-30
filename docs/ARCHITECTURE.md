@@ -18,7 +18,7 @@ Vite, TypeScript, Three.js and `vite-plugin-pwa`. The interface is plain DOM dra
 - `moments.ts`: what is worth a photo today. Not part of the rules.
 - `regulars.ts`: which regular could come today. Not part of the rules either: it depends only on the zoo, the day and the visits so far. `dayReport` has the last word, and turns them away when there is no room for their story.
 - `types.ts`: `Zoo` (the save), `Action`, `Event`.
-- `src/data`: animals, lands, habitats, research, friends, traits, toys, posters, photos, regulars, cards, wishes. `balance.ts` holds the numbers.
+- `src/data`: animals, lands, habitats, research, friends, traits, toys, posters, photos, regulars, cards, wishes. `times.ts` says what time of the year it is, which only the picture uses. `balance.ts` holds the numbers.
 
 ## The game: `src/game.ts`
 The one controller. It holds what is not saved: the mode (`idle`, `fence`, `path`, `erase`, `exhibit`), the open home, the ground in hand (`paint`), whether the drawer is open (`land`), the outline, the open panel (`sheet`) and undo history. `act(action)` runs the rules, saves and refreshes. It also runs the day: the film, timed events and photos.
