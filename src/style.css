@@ -199,3 +199,5 @@ button:not(.off):active { transform: translateY(2px); } .off { opacity: .45; } .
 @keyframes more { 25% { scale: 1.45; } 25%, 70% { color: #8fe0ff; } } @keyframes pop { 40% { scale: 1.45; } } @keyframes hint { 50% { box-shadow: 0 0 0 5px var(--gold), 0 4px 0 var(--wood-3); } }
 @keyframes starin { from { scale: 0; rotate: -90deg; } } @keyframes grow { from { width: 0; } } @keyframes parade { to { transform: translateX(-50%); } } @keyframes trot { to { transform: translateY(-7px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; } .pop span { animation: hold 1.5s both !important; } .hint { box-shadow: 0 0 0 4px var(--gold); } @keyframes hold { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
+
+.badge { transition: opacity .25s; } .film .badge { opacity: 0; }

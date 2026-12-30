@@ -4,6 +4,8 @@ A one-thumb, low-poly zoo game for phones. Fence homes of any shape, paint what 
 
 **A zoo is six seasons of 15 days.** Each season is scored on Care, Family and Crowd, and ends with a choice of new land, all behind the same gate. Tap the star bar to see what earns points. After the finale the zoo is yours to keep playing.
 
+**Opening the gates is a little film.** The camera waits at the doors, goes along with one family to a home worth seeing that day, and pulls back over the zoo as the sun goes down. A drag or a pinch takes over the camera, and Skip ends the day. With Reduce Motion on, the view stays still.
+
 **Paint grows into habitats.** Soft ground changes beside water: grass turns into reeds, sand into a beach, snow into ice. Trees, rocks and water change where three are together, into a forest, a den and deep water. You learn them in Research, and then they grow everywhere in the zoo. Most animals love one of them.
 
 **The other upgrades grow out of things you already do.** Paths open into plazas, end in lookouts, cross water on boardwalks and run through homes in glass tunnels, and for some coins they are hung with lanterns for an evening. Happy homes get nests, grown-up kids start homes of their own, and some of those who move away write home about an animal you have never met.

@@ -229,11 +229,11 @@ export class Board {
     // A lighter walk leads from the edge to the doors.
     this.path.add(FORECOURT.x, -0.19, FORECOURT.z, 0xecd09a, 0, DOORWAY * 2, 0.2, FORECOURT.d)
     this.pools.gate.add(FORECOURT.x, 0, GATE_Z)
-    // Paving joins up under a plaza, with the stand in the middle.
+    // Paving joins up under a plaza. The stands take turns with their corners, so no two in a row look the same.
     const paved = new Set(d.plazas.flatMap((t) => [t, t + 1, t + GW, t + GW + 1]))
     /** Things that just turned up grow a little too big, then settle. */
     const spring = (t: number) => { const k = this.blooms.has(t) ? Math.min(1, Math.max(0, (now - this.blooms.get(t)!) / GROW)) : 1; return k < 1 ? k * (0.6 + Math.sin(k * Math.PI) * 0.45) + k * k * 0.4 : 1 }
-    for (const t of d.plazas) { const k = spring(t); if (k > 0) this.pools.plaza.add(xOf(t) + 1, 0, yOf(t) + 1, 0xffffff, 0, k) }
+    for (const t of d.plazas) { const k = spring(t); if (k > 0) this.pools.plaza.add(xOf(t) + 1, 0, yOf(t) + 1, 0xffffff, (Math.floor(noise(t, 71) * 3) - 1) * Math.PI / 2, k) }
     if (this.paper.visible) this.pools.easel.add(...EASEL)
     const nests = new Set<number>()
     this.pours = []
