@@ -8,7 +8,7 @@ import { CELLS, GATE, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
 import type { Exhibit, Terrain, Zoo } from '../sim/types.ts'
 import { reducedMotion } from './stage.ts'
 import { MOVES } from './animals.ts'
-import { DOORWAY, POSTER, beachGeometry, denGeometry, domeGeometry, doorGeometry, easelGeometry, eggGeometry, fallsGeometry, gateGeometry, glowGeometry, iceGeometry, lanternGeometry, lookoutGeometry, nestGeometry, paverGeometry, plazaGeometry, plinthGeometry, postGeometry, railGeometry, reedsGeometry, stoneColor, stoneOf, ribGeometry, rockGeometry, slideGeometry, treeGeometry, tuftGeometry, underGeometry, vaultGeometry } from './scenery.ts'
+import { DOORWAY, POSTER, beachGeometry, denGeometry, domeGeometry, doorGeometry, easelGeometry, eggGeometry, fallsGeometry, gateGeometry, glowGeometry, iceGeometry, lanternGeometry, lookoutGeometry, nestGeometry, plazaGeometry, plinthGeometry, postGeometry, railGeometry, reedsGeometry, stoneColor, stoneOf, ribGeometry, rockGeometry, slideGeometry, treeGeometry, tuftGeometry, underGeometry, vaultGeometry } from './scenery.ts'
 
 export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, red: 0xf0614a, none: 0xfff3d2 } as const
 
@@ -16,8 +16,8 @@ const TOPS: Record<number, [number, number]> = { 0: [0x7fae4e, 0x77a647], 1: [0x
 const GRASS: Partial<Record<BiomeId, [number, number]>> = { rainforest: [0x5f9c4a, 0x589444], savanna: [0xaeb552, 0xa7ae4b], bamboo: [0x86b066, 0x7ea95e], wetlands: [0x7a9c50, 0x739549], outback: [0xa3a95a, 0x9ca253], arctic: [0xa9c08a, 0xa2b983] }
 /** The same ground once it has turned into its special form. Rock keeps its color. */
 const RICH: Partial<Record<Terrain, [number, number]>> = { 0: [0x5c9147, 0x568a42], 1: [0xf2dca8, 0xedd69f], 2: [0xc3e6f2, 0xbae0ee], 3: [0x2b7fae, 0x2878a6], 4: [0x4d8235, 0x487c31] }
-/** Paths are paved with brick, so they never look like sand. Those that do not reach the gate are still bare dirt. */
-const PAVE = { joint: 0xa0604e, slab: [0xd39a86, 0xca8f7b], plaza: [0xe6b9a5, 0xdfaf9b], dirt: 0x7d6248, trail: [0x96785a, 0x8e7154], wood: 0x8a5a34, plank: [0xad7644, 0xb67f4c] }
+/** Paths are one smooth surface without seams, in a color that is never mistaken for sand. Those that do not reach the gate are still bare dirt. */
+const PAVE = { edge: 0x9a8f8a, top: 0xd3cac4, plaza: 0xe5dfda, dirt: 0x7d6248, trail: 0x96785a, wood: 0x8a5a34, plank: [0xad7644, 0xb67f4c] }
 const SAND: Partial<Record<BiomeId, [number, number]>> = { outback: [0xe59a4c, 0xde9144] }
 
 /** Paved square outside the gate, where guests come and go. */
@@ -30,6 +30,8 @@ export const forecourtSides = (z: Zoo) => [z.research.includes('lanterns') ? 3.6
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color()
 const UP = new THREE.Vector3(0, 1, 0)
+/** How far neighboring pieces of path overlap, so that nothing dark shines through between them. */
+const HAIR = 0.012
 /** How long one tile takes to turn into its special form. */
 const GROW = 480
 /** Stable pseudo-random value per tile. */
@@ -133,7 +135,7 @@ export class Board {
     this.dirt = new Pool(g, cube, this.flat, 16)
     this.tops = new Pool(g, cube, this.flat, CELLS, { receive: true })
     this.water = new Pool(g, cube, this.flat, CELLS, { receive: true })
-    this.path = new Pool(g, cube, this.flat, CELLS * 2, { receive: true, cast: false })
+    this.path = new Pool(g, cube, this.flat, CELLS * 3, { receive: true, cast: false })
     this.dash = new Pool(g, cube, this.bright, 3000)
     this.hint = new Pool(g, cube, this.glass, CELLS)
     this.frame = new Pool(g, cube, this.bright, 240)
@@ -151,7 +153,7 @@ export class Board {
       this.pools[`rock-${k}`] = new Pool(g, rockGeometry(k), this.painted, most, { cast: true, receive: true })
       this.pools[`den-${k}`] = new Pool(g, denGeometry(k), this.painted, most, { cast: true, receive: true })
     }
-    this.pools.paver = new Pool(g, paverGeometry(), this.painted, CELLS, { receive: true })
+    this.pools.pave = new Pool(g, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.flat, CELLS * 4, { receive: true })
     this.pools.reeds = new Pool(g, reedsGeometry(), this.painted, CELLS / 2, { cast: true, receive: true })
     this.pools.beach = new Pool(g, beachGeometry(), this.painted, CELLS / 2, { receive: true })
     this.pools.ice = new Pool(g, iceGeometry(), this.painted, CELLS / 2, { cast: true, receive: true })
@@ -228,9 +230,9 @@ export class Board {
     const wide = 0.78, lip = (1 - wide) / 2
     const [left, right] = forecourtSides(z), mid = FORECOURT.x + (right - left) / 2
     this.dirt.add(mid, -0.95, FORECOURT.z, 0x9a6b41, 0, left + right, 0.75, FORECOURT.d)
-    this.path.add(mid, -0.2, FORECOURT.z, PAVE.slab[1], 0, left + right, 0.2, FORECOURT.d)
+    this.path.add(mid, -0.2, FORECOURT.z, PAVE.top, 0, left + right, 0.2, FORECOURT.d)
     // A lighter walk leads from the edge to the doors.
-    this.path.add(FORECOURT.x, -0.19, FORECOURT.z, PAVE.plaza[0], 0, DOORWAY * 2, 0.2, FORECOURT.d)
+    this.path.add(FORECOURT.x, -0.19, FORECOURT.z, PAVE.plaza, 0, DOORWAY * 2, 0.2, FORECOURT.d)
     this.pools.gate.add(FORECOURT.x, 0, GATE_Z)
     // Paving joins up under a plaza. The stands take turns with their corners, so no two in a row look the same.
     const paved = new Set(d.plazas.flatMap((t) => [t, t + 1, t + GW, t + GW + 1]))
@@ -289,21 +291,19 @@ export class Board {
           }
           if (!straight) this.pools.dome.add(x, 0.03, y, 0xd8f4fc, 0, 1, risen, 1)
         }
-        const base = !linked ? PAVE.dirt : wet ? PAVE.wood : PAVE.joint, top = (!linked ? PAVE.trail : wet ? PAVE.plank : PAVE.slab)[odd]
+        const base = !linked ? PAVE.dirt : wet ? PAVE.wood : PAVE.edge, top = !linked ? PAVE.trail : wet ? PAVE.plank[odd] : PAVE.top
         if (wet) {
           this.path.add(x, -0.12, y, base, 0, 1, 0.13, 1)
           for (const o of [-0.34, 0, 0.34]) this.path.add(x + o, 0.01, y, top, 0, 0.27, 0.035, 0.96)
         } else {
-          this.path.add(x, 0, y, base, 0, 1, 0.03, 1)
-          // The pale middle joins up with neighboring path tiles.
-          const full = paved.has(i)
-          if (linked) this.pools.paver.add(x, 0.025, y, full ? PAVE.plaza[odd] : top, 0, full ? 1 : wide, 1, full ? 1 : wide)
-          else this.path.add(x, 0.025, y, top, 0, wide, 0.03, wide)
-          if (full) continue
-          for (const n of N4[i]) if (z.over[n] === 1) {
-            const dx = xOf(n) - xOf(i), dy = yOf(n) - yOf(i)
-            this.path.add(x + dx * (0.5 - lip / 2), 0.025, y + dy * (0.5 - lip / 2), top, 0, dx ? lip : wide, 0.03, dy ? lip : wide)
-          }
+          this.path.add(x, 0, y, base, 0, 1, 0.045, 1)
+          // The top runs on into every path tile beside it, and closes the corner where four of them meet. These are flat sheets that overlap by a hair: the sides of a box would show as a dotted line at every seam.
+          const runs = (dx: number, dy: number) => z.over[i + dx + dy * GW] === 1 && Math.abs(xOf(i) + dx - xOf(i + dx + dy * GW)) === 0
+          if (paved.has(i)) { this.pools.pave.add(x, 0.053, y, PAVE.plaza, 0, 1 + HAIR, 1, 1 + HAIR); continue }
+          this.pools.pave.add(x, 0.052, y, top, 0, wide, 1, wide)
+          const out = 0.5 - lip / 2
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (runs(dx, dy)) this.pools.pave.add(x + dx * out, 0.052, y + dy * out, top, 0, dx ? lip + HAIR : wide, 1, dy ? lip + HAIR : wide)
+          for (const dx of [-1, 1]) for (const dy of [-1, 1]) if (runs(dx, 0) && runs(0, dy) && runs(dx, dy)) this.pools.pave.add(x + dx * out, 0.052, y + dy * out, top, 0, lip + HAIR, 1, lip + HAIR)
         }
         continue
       }

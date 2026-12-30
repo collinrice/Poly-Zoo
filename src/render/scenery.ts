@@ -48,11 +48,6 @@ export const underGeometry = () => memo('under', () => [ball(0x3f7a35, 0.12, -0.
 
 const wheel = (x: number, z: number, r = 0.1) => tube(0x4a3a34, r, r, 0.07, x, r, z, [Math.PI / 2, 0, 0], 8)
 /* ---------- what paths turn into ---------- */
-/** Paving for one tile of path: three rows of slabs with staggered joints. White here, so each tile brings its own color. */
-export const paverGeometry = () => memo('paver', () => {
-  const row = (z: number, cuts: number[]) => cuts.slice(1).map((b, i) => box((i + cuts.length) % 2 ? 0xffffff : 0xefefef, b - cuts[i] - 0.03, 0.03, 0.29, (b + cuts[i]) / 2, 0, z))
-  return [...row(-0.32, [-0.48, -0.1, 0.48]), ...row(0, [-0.48, 0.14, 0.48]), ...row(0.32, [-0.48, -0.16, 0.48])]
-})
 /** Tiny stands in the corners of a plaza, no taller than the people who shop there: snacks, ice cream and balloons. The front corner stays open. */
 export const plazaGeometry = () => memo('plaza', () => {
   const at = (x: number, z: number, turn: number, parts: Part[]) => parts.map((p) => p.applyMatrix4(new THREE.Matrix4().makeRotationY(turn).setPosition(x, 0.05, z)))
