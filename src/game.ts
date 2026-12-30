@@ -2,6 +2,7 @@
 import { BAL } from './data/balance.ts'
 import { HABITATS, HABITAT_BY_ID } from './data/habitats.ts'
 import { POSTER_BY_ID } from './data/posters.ts'
+import { REGULAR_BY_ID } from './data/regulars.ts'
 import { SPECIES_BY_ID } from './data/species.ts'
 import { TOY_BY_ID, type ToyId } from './data/toys.ts'
 import { TRAITS } from './data/traits.ts'
@@ -18,6 +19,7 @@ import { GATE, GH, GW, N4, SLOTS, PLOT, slotTiles, xOf, yOf } from './sim/grid.t
 import { SIZES, boxOf, crossing, findSite, isOpen, laneFor, mainPart, nextPaint, paintSpots, plazaSpot, shift, stretch, wayTo } from './sim/plan.ts'
 import { Guide } from './guide.ts'
 import { momentsOf, type Moment } from './sim/moments.ts'
+import { regularOf, type Visit } from './sim/regulars.ts'
 import { babyPoints, canLearn, fenceProblem, newZoo, reduce, suitors } from './sim/reduce.ts'
 import { type Action, type Event, type Terrain, type Zoo } from './sim/types.ts'
 import { profile, recordSeason, recordZoo, save } from './save/store.ts'
@@ -722,7 +724,7 @@ export class Game {
   /** Stops the clock of the day while a picture is taken, and starts it again. */
   private hold() { this.held = performance.now(); this.pending.forEach((p) => clearTimeout(p.timer)); this.life.hush = true }
   private resume() { const gap = performance.now() - this.held; this.tally.start += gap; for (const p of this.pending) { p.due += gap; this.arm(p) } this.life.hush = false; this.stage.wake(9000) }
-  private stopDay() { this.pending.forEach((p) => clearTimeout(p.timer)); this.pending = []; this.shot = null; this.over.setCamera(null); this.film = null; document.body.classList.remove('framing', 'flash'); this.running = this.evening = this.board.gateOpen = this.board.party = this.life.hush = false }
+  private stopDay() { this.pending.forEach((p) => clearTimeout(p.timer)); this.pending = []; this.shot = null; this.over.setCamera(null); this.over.setName(''); this.film = null; document.body.classList.remove('framing', 'flash'); this.running = this.evening = this.board.gateOpen = this.board.party = this.life.hush = false }
   /** Everything left of the day happens at once, and the zoo is empty again. */
   skipDay() {
     // Not while someone is posing.
@@ -812,11 +814,14 @@ export class Game {
     this.z = r.state
     profile.zoos[profile.active] = r.state
     const end = r.events.find((e) => e.type === 'seasonEnd')
-    this.report = dayReport(before, r.state, r.events)
+    // Newcomers have enough to learn without them.
+    this.report = dayReport(before, r.state, r.events, this.guide.on ? null : regularOf(before, d, profile.regulars))
+    const fan = this.report.regular, who = fan && REGULAR_BY_ID[fan.id]
+    if (fan) profile.regulars = { ...profile.regulars, [fan.id]: fan.past + 1 }
     if (end?.type === 'seasonEnd') { this.lastBest = recordSeason(r.state, end.result); if (r.state.phase === 'finale') recordZoo(r.state) }
     save()
     // Morning: the doors open, and each number pops as the first guests reach that exhibit.
-    const m = this.occasion(before, d), star = m && this.starOf(before, m), scene = reducedMotion() ? 0 : this.worthSeeing(d, r.state, r.events, m), { first, last } = this.life.open(before, d, scene)
+    const m = this.occasion(before, d), star = m && this.starOf(before, m), scene = reducedMotion() ? 0 : this.worthSeeing(d, r.state, r.events, m, fan), { first, last } = this.life.open(before, d, scene, fan && who ? { ex: fan.ex, outfit: who.outfit } : undefined)
     if (scene) {
       const home = before.exhibits.find((e) => e.id === scene)!, s = this.stage
       this.film = new Film(s, {
@@ -824,6 +829,8 @@ export class Game {
         home: this.closeTo([...home.tiles, d.byId[scene].spotTiles[0]], 76), zoo: this.wholeZoo(),
       }, (ahead) => this.life.lead(ahead))
       this.film.play('gate')
+      // A regular who is followed has a name tag all the way.
+      if (who && fan!.ex === scene) this.over.setName(who.name, () => (this.film?.close ? this.life.leader() : null))
       this.later(480, () => { this.board.gateOpen = true })
     } else { if (this.zoomedIn) this.viewAll(); this.board.gateOpen = true }
     this.board.party = before.lanterns
@@ -888,7 +895,7 @@ export class Game {
         this.shot = null
         if (this.film?.playing) this.viewAll()
         this.film = null
-        this.over.setCamera(null)
+        this.over.setCamera(null); this.over.setName('')
         this.sheet = end ? 'season' : 'day'
         this.refresh()
       })
@@ -897,11 +904,11 @@ export class Game {
   /** The camera work of today, and the home it went to last. */
   private film: Film | null = null
   private filmed = 0
-  /** The home that the camera visits today: the one with something to photograph, else a new great herd or a baby, else any that guests go to. */
-  private worthSeeing(d: Derived, after: Zoo, events: Event[], m: Moment | null): number {
+  /** The home that the camera visits today: the one with something to photograph, else a new great herd, someone's first visit or a baby, else the one a regular came for or any that guests go to. */
+  private worthSeeing(d: Derived, after: Zoo, events: Event[], m: Moment | null, fan: Visit | null): number {
     const open = d.list.filter((i) => i.guests && i.spotTiles.length), now = compute(after)
     const grown = open.find((i) => now.byId[i.id]?.families.some((f, k) => f.great && !i.families[k]?.great)), kids = open.filter((i) => events.some((e) => e.type === 'birth' && e.ex === i.id)), rest = open.filter((i) => i.id !== this.filmed)
-    const from = kids.length ? kids : rest.length ? rest : open
+    const visit = open.filter((i) => i.id === fan?.ex), from = fan && !fan.past ? visit : kids.length ? kids : fan ? visit : rest.length ? rest : open
     return (this.filmed = open.find((i) => i.id === m?.ex)?.id ?? grown?.id ?? from[Math.floor(Math.random() * from.length)]?.id ?? 0)
   }
   private starOf(z: Zoo, m: Moment) { for (const f of familiesOf(z.exhibits.find((e) => e.id === m.ex)!)) { const a = f.animals.find((x) => x.id === m.animal); if (a) return { a, species: f.species } } return null }

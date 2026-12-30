@@ -68,6 +68,8 @@ await enter('shared-album', () => { game.setMode('idle'); profile().album = ['ze
 await enter('toys', () => { game.z = { ...game.z, research: [...game.z.research, 'toys', 'great', 'pals'], coins: 300 }; game.refresh(); game.select(den); game.sheet = 'toys'; render() })
 await enter('family-extras', () => { game.sheet = 'family'; render() })
 await enter('photos', () => { game.setMode('idle'); const c = document.createElement('canvas'); c.width = c.height = 60; const x = c.getContext('2d'); x.fillStyle = '#4a9'; x.fillRect(0, 0, 60, 60); const url = c.toDataURL('image/jpeg'); setPhotos(['baby', 'nap', 'nap', 'hug', 'hello', 'lights'].map((id, i) => ({ id, url, who: 'Christopher', species: 'snowleopard', zoo: 'Oak Hollow', season: 3, day: i + 9 }))); ui.albumTab = 'photos'; game.sheet = 'album'; render() })
+await enter('regulars', () => { profile().regulars = { finch: 1, wren: 128, marlow: 12 }; ui.albumTab = 'regulars'; render() })
+await enter('regulars-all', () => { profile().regulars = { finch: 1, wren: 2, marlow: 3, bell: 4, basil: 5, frost: 6, juniper: 7, hobbs: 8, dot: 128 }; render() })
 await enter('photo', () => { game.picture = photos().at(-1); game.sheet = 'photo'; render() })
 await t.open(zoo('end3')); await enter('season', () => {}); await enter('plot', () => { game.sheet = 'plot'; render() })
 await enter('poster', () => { const z = structuredClone(game.z); z.phase = 'build'; z.season = 4; z.posters = ['rock', 'friends']; game.open(z, 0) })

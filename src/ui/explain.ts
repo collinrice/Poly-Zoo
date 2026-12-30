@@ -3,6 +3,7 @@ import { BAL } from '../data/balance.ts'
 import { HABITATS, HABITAT_BY_ID } from '../data/habitats.ts'
 import { PHOTOS } from '../data/photos.ts'
 import { POSTER_BY_ID } from '../data/posters.ts'
+import { REGULARS } from '../data/regulars.ts'
 import { RESEARCH, RESEARCH_BY_ID } from '../data/research.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
 import { TOY_BY_ID } from '../data/toys.ts'
@@ -134,5 +135,6 @@ export function helpSheet(_: Game): string {
     <h3>Family upgrades</h3><ul>${learned('family')}</ul>
     <h3>Path upgrades</h3><p class="note">Like habitats, they grow all over your zoo once you learn them.</p><ul>${learned('paths')}</ul>
     <h3>Photos</h3><ul>${li('camera', `Some days a camera pops up over an exhibit. Tap it before the gates close to take a photo. The album has room for <b>${PHOTOS.length} moments</b>.`)}${li('coin', 'The first photo of each moment earns coins, once in every zoo.')}</ul>
+    <h3>Regulars</h3><ul>${li('guest', `<b>${REGULARS.length} guests</b> each have a favorite animal. Once it is happy in your zoo, they come back now and then on quiet days. You find them in the album.`)}</ul>
     <h3>Getting around</h3><ul>${li('zoomIn', 'Drag to look around. Pinch to zoom, or tap Closer and See all.')}${li('hand', 'Tap an animal in an open exhibit to say hello.')}</ul></div>`
 }

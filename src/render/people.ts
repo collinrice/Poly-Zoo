@@ -1,5 +1,6 @@
 /** Zoo guests: little low-poly people built from a few shared parts, each tinted per person. */
 import * as THREE from 'three'
+import type { Outfit } from '../data/regulars.ts'
 import { ball, box, merge, tube, type Part } from './geo.ts'
 
 /** White takes the person's own color. Everything else darkens it. */
@@ -92,10 +93,10 @@ export class People {
   }
 }
 
-/** A single still model of a few guests, for pictures in the interface. */
-export function groupPortrait(): THREE.BufferGeometry {
+/** Still models of guests, for pictures in the interface. */
+function still(...people: [look: Look, x: number, z: number, wave: number][]): THREE.BufferGeometry {
   const out: THREE.BufferGeometry[] = [], c = new THREE.Color()
-  const person = (l: Look, x: number, z: number, wave: number) => {
+  for (const [l, x, z, wave] of people) {
     const place = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3().setScalar(l.size))
     const put = (id: PartId, color: number, at: [number, number, number] = [0, 0, 0], swing = 0) => {
       const g = merge(MODELS[id]()), k = g.attributes.color
@@ -105,10 +106,16 @@ export function groupPortrait(): THREE.BufferGeometry {
     }
     put('leg', l.pants, [0, 0.137, 0.036]); put('leg', l.pants, [0, 0.137, -0.036]); put(l.body, l.shirt)
     put('arm', l.skin, [0, 0.25, 0.092], wave * 2.7); put('arm', l.skin, [0, 0.25, -0.092], l.balloon ? 1.9 : 0)
-    put('head', l.skin); put(l.style, l.hair, [0, l.wears ? -0.035 : 0, 0]); if (l.wears) put(l.wears, l.hat); if (l.balloon) put('balloon', l.balloon, [0.11, 0.29, -0.1])
+    put('head', l.skin); put(l.wears && l.style === 'bun' ? 'long' : l.style, l.hair, [0, l.wears ? -0.035 : 0, 0]); if (l.wears) put(l.wears, l.hat); if (l.balloon) put('balloon', l.balloon, [0.11, 0.29, -0.1])
   }
-  person({ shirt: 0x3f9ec4, pants: 0x40618f, skin: SKIN[1], hair: HAIR[1], hat: 0xe9584f, body: 'shirt', style: 'short', wears: 'cap', balloon: 0, size: 1 }, 0, 0.17, 1)
-  person({ shirt: 0xf7c43c, pants: SKIN[3], skin: SKIN[3], hair: HAIR[0], hat: 0, body: 'dress', style: 'bun', wears: '', balloon: 0, size: 1 }, -0.04, -0.17, 0)
-  person({ shirt: 0xe9584f, pants: 0x4d4a57, skin: SKIN[0], hair: HAIR[3], hat: 0, body: 'shirt', style: 'short', wears: '', balloon: 0, size: 0.72 }, 0.14, 0, 0.9)
   return merge(out)
 }
+/** Someone who is always dressed the same way. */
+export const dressedAs = (o: Outfit): Look => ({ ...o, pants: o.body === 'dress' ? o.skin : o.pants, balloon: 0, size: 1 })
+export const portrait = (o: Outfit) => still([dressedAs(o), 0, 0, 0.9])
+/** A few guests together. */
+export const groupPortrait = () => still(
+  [{ shirt: 0x3f9ec4, pants: 0x40618f, skin: SKIN[1], hair: HAIR[1], hat: 0xe9584f, body: 'shirt', style: 'short', wears: 'cap', balloon: 0, size: 1 }, 0, 0.17, 1],
+  [{ shirt: 0xf7c43c, pants: SKIN[3], skin: SKIN[3], hair: HAIR[0], hat: 0, body: 'dress', style: 'bun', wears: '', balloon: 0, size: 1 }, -0.04, -0.17, 0],
+  [{ shirt: 0xe9584f, pants: 0x4d4a57, skin: SKIN[0], hair: HAIR[3], hat: 0, body: 'shirt', style: 'short', wears: '', balloon: 0, size: 0.72 }, 0.14, 0, 0.9],
+)

@@ -7,6 +7,7 @@ Each of these came from people playing on a real phone, in December 2026.
 
 | Change | Why |
 |---|---|
+| **Regulars** (Dec 30): named guests who bring a story and nothing else | In season 1, the second story of the report was filler on 7 or 8 of 10 days. They are kept out of the rules, so nobody has to please them |
 | **Slim dock** (Dec 30): one row of tools in place of two, needs moved to a tab on its edge, about a quarter lower | The bar took nearly a third of the screen. The needs row had also become a second copy of the Landscape drawer |
 | **Smooth paths** (Dec 30) | Brick slabs and stone slabs were both tried. Any pattern that starts over on each tile looks wrong where tiles meet |
 | **Landscape drawer, on any tile** (Dec 30) | Ground should not be tied to an open home. The drawer slides away so the board stays clear |
@@ -43,7 +44,6 @@ Each of these came from people playing on a real phone, in December 2026.
 Discussed and liked, not built:
 - **Good neighbors:** animals that enjoy what lives next door, with hearts over the fence and an album entry. It must not add guests, or it becomes a fourth thing that affects a home.
 - **Decorating for its own sake:** flowers, benches, lanterns, with no effect on numbers.
-- **Regular visitors:** a few named guests with a favorite animal.
 - **Seasons that look different:** autumn leaves, snow.
 - **Rare sightings** to tap if you notice: a shooting star, a wild fox.
 

@@ -6,6 +6,7 @@ import { friendsOf } from '../data/friends.ts'
 import { INVITE_BY_ID } from '../data/invites.ts'
 import { PHOTOS, PHOTO_BY_ID } from '../data/photos.ts'
 import { POSTER_BY_ID, type PosterId } from '../data/posters.ts'
+import { REGULARS } from '../data/regulars.ts'
 import { SECRET_HINTS, SPECIES, SPECIES_BY_ID } from '../data/species.ts'
 import { TOYS, TOY_BY_ID } from '../data/toys.ts'
 import { TRAITS } from '../data/traits.ts'
@@ -21,7 +22,8 @@ import { folk } from './advice.ts'
 import { guestSheet, helpSheet, starSheet, whySheet } from './explain.ts'
 import { faceIcon, icon, stars } from './icons.ts'
 
-export const ui = { node: 'reeds', /** Upgrade to show when Research opens. */ want: '', albumPick: '', albumTab: 'animals' as 'animals' | 'photos', confirm: '', message: '', titleBack: false }
+export type AlbumTab = 'animals' | 'photos' | 'regulars'
+export const ui = { node: 'reeds', /** Upgrade to show when Research opens. */ want: '', albumPick: '', albumTab: 'animals' as AlbumTab, confirm: '', message: '', titleBack: false }
 
 const head = (title: string, close = true) => `<header><h2>${title}</h2>${close ? `<button class="x" data-act="close" aria-label="Close">${icon('close')}</button>` : ''}</header>`
 
@@ -61,16 +63,21 @@ function day(g: Game): string {
       ${tile(icon('coin'), `+${r.coins}`, 'coins', `${r.purse} in all`)}
       ${r.sandbox ? '' : tile(icon('star'), `+${r.points}`, r.points === 1 ? 'point' : 'points', r.toStar ? `${r.toStar} to next star` : 'every star!')}</div>
     ${r.sandbox ? '' : `<div class="from">${([['care', 'faceGreen', 'care'], ['family', 'heart', 'family'], ['crowd', 'guest', 'crowd']] as const).map(([k, ic, name]) => `<span class="${k}">${icon(ic)}<b>+${r.score[k]}</b>${name}</span>`).join('')}</div>`}
-    <div class="stories">${r.stories.slice(0, m ? 1 : 2).map((s) => `<div class="${s.tone}">${s.species ? `<img src="${thumb(s.species, s.golden)}" alt="">` : icon(s.icon!)}<p><b>${esc(s.title)}</b><small>${esc(s.text)}</small></p></div>`).join('')}</div>
+    <div class="stories">${r.stories.slice(0, m ? 1 : 2).map((s) => `<div class="${s.tone}">${s.who ? `<img src="${thumb(s.who)}" alt="">` : s.species ? `<img src="${thumb(s.species, s.golden)}" alt="">` : icon(s.icon!)}<p><b>${esc(s.title)}</b><small>${esc(s.text)}</small></p></div>`).join('')}</div>
     ${m || `<button class="big go full" data-act="close">${icon('sun')}<span>${r.day === BAL.daysPerSeason - 1 && !r.sandbox ? 'Start the final day' : `Start day ${r.day + 1}`}</span></button>`}`
 }
 
 /* ---------- album ---------- */
-/** Animals on one page, photos on the other. */
-const tabs = () => `<div class="tabs">${([['animals', 'paw', 'Animals', `${profile.album.length}/${SPECIES.length}`], ['photos', 'camera', 'Photos', `${PHOTOS.filter((p) => picturesOf(p.id).length).length}/${PHOTOS.length}`]] as const).map(([id, ic, name, n]) => `<button class="${ui.albumTab === id ? 'on' : ''}" data-act="albumTab:${id}">${icon(ic)}<b>${name}</b><small>${n}</small></button>`).join('')}</div>`
+/** One page each for animals, photos and regulars. */
+const tabs = () => `<div class="tabs">${([['animals', 'paw', 'Animals', `${profile.album.length}/${SPECIES.length}`], ['photos', 'camera', 'Photos', `${PHOTOS.filter((p) => picturesOf(p.id).length).length}/${PHOTOS.length}`], ['regulars', 'guest', 'Regulars', `${REGULARS.filter((r) => profile.regulars[r.id]).length}/${REGULARS.length}`]] as const).map(([id, ic, name, n]) => `<button class="${ui.albumTab === id ? 'on' : ''}" data-act="albumTab:${id}">${icon(ic)}<span><b>${name}</b><small>${n}</small></span></button>`).join('')}</div>`
 function photos(): string {
   return `${head('Album')}${tabs()}<div class="scroll photos">${PHOTOS.map((p) => { const all = picturesOf(p.id), last = all[all.length - 1]
     return last ? `<button class="print" data-act="photoOpen:${pictures.indexOf(last)}"><img src="${last.url}" alt=""><b>${p.title}</b>${all.length > 1 ? `<em>${all.length}</em>` : ''}</button>` : `<div class="print none">${icon('camera')}<b>${p.hint}</b></div>` }).join('')}</div>`
+}
+/** Those who have not been here yet are shadows, with the animal they would come for. */
+function regulars(): string {
+  return `${head('Album')}${tabs()}<div class="scroll regulars">${REGULARS.map((r) => { const n = profile.regulars[r.id] ?? 0, s = SPECIES_BY_ID[r.species]
+    return `<div class="${n ? '' : 'none'}"><span><img src="${thumb(r.id)}" class="${n ? '' : 'shade'}" alt=""><img src="${thumb(s.id)}" alt=""></span><b>${n ? r.name : `Loves ${s.plural}`}</b>${n ? `<small>${some(n, 'visit')}</small>` : ''}</div>` }).join('')}</div><p class="note">Regulars come on quiet days, once their favorite animals are happy.</p>`
 }
 /** One picture, as it comes out of the camera or as it lies in the album. */
 function photo(g: Game): string {
@@ -82,6 +89,7 @@ function photo(g: Game): string {
 }
 function album(g: Game): string {
   if (ui.albumTab === 'photos') return photos()
+  if (ui.albumTab === 'regulars') return regulars()
   const groups = [...Object.values(BIOMES).map((b) => ({ id: b.id as string, name: b.name })), { id: 'secret', name: 'Secret' }]
   const has = (id: string) => profile.album.includes(id), gold = (id: string) => profile.golden.includes(id)
   const p = SPECIES_BY_ID[ui.albumPick]
@@ -106,7 +114,7 @@ function family(g: Game): string {
   const play = !knows('toys') ? '' : perk('sheet:toys', toy ? '' : 'toy', toy ? `They have a ${toy.name.toLowerCase()}` : 'Pick a toy', z.phase === 'sandbox' ? 'Something to play with' : toy ? (i.face === 'green' ? `It earns ${some(toy.points * (z.poster === 'play' ? 2 : 1), 'point')} a day` : 'They will play once they are happy') : 'Animals at play earn more points', toy ? toy.id : '')
   const perks = `${gang}${play}${!knows('nest') ? '' : nest ? perk('', 'nest', 'The nest is here', 'Babies come twice as fast. Kids without room leave once grown') : i.face === 'green' ? perk('nest', 'nest', 'Bring the nest here', other?.species ? `With the ${folk(other)} now` : 'It is waiting for a family') : perk('', 'nest', 'No nest yet', 'Nests only go in happy homes')}
     ${kid ? perk('moveOut', 'send', `${esc(kid.name)} can move out`, 'A partner joins them for free') : ''}`
-  const next = (f: Family, i: FamilyInfo) => i.canBreed ? (f.nest > (nest ? 0 : 1) ? 'A baby could come any day now' : 'Settling in. A baby comes in a few days') : i.full ? 'Full house. More room brings more babies' : i.babies ? 'Busy raising a little one' : i.face === 'green' ? 'Babies need two grown-ups' : i.face === 'yellow' ? 'Give them what they love, then babies come' : 'Paint what they need first, then babies come'
+  const next = (f: Family, i: FamilyInfo) => i.canBreed ? (f.nest > (nest ? 0 : 1) ? 'A baby could come any day now' : 'Settling in. A baby comes in a few days') : i.full ? 'Full house. More room brings more babies' : i.babies ? 'Busy raising a little one' : i.face === 'green' ? 'Babies need two grown-ups' : i.face === 'yellow' ? 'Give them what they love, then babies come' : 'Give them the ground they need, then babies come'
   const row = (species: string, a: Animal) => `<div class="who"><img src="${thumb(species, a.golden)}" class="${a.baby ? 'small' : ''}" alt="">
     <div><label><input value="${esc(a.name)}" maxlength="14" data-name="${a.id}" aria-label="Name" autocomplete="off" autocapitalize="words" enterkeyhint="done">${icon('pencil')}</label><small><b>${a.golden ? `${icon('spark')}Golden · ` : ''}${TRAITS[a.trait].name}</b>${a.golden ? '' : ` ${TRAITS[a.trait].text.toLowerCase()}`}</small></div>
     ${a.baby ? `<span class="tag">${icon('heart')}${a.baby}d</span>` : ''}<button class="send" data-act="send:${a.id}" aria-label="Send ${esc(a.name)} to a partner zoo">${icon('send')}<span class="price">+${sendPrice(species)}${icon('coin')}</span></button></div>`

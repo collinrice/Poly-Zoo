@@ -47,6 +47,12 @@ Zebras and emus love no habitat, so a first home is an easy green. The two secre
 - Green homes with a pair have babies by light chance, about every four days. A few are golden, and draw 8 more guests.
 - **Friends** can share a home once that is learned: at most two kinds, only from the pairs in `friends.ts`, never more than three kinds of ground, and nobody loses a guest by it.
 
+## Regulars
+- Nine guests have a name, their own clothes and a favorite animal: three from the first land, and one from each land that can follow.
+- They come once a family of that kind is happy and has guests, but **only on quiet days**: their story never takes the place of a baby or other news. Someone new comes at the first chance, the others take turns, about every other quiet day.
+- On such a day the film often goes along with them, under a name tag, and the report says how it went. The album has a page for them, shared by all zoos.
+- They bring no extra guests, coins or points, and never leave or sulk.
+
 ## Paths
 Guests walk only on paths that reach the gate, and 3 fit on each tile beside a fence. Paths that do not connect are bare dirt. The Path button in a home suggests a route, and a slide draws one.
 

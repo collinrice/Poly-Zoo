@@ -16,8 +16,9 @@ Vite, TypeScript, Three.js and `vite-plugin-pwa`. The interface is plain DOM dra
 - `plan.ts`: suggestions, meaning where a home fits, which ground comes next (`nextPaint`, `paintSpots`), where a path should go (`laneFor`). The glow, the guide, the tips and the bots all use it, so what the game recommends is always possible.
 - `grid.ts`: one 48×36 grid. A tile is one number, `y * GW + x`. Lands are 12×12 slots in the order of `SLOTS`.
 - `moments.ts`: what is worth a photo today. Not part of the rules.
+- `regulars.ts`: which regular could come today. Not part of the rules either: it depends only on the zoo, the day and the visits so far. `dayReport` has the last word, and turns them away when there is no room for their story.
 - `types.ts`: `Zoo` (the save), `Action`, `Event`.
-- `src/data`: animals, lands, habitats, research, friends, traits, toys, posters, photos, cards, wishes. `balance.ts` holds the numbers.
+- `src/data`: animals, lands, habitats, research, friends, traits, toys, posters, photos, regulars, cards, wishes. `balance.ts` holds the numbers.
 
 ## The game: `src/game.ts`
 The one controller. It holds what is not saved: the mode (`idle`, `fence`, `path`, `erase`, `exhibit`), the open home, the ground in hand (`paint`), whether the drawer is open (`land`), the outline, the open panel (`sheet`) and undo history. `act(action)` runs the rules, saves and refreshes. It also runs the day: the film, timed events and photos.
@@ -36,7 +37,7 @@ The one controller. It holds what is not saved: the mode (`idle`, `fence`, `path
 - `guide.ts`: Pip's steps. Each names a button or tiles to point at.
 
 ## Saves: `src/save`
-IndexedDB holds one `Profile`: three zoos, album, records, guide progress. Photos are kept apart because they are big. `Zoo.v` is the format, now 7. `store.ts` brings version 6 along and frees the slot of anything older. A new field needs a default in `EMPTY`. Settings can export and import a backup.
+IndexedDB holds one `Profile`: three zoos, album, visits of regulars, records, guide progress. Photos are kept apart because they are big. `Zoo.v` is the format, now 7. `store.ts` brings version 6 along and frees the slot of anything older. A new field needs a default in `EMPTY`. Settings can export and import a backup.
 
 ## Tests
 - `tests/*.test.ts`: rules, suggestions, reports, saves. `balance.test.ts` lets bots play whole zoos and checks the goals in DESIGN.md.

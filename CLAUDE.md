@@ -22,7 +22,7 @@ Read before you change anything:
 npm run dev       # http://localhost:5173/Poly-Zoo/
 npm test          # rules and a balance check by bots, about 30 s. Run it alone: beside browsers, some tests time out
 npm run build     # type-check and build to dist/
-npm run e2e       # 28 touch playthroughs of dist/ in Chromium, about 5 min. Build first
+npm run e2e       # 30 touch playthroughs of dist/ in Chromium, about 5 min. Build first
 npm run balance   # how six styles of play score
 ```
 One browser flow: `npx vite preview --port 4179`, then `node tests/e2e/layout.mjs "http://localhost:4179/Poly-Zoo/?test" se`. Flows that need sample zoos read `tests/e2e/shots/zoos/`, which `node scripts/samples.ts tests/e2e/shots/zoos` writes.

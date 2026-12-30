@@ -20,6 +20,8 @@ A one-thumb, low-poly zoo game for phones. Fence homes of any shape, landscape t
 
 **Each new season has a poster.** You choose one of two, such as Year of the Water or Baby Boom, and whatever it shows earns double points until the season ends.
 
+**Some guests become regulars.** Nine of them have a name and a favorite animal. Make that animal happy and they come back now and then, with a story to tell.
+
 **Some days have a moment worth a photo.** A camera appears over an animal while guests visit, and one tap takes the picture. The first of each kind in a zoo pays a few coins. All 18 kinds have a place in the album, and you can share them from there. Missing one costs nothing.
 
 **Three things decide how many guests an exhibit draws:** its animals, their home, and the path beside it. A home that misses something draws a quarter of the crowd, a comfy one half, and one with the habitat they love all of it, and babies. The number on its tag is the result, and tapping it inside an exhibit shows the sum. Golden animals draw eight more guests.

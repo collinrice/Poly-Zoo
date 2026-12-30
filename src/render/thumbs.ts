@@ -1,8 +1,9 @@
 /** Renders each model once into a small picture, so cards and badges match the board. */
 import * as THREE from 'three'
+import { REGULARS } from '../data/regulars.ts'
 import { SPECIES } from '../data/species.ts'
 import { animalGeometry, goldenGeometry } from './animals.ts'
-import { groupPortrait } from './people.ts'
+import { groupPortrait, portrait } from './people.ts'
 import { beachBallGeometry, fallsGeometry, slideGeometry } from './scenery.ts'
 
 const urls: Record<string, string> = {}
@@ -50,6 +51,7 @@ export function makeThumbs(size = 168) {
   }
   for (const s of SPECIES) { shoot(s.id, animalGeometry(s.id), -0.6); shoot(`${s.id}*`, goldenGeometry(s.id), -0.6) }
   shoot('guests', groupPortrait(), -1.2)
+  for (const p of REGULARS) shoot(p.id, portrait(p.outfit), -1.15)
   shoot('ball', beachBallGeometry(), 1.9); shoot('slide', slideGeometry(), -0.5); shoot('falls', fallsGeometry(), -0.7)
   mat.dispose()
   r.dispose()

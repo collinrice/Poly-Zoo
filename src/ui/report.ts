@@ -1,13 +1,15 @@
 /** The card between two days: what changed, and the one or two things worth remembering. */
 import { BAL } from '../data/balance.ts'
+import { REGULAR_BY_ID, type RegularId } from '../data/regulars.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
 import { TRAITS } from '../data/traits.ts'
 import { derive } from '../sim/derive.ts'
 import { canLearn, starTargets, totalScore } from '../sim/reduce.ts'
+import type { Visit } from '../sim/regulars.ts'
 import type { Event, Zoo } from '../sim/types.ts'
 import { advise, folk } from './advice.ts'
 
-export interface Story { about?: 'secret' | 'wish' | 'letter' | 'great'; species?: string; golden?: boolean; icon?: string; title: string; text: string; tone: 'good' | 'care' }
+export interface Story { about?: 'secret' | 'wish' | 'letter' | 'great'; /** A regular, whose portrait goes with it. */ who?: RegularId; species?: string; golden?: boolean; icon?: string; title: string; text: string; tone: 'good' | 'care' }
 export interface DayReport {
   day: number; season: number; sandbox: boolean
   guests: number
@@ -21,12 +23,22 @@ export interface DayReport {
   /** Points still missing for the next star, or 0 with all five. */
   toStar: number
   stories: Story[]
+  /** The regular who came, or null if there was no room for their story. */
+  regular: Visit | null
 }
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 const and = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
 
-export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
+/** What a regular has to say. A baby they met beats everything else. */
+function visitStory({ id, past, baby }: Visit): Story {
+  const r = REGULAR_BY_ID[id], s = SPECIES_BY_ID[r.species]
+  if (!past) return { who: id, title: `${r.name} loves your ${s.plural}`, text: 'A new regular, now in your album.', tone: 'good' }
+  return { who: id, title: baby ? `${r.name} met little ${baby}` : `${r.name} is back`, text: baby ? `It was love at first sight.` : r.lines[(past - 1) % r.lines.length], tone: 'good' }
+}
+
+/** `visit` is the regular who could come today. They only do if nothing bigger fills the report. */
+export function dayReport(before: Zoo, after: Zoo, events: Event[], visit: Visit | null = null): DayReport {
   const of = <T extends Event['type']>(t: T) => events.filter((e): e is Extract<Event, { type: T }> => e.type === t)
   const end = of('dayEnd')[0], score = of('score')[0], total = totalScore(after.score), next = starTargets(after.season).find((t) => t > total)
   const d = derive(after), stories: Story[] = []
@@ -51,12 +63,15 @@ export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
     })
   }
   if (evening && rare) stories.push(evening)
-  const visit = luck.find((e) => e.kind === 'visit')
-  if (visit && before.today) stories.push({ species: before.today.species, title: before.today.id === 'school' ? 'The school class had a ball' : `They all came for ${before.today.id === 'duo' ? and(before.today.names) : before.today.names[0]}`, text: `${visit.amount} extra guests stopped by.`, tone: 'good' })
+  const fans = luck.find((e) => e.kind === 'visit')
+  if (fans && before.today) stories.push({ species: before.today.species, title: before.today.id === 'school' ? 'The school class had a ball' : `They all came for ${before.today.id === 'duo' ? and(before.today.names) : before.today.names[0]}`, text: `${fans.amount} extra guests stopped by.`, tone: 'good' })
   for (const e of of('wish')) stories.push({ about: 'wish', icon: 'check', title: 'Visitor wish granted', text: `They thanked you with ${e.wish.reward} coins.`, tone: 'good' })
   // Whoever could be happier, as long as there is something to do about it today.
   const sad = after.exhibits.filter((e) => e.species && ['red', 'yellow'].includes(d.byId[e.id].face)).map((e) => ({ e, a: advise(e, d.byId[e.id], after) })).find(({ a }) => !a.learn || canLearn(after, a.learn))
   if (sad) stories.push({ species: sad.e.species!, title: `${cap(folk(sad.e))} ${sad.a.short}`, text: sad.a.learn ? 'You can learn it in Research today.' : 'A better home doubles their crowd.', tone: 'care' })
+  // With cards on the table there is room for one story only. Regulars come on quiet days, and before everyday news.
+  const regular = visit && stories.length < (after.morning ? 1 : 2) ? visit : null
+  if (regular) stories.push(visitStory(regular))
   const gone = of('left')
   if (gone.length) stories.push({ species: gone[0].species, title: `${and(gone.length > 2 ? [gone[0].name, `${gone.length - 1} others`] : gone.map((e) => e.name))} left the nest`, text: `All grown up, and off to live in ${gone.length > 1 ? 'other zoos' : 'a partner zoo'}.`, tone: 'good' })
   const grown = of('grown').filter((e) => !gone.some((x) => x.ex === e.ex && x.name === e.name))
@@ -73,6 +88,6 @@ export function dayReport(before: Zoo, after: Zoo, events: Event[]): DayReport {
     more: before.day === 1 && before.season === 1 ? null : after.lastGuests - before.lastGuests,
     extra: end.guests - after.lastGuests,
     coins: after.coins - before.coins, purse: after.coins, points: score.care + score.family + score.crowd, score: { care: score.care, family: score.family, crowd: score.crowd }, toStar: next ? next - total : 0,
-    stories: stories.slice(0, 2),
+    stories: stories.slice(0, 2), regular,
   }
 }

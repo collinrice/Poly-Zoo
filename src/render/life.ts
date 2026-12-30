@@ -3,11 +3,12 @@ import * as THREE from 'three'
 import { familiesOf, isSpecial, wayOf, type Derived } from '../sim/derive.ts'
 import { GATE, GW, N4, PLAZA, xOf, yOf } from '../sim/grid.ts'
 import type { Event, Zoo } from '../sim/types.ts'
+import type { Outfit } from '../data/regulars.ts'
 import type { TraitId } from '../data/traits.ts'
 import type { Moment } from '../sim/moments.ts'
 import type { Lead } from './film.ts'
 import { MOVES, animalGeometry, goldenGeometry } from './animals.ts'
-import { People, makeLook, type Look } from './people.ts'
+import { People, dressedAs, makeLook, type Look } from './people.ts'
 import { FORECOURT, noise, propsOf, type Props } from './board.ts'
 import { EMOTES, PLINTH, SLIDE, beachBallGeometry, busGeometry, rainbowGeometry } from './scenery.ts'
 import { reducedMotion } from './stage.ts'
@@ -34,7 +35,7 @@ type Sign = keyof typeof EMOTES
 /** Drops fly off along `v`. Everything else drifts straight up. */
 interface Emote { kind: Sign; x: number; y: number; z: number; age: number; v?: [number, number, number] }
 /** `at` runs along the route and back again. `joy` is how much cheering is left, `view` the way they face at the fence, `sx` and `sz` where on the square they start, `lift` how high they stand at the end. */
-interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; sx: number; sz: number; lift: number; view: number; look: Look; ex: number; age: number; back: boolean; joy: number }
+interface Guest { route: number[]; at: number; delay: number; speed: number; ox: number; oz: number; sx: number; sz: number; lift: number; view: number; look: Look; ex: number; age: number; back: boolean; joy: number; /** Where they were drawn last. */ spot?: [number, number] }
 /** Steps past the end of a route in which a guest moves up to the fence. */
 const SETTLE = 1.6
 
@@ -355,7 +356,7 @@ export class Life {
    * Sends today's guests in through the gate to the exhibits they will visit.
    * Returns when the first guest reaches each exhibit and when the last one of all does, in seconds.
    */
-  open(z: Zoo, d: Derived, star = 0): { first: Map<number, number>; last: number } {
+  open(z: Zoo, d: Derived, star = 0, fan?: { ex: number; outfit: Outfit }): { first: Map<number, number>; last: number } {
     this.guests = []; this.followed = null
     // With the camera at the gate, a crowd waits for the doors, streams in and takes its time.
     const wait = star ? DOORS : 0.25
@@ -391,6 +392,7 @@ export class Life {
         })
         const g = this.guests[this.guests.length - 1]
         if (e.id === star && !i) this.followed = g
+        if (e.id === fan?.ex && !i) g.look = dressedAs(fan.outfit)
         if (star && ((e.id === star && i < 3) || k < 14)) g.age = 1
         const here = g.delay + walk
         first.set(e.id, Math.min(first.get(e.id) ?? 99, here)); last = Math.max(last, here)
@@ -407,6 +409,8 @@ export class Life {
     const last = g.route.length - 1, at = Math.min(last, g.at + g.speed * ahead), i = Math.min(last - 1, Math.floor(at)), a = g.route[i], b = g.route[i + 1], f = at - i
     return { x: xOf(a) + 0.5 + (xOf(b) - xOf(a)) * f, z: yOf(a) + 0.5 + (yOf(b) - yOf(a)) * f, speed: g.speed, left: last - at }
   }
+  /** Just over the head of whoever the camera goes along with, once they are through the gate. */
+  leader(): [number, number, number] | null { const g = this.followed; return g && g.at >= 0.9 && g.age > 0 && g.spot ? [g.spot[0], 0.72, g.spot[1]] : null }
   /** Evening: everyone walks back out through the gate. Returns how long that takes, in seconds. */
   close(): number {
     let last = 0
@@ -585,6 +589,7 @@ export class Life {
       const at = Math.max(0, Math.min(g.at, last)), i = Math.min(last - 1, Math.floor(at)), f = at - i, a = g.route[i], b = g.route[i + 1]
       const there = at >= last && !(g.back && g.delay <= 0), side = 0.4 + Math.min(1, Math.max(0, g.at - last) / SETTLE) * 0.6, loose = Math.max(0, 1 - at / 1.2)
       const x = xOf(a) + 0.5 + (xOf(b) - xOf(a)) * f + g.ox * side * (1 - loose) + g.sx * loose, z = yOf(a) + 0.5 + (yOf(b) - yOf(a)) * f + g.oz * side * (1 - loose) + g.sz * loose
+      g.spot = [x, z]
       const beat = g.at * 6 + g.ox * 9, still = there || calm || at <= 0
       if (g.joy > 0) g.joy = Math.max(0, g.joy - dt * 0.55)
       // Now and then someone points at the animals. A happy moment gets everyone's arms up.

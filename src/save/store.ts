@@ -1,4 +1,6 @@
+import { REGULARS } from '../data/regulars.ts'
 import { crowdPoints } from '../sim/reduce.ts'
+import type { Visits } from '../sim/regulars.ts'
 import type { SeasonResult, Zoo } from '../sim/types.ts'
 import { get, put } from './db.ts'
 
@@ -10,6 +12,8 @@ export interface Profile {
   album: string[]
   /** Species met with a golden coat. */
   golden: string[]
+  /** Regulars met, and how often each has come. */
+  regulars: Visits
   bestSeason: (Best | null)[]
   bestZoo: Best | null
   installSeen: boolean
@@ -20,7 +24,7 @@ export interface Profile {
   tips: string[]
 }
 export const SLOT_COUNT = 3
-const fresh = (): Profile => ({ v: 1, active: 0, zoos: [null, null, null], album: [], golden: [], bestSeason: Array(6).fill(null), bestZoo: null, installSeen: false, guide: null, guideDone: false, tips: [] })
+const fresh = (): Profile => ({ v: 1, active: 0, zoos: [null, null, null], album: [], golden: [], regulars: {}, bestSeason: Array(6).fill(null), bestZoo: null, installSeen: false, guide: null, guideDone: false, tips: [] })
 
 export let profile: Profile = fresh()
 /** True if zoos from before habitats were left behind. The album and the records stay, and the guide shows what is new. */
@@ -43,9 +47,11 @@ function forward(z: unknown): unknown {
   return { ...o, ...EMPTY, ...o, v: 7, research: [...new Set(o.research.map((id) => NOW[id] ?? id))], nests: [], pals: [], unanswered: 0, mailed: false, lanterns: false }
 }
 const left = (p: Profile) => p.zoos.some((z) => z && !isZoo(forward(z)))
+/** Only real regulars with a sensible count, since a backup file could hold anything. */
+const visitsOf = (v: unknown): Visits => Object.fromEntries(REGULARS.map((r) => [r.id, (v as Visits | null | undefined)?.[r.id]]).filter(([, n]) => Number.isInteger(n) && Number(n) > 0))
 /** Reads a saved profile. Zoos of an older kind cannot be opened, so their places are free again. */
 function read(p: Profile): Profile {
-  return { ...fresh(), ...p, zoos: p.zoos.map(forward).map((z) => (isZoo(z) ? z : null)), active: [0, 1, 2].includes(p.active) ? p.active : 0, ...(left(p) && { guide: null, guideDone: false, tips: [] }) }
+  return { ...fresh(), ...p, regulars: visitsOf(p.regulars), zoos: p.zoos.map(forward).map((z) => (isZoo(z) ? z : null)), active: [0, 1, 2].includes(p.active) ? p.active : 0, ...(left(p) && { guide: null, guideDone: false, tips: [] }) }
 }
 export function parseBackup(text: string): Profile | null {
   try {

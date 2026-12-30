@@ -12,7 +12,7 @@ import { reduce, researchOpen } from './sim/reduce.ts'
 import { BAL } from './data/balance.ts'
 import { coach, dock, hud, side } from './ui/dock.ts'
 import { fillScreen, holdStill } from './ui/screen.ts'
-import { FIXED, isInstalled, sheet, ui } from './ui/sheets.ts'
+import { FIXED, isInstalled, sheet, ui, type AlbumTab } from './ui/sheets.ts'
 import { TreeMap, nextUp } from './ui/tree.ts'
 
 const $ = (id: string) => document.getElementById(id)!
@@ -169,7 +169,7 @@ const acts: Record<string, (arg: string) => void> = {
   learn: (id) => { if (!researchOpen(g.z)) return g.toast(`Research opens on day ${BAL.researchFromDay}`); ui.want = id; show('research') },
   pick: (i) => { if (performance.now() - shownAt > 450) g.choose(Number(i) as 0 | 1) },
   albumPick: (id) => { ui.albumPick = id; render() },
-  albumTab: (id) => { ui.albumTab = id as 'animals' | 'photos'; render() },
+  albumTab: (id) => { ui.albumTab = id as AlbumTab; render() },
   photo: () => g.photo(),
   photoOpen: (i) => { g.picture = pictures[Number(i)] ?? null; show('photo') },
   sharePhoto: () => {

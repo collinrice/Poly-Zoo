@@ -35,7 +35,8 @@ export class Overlay {
     this.hand.className = 'hand'; this.hand.innerHTML = icon('hand'); this.hand.hidden = true
     this.lens.className = 'lens'; this.lens.innerHTML = `<span>${icon('camera')}</span>`; this.lens.hidden = true
     this.size.className = 'size-tag'; this.size.hidden = true
-    root.append(this.grip, this.lens, this.size); root.after(this.hand)
+    this.tag.className = 'name-tag'; this.tag.hidden = true
+    root.append(this.grip, this.lens, this.size, this.tag); root.after(this.hand)
   }
   /** Says how many tiles an outline covers, above its far corner where no thumb hides it. */
   private size = document.createElement('div')
@@ -57,6 +58,19 @@ export class Overlay {
   onMove = () => {}
   setCamera(at: Anchor | null) { this.lensAt = at; this.lens.hidden = !at; this.place() }
   cameraPoint(): [number, number] | null { if (!this.lensAt) return null; const [x, y] = this.stage.screen(...this.lensAt); return [Math.min(innerWidth - 36, Math.max(36, x)), Math.max(this.stage.top + 36, y - 44)] }
+  /** The name of a regular, which goes along over their head for as long as there is a place to put it. */
+  private tag = document.createElement('div')
+  private tagAt: (() => Anchor | null) | null = null
+  setName(name: string, at: (() => Anchor | null) | null = null) { this.tag.textContent = name; this.tagAt = at; this.placeName() }
+  private placeName() {
+    const at = this.tagAt?.() ?? null
+    this.tag.hidden = !at
+    if (!at) return
+    const [x, y] = this.stage.screen(...at), half = this.tag.offsetWidth / 2, size = Math.min(1, Math.max(0.6, this.stage.zoom / 34))
+    // It makes way for a number that pops up in the same place, and hangs under their feet instead.
+    this.tag.classList.toggle('low', this.pops.some((p) => { const [px, py] = this.stage.screen(...p.at); return Math.abs(px - x) < half + (p.el.firstElementChild as HTMLElement).offsetWidth / 2 && Math.abs(py - (26 + p.row * 30) * size - (y - 20)) < 46 }))
+    this.tag.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`
+  }
   setGrip(at: [number, number] | null) { this.gripAt = at; this.grip.hidden = !at; this.place() }
   /** Screen point of the grip, just outside the corner so a thumb does not hide it. */
   gripPoint(): [number, number] | null { if (!this.gripAt) return null; const [x, y] = this.stage.screen(this.gripAt[0], 0, this.gripAt[1]); return [x, y + 14] }
@@ -118,6 +132,7 @@ export class Overlay {
     const grip = this.gripPoint()
     if (grip) this.grip.style.transform = `translate(${grip[0].toFixed(1)}px,${grip[1].toFixed(1)}px)`
     if (this.sizeAt) { const [x, y] = this.stage.screen(this.sizeAt[0], 0, this.sizeAt[1]); this.size.style.transform = `translate(${x.toFixed(1)}px,${Math.max(this.stage.top + 24, y - 22).toFixed(1)}px) translate(-50%,-50%)` }
+    this.placeName()
     const lens = this.cameraPoint()
     if (lens) { this.lens.style.transform = `translate(${lens[0].toFixed(1)}px,${lens[1].toFixed(1)}px)`; this.onMove() }
     this.moveHand(performance.now())
