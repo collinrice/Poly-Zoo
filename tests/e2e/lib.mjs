@@ -24,6 +24,8 @@ export async function phone(url, size = 'iphone', extra = {}) {
     act: (a) => p.locator(`[data-act="${a}"]:visible`).first().tap({ timeout: 5000 }),
     /** Waits for the camera to stop: two equal readings in a row, never one left over from an earlier wait. */
     still: async () => { await p.evaluate(() => { window.__k = '' }); await p.waitForFunction(() => { const s = game.stage, k = [s.x, s.z, s.zoom, s.midY].join(); const same = window.__k === k; window.__k = k; return same && !game.running }, null, { polling: 120 }) },
+    /** Opens the drawer and picks the ground that glows. */
+    async pickLit() { if (!(await p.evaluate(() => game.land))) await t.act('land'); await p.waitForTimeout(350); await p.locator('#side .lay.hint').tap(); await p.waitForTimeout(350) },
     z: () => p.evaluate(() => structuredClone(game.z)),
     shot: (n) => p.screenshot({ path: `${SHOTS}${n}.png` }),
     async open(zoo) { await p.evaluate((z) => game.open(z, 0), zoo); await t.still() },
