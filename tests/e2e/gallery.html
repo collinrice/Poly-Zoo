@@ -3,6 +3,6 @@
 import { makeThumbs, thumb } from '/src/render/thumbs.ts'
 import { SPECIES } from '/src/data/species.ts'
 makeThumbs(340)
-for (const id of [...SPECIES.map(s=>s.id),'garden','nursery','snack']) document.body.insertAdjacentHTML('beforeend',`<div style="text-align:center"><img width=170 src="${thumb(id)}"><img width=40 src="${thumb(id)}"><br>${id}</div>`)
+for (const id of [...SPECIES.map(s=>s.id)]) document.body.insertAdjacentHTML('beforeend',`<div style="text-align:center"><img width=170 src="${thumb(id)}"><img width=40 src="${thumb(id)}"><br>${id}</div>`)
 window.done = true
 </script>

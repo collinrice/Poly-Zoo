@@ -97,10 +97,11 @@ function point() {
 }
 function measure() {
   const top = els.hud.getBoundingClientRect().bottom, dockH = els.dock.getBoundingClientRect().height
-  document.documentElement.style.setProperty('--dock', `${dockH}px`)
+  const tab = els.dock.querySelector('.needs span')?.getBoundingClientRect().height ?? 0
+  document.documentElement.style.setProperty('--dock', `${dockH + tab}px`)
   // The drawer sits on top of whatever the coach is saying.
   const note = els.coach.firstElementChild
-  document.documentElement.style.setProperty('--low', `${dockH + (note ? note.getBoundingClientRect().height + (note.querySelector('.quit') ? 30 : 8) : 0)}px`)
+  document.documentElement.style.setProperty('--low', `${dockH + tab + (note ? note.getBoundingClientRect().height + (note.querySelector('.quit') ? 30 : 8) : 0)}px`)
   const card = els.coach.querySelector('.say'), bottom = dockH + (card ? card.getBoundingClientRect().height + 8 : 0)
   if (top !== g.stage.top || bottom !== g.stage.bottom) { g.stage.top = top; g.stage.bottom = bottom; g.stage.wake() }
 }

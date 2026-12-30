@@ -34,7 +34,7 @@ check(both.friend === 'giraffe' && both.n[1] === 2 && (await t.z()).coins === pu
 check(both.draw >= alone.draw && both.faces[0] === 'green' && both.face !== 'green', 'the home needs more paint now, but nobody lost a guest')
 check(await p.locator('.act.add').count() === 2 && /&/.test(await text('.ctx.who p, .ctx.who .says')), 'both kinds are in the dock'); await t.wait(1300); await t.shot(`${size}-share-moved`)
 check(await p.evaluate(() => document.querySelectorAll('.badge.on img').length === 2), 'and on the tag')
-for (let k = 0; k < 8 && (await one()).face !== 'green'; k++) { await p.locator('.paint.hint').first().tap(); await t.wait(120); await t.stroke(await p.evaluate(() => game.wanted(game.paint))); await t.wait(250) }
+for (let k = 0; k < 8 && (await one()).face !== 'green'; k++) { await t.pickLit(); await t.stroke(await p.evaluate(() => game.wanted(game.paint))); await t.wait(250) }
 const happy = await one(); check(happy.face === 'green' && happy.draw === happy.best && happy.draw === alone.draw + promised, `following the glow makes both happy, and draws the ${promised} more that were promised`); await t.wait(700); await t.shot(`${size}-share-happy`)
 await act('sheet:why'); await t.wait(400)
 const rows = await p.evaluate(() => [...document.querySelectorAll('.sum > div > b')].map((b) => (b.textContent === '' ? 0 : Number(b.textContent.replace('−', '-')))))

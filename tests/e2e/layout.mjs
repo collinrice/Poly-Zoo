@@ -5,18 +5,21 @@ const size = process.argv[3] ?? 'iphone', t = await phone(process.argv[2], size)
 const zoo = (n) => JSON.parse(readFileSync(`${SHOTS}zoos/${n}.json`))
 await t.begin(); await t.open(zoo('s3d9'))
 const measure = () => p.evaluate(() => {
-  const out = { small: [], high: [], wide: [], clipped: [] }, root = game.sheet === 'research' ? '.treebar' : game.sheet ? '#sheet' : '#dock'
+  const out = { small: [], high: [], wide: [], clipped: [], tall: [] }, root = game.sheet === 'research' ? '.treebar' : game.sheet ? '#sheet' : '#dock'
   for (const b of document.querySelectorAll(`${root} button, ${root} input, #coach button`)) {
     const r = b.getBoundingClientRect(), id = b.dataset.act ?? 'input'
     if (!r.width || r.right < 0 || r.left > innerWidth) continue
     if (r.width < 43.5 || r.height < 43.5) out.small.push(`${id} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`)
     if (!game.sheet && !b.closest('#coach') && r.top < innerHeight * 0.64) out.high.push(`${id} at ${(r.top / innerHeight).toFixed(2)}`)
   }
-  for (const e of document.querySelectorAll(`${root} p, ${root} b, ${root} h2, ${root} .price`)) if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.clipped.push(e.textContent.slice(0, 30))
+  for (const e of document.querySelectorAll(`${root} p, ${root} b, ${root} h2, ${root} .price, #dock .tool > span, #dock .act > span`)) if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.clipped.push(e.textContent.slice(0, 30))
   // The top bar stays on one line and inside the screen.
   for (const e of document.querySelectorAll('#hud .stat, #hud .cog')) { const r = e.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth + 5 || e.scrollWidth > e.clientWidth + 1) out.wide.push(e.className) }
   for (const e of document.querySelectorAll('#hud .stat b')) if (e.getBoundingClientRect().height > 24) out.clipped.push(`top bar ${e.textContent}`)
   const s = document.querySelector(root).getBoundingClientRect(); if (s.top < 0 || s.left < 0 || s.right > innerWidth + 1 || document.querySelector(root).scrollWidth > innerWidth + 1) out.wide.push(root)
+  // The dock stays slim: one row of tools, or two while choosing animals or drawing a new fence. What a home needs never slides under the drawer.
+  if (!game.sheet) { const h = document.querySelector('#dock').getBoundingClientRect().height, most = document.querySelector('#dock .cards, #dock .sizes') ? 240 : 200; if (h > most) out.tall.push(`dock ${h.toFixed(0)}`) }
+  const n = document.querySelector('.needs')?.getBoundingClientRect(), d = document.querySelector('#side .tab')?.getBoundingClientRect(); if (n && d?.width && n.right > d.left && n.top < d.bottom && n.bottom > d.top) out.wide.push('needs under the drawer')
   return out
 })
 const audit = async (name) => { const m = await measure(), bad = Object.entries(m).filter(([, v]) => v.length); check(!bad.length, `${size} ${name} ${bad.map(([k, v]) => `${k}: ${[...new Set(v)].join(', ')}`).join(' | ')}`) }

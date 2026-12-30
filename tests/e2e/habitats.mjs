@@ -11,7 +11,7 @@ await t.shot('habitats-0-before')
 // The dolphins would love deep water, which grows out of reeds.
 const id = await p.evaluate(() => game.z.exhibits.find((e) => e.species === 'dolphin').id)
 await p.evaluate((i) => game.select(i), id); await t.still()
-check(await p.locator('#dock .paint em.wish').count() === 1 && /would love deep water/.test(await p.locator('#dock .says').textContent()), 'an open home shows what it would love'); await t.shot('habitats-1-wish')
+check(await p.locator('#dock .needs em.wish').count() === 1 && /would love deep water/.test(await p.locator('#dock .says').textContent()), 'an open home shows what it would love'); await t.shot('habitats-1-wish')
 await p.locator('#dock .says').tap(); await t.wait(500)
 check(await p.evaluate(() => game.sheet === 'research' && ui.node === 'deep'), 'and one tap leads to that habitat in Research'); await t.shot('habitats-2-locked')
 for (const h of ['reeds', 'deep']) { await act(`node:${h}`); await t.wait(500); await act(`research:${h}`); await t.wait(500) }
@@ -24,9 +24,9 @@ check(await p.evaluate(() => !game.sheet && game.mode === 'idle'), 'with the who
 // From now on the paint button carries the habitat, and the light leads to the right spots.
 await p.evaluate((i) => { const e = game.z.exhibits.find((x) => x.id === i); game.select(i); game.act({ type: 'paint', tiles: e.tiles, terrain: 0 }) }, id); await t.still()
 check((await p.evaluate((i) => game.d.byId[i].face, id)) === 'red', 'without water, dolphins miss something'); await t.shot('habitats-6-red')
-check(/deep/i.test(await p.locator('#dock [data-act="paint:3"]').textContent()), 'the water button now says Deep')
-for (let n = 0; n < 5 && await p.locator('#dock .paint.hint').count(); n++) {
-  await p.locator('#dock .paint.hint').tap(); if (!n) await t.shot('habitats-7-glow')
+check(/deep/i.test(await p.locator('#side [data-act="paint:3"]').textContent()), 'the water button now says Deep')
+for (let n = 0; n < 5 && await p.locator('#side .lay.hint').count(); n++) {
+  await t.pickLit(); if (!n) await t.shot('habitats-7-glow')
   await t.stroke(await p.evaluate(() => game.wanted(game.paint))); await t.wait(80); if (await p.evaluate(() => game.paint !== null)) await act('cancel')
 }
 check((await p.evaluate((i) => game.d.byId[i].face, id)) === 'green', 'following the light makes them happy again'); await t.wait(500); await t.shot('habitats-8-happy')

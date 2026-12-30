@@ -44,12 +44,10 @@ npm run dev
 
 ## Where things are
 
-- `src/sim`: the rules. Pure and seeded, with no drawing code
-- `src/data`: animals, land, research, wishes, names and every balance number
-- `src/render`: the 3D board, animals and guests
-- `src/guide.ts`: Pip the penguin, who walks new players through their first two exhibits
-- `src/ui`, `src/input`, `src/save`: dock, panels, the ones that explain stars and guests (`explain.ts`), the research map (`tree.ts`), gestures, saves (zoos from before habitats start over, later ones are brought along, the album and records stay)
-- `scripts/art.mjs`: redraws the app icons and splash screens
+- [docs/DESIGN.md](docs/DESIGN.md): how the game works and looks
+- [docs/DECISIONS.md](docs/DECISIONS.md): why, what was tried, and ideas still open
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code fits together
+- [CLAUDE.md](CLAUDE.md): short working rules, read by Claude Code at the start of a chat
 
 ## Publish it
 

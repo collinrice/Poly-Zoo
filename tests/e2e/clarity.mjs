@@ -25,7 +25,7 @@ const adds = async () => {
 await adds()
 const before = await p.evaluate((i) => game.d.byId[i].guests, id), said = await nums('#sheet .big .gain'); await p.locator('#sheet .big').tap(); await t.wait(400)
 check(await p.evaluate(() => !game.sheet && game.paint !== null), 'the button hands over the right paint')
-await p.evaluate(() => { for (let n = 0; n < 12; n++) { if (game.paint === null) { const b = document.querySelector('#dock .paint.hint'); if (!b) return; game.setPaint(Number(b.dataset.act.split(':')[1])) } const k = game.paint; game.act({ type: 'paint', tiles: game.wanted(k), terrain: k }); game.paint = null; render() } })
+await p.evaluate(() => { for (let n = 0; n < 12; n++) { if (game.paint === null) { const b = document.querySelector('#side .lay.hint'); if (!b) return; game.setPaint(Number(b.dataset.act.split(':')[1])) } const k = game.paint; game.act({ type: 'paint', tiles: game.wanted(k), terrain: k }); game.paint = null; render() } })
 const after = await p.evaluate((i) => game.d.byId[i].guests, id)
 check(after - before === said[0], `it promised +${said[0]} guests, and ${after - before} more came`)
 check(await p.locator('.pop.guests').count() > 0, 'which floats up over the exhibit')
