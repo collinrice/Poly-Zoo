@@ -1,6 +1,6 @@
 /** Top bar and bottom dock. Everything here is drawn from the game state. */
 import { BAL } from '../data/balance.ts'
-import { HABITATS } from '../data/habitats.ts'
+import { HABITATS, WORK } from '../data/habitats.ts'
 import { BIOMES } from '../data/biomes.ts'
 import { POSTER_BY_ID } from '../data/posters.ts'
 import { friendsOf } from '../data/friends.ts'
@@ -8,7 +8,7 @@ import { SPECIES, SPECIES_BY_ID } from '../data/species.ts'
 import { WISHES } from '../data/wishes.ts'
 import { cap, esc, type Game } from '../game.ts'
 import { available, bondGain, canResearch, crowdPoints, fenceCost, lanternCost, lanternGuests, priceOf, researchCost, researchOpen, starTargets, totalScore } from '../sim/reduce.ts'
-import { everyone, familiesOf, hasNest, hasRoom, mover, needsOf, plazasWanted, sharedSpace, sleeps, tilesFor, type FamilyInfo } from '../sim/derive.ts'
+import { everyone, familiesOf, hasNest, hasRoom, knows, maxFence, mover, needsOf, nextFit, plazasWanted, sharedSpace, sleeps, tilesFor, type FamilyInfo } from '../sim/derive.ts'
 import { SIZES, boxOf, nextPaint } from '../sim/plan.ts'
 import { advise, folk } from './advice.ts'
 import { gainChip } from './explain.ts'
@@ -50,7 +50,22 @@ function wishRow(g: Game): string {
   return `<div class="ctx wish">${icon(def.icon)}<p><small>Visitor wish</small>${def.text(w.n)}</p>${w.n > 1 ? `<span class="count">${have}/${w.n}</span>` : ''}<span class="price">+${w.reward}${icon('coin')}</span></div>`
 }
 
+/** Laying ground anywhere in the zoo: what it turns into, and who is after it. */
+function landscape(g: Game, t: Terrain): string {
+  const h = HABITATS[t], known = knows(g.z, t), fans = SPECIES.filter((s) => available(g.z, s) && s.needs[t]).sort((a, b) => Number(b.loves.includes(t)) - Number(a.loves.includes(t)))
+  return `<div class="ctx tip">${icon(`t${t}`)}<p>Slide to ${WORK[t]}<small>Anywhere in your zoo</small></p><span class="price">${BAL.tileCost}${icon('coin')} each</span></div>
+  <div class="row"><div class="grows"><p>${icon(`h${t}`)}<span><b>${h.name}</b><small>${known ? h.how : 'Learn it in Research'}</small></span></p>${fans.length ? `<p class="fans"><small>Good for</small><span>${fans.slice(0, 5).map((s) => `<img src="${thumb(s.id)}" alt="${s.name}">`).join('')}${fans.length > 5 ? `<b>+${fans.length - 5}</b>` : ''}</span></p>` : ''}</div></div>`
+}
+/** The drawer on the right edge. Its handle shows what is in hand. */
+export function side(g: Game): { html: string; show: boolean } {
+  const show = !g.running && !g.sheet && g.mode !== 'fence' && !g.inviting && (g.z.phase === 'build' || g.z.phase === 'sandbox') && g.guide.allows('land')
+  const e = g.mode === 'exhibit' ? g.z.exhibits.find((x) => x.id === g.ex) : undefined, i = e?.species ? g.d.byId[e.id] : undefined, next = e && i ? nextPaint(g.z, e)?.paint : undefined
+  const pick = (t: Terrain) => { const n = i?.needs.find((x) => x.kind === t); return `<button class="lay ${g.paint === t ? 'on' : ''} ${t === next && g.paint !== t ? 'hint' : ''}" data-act="paint:${t}">${icon(`t${t}`)}<span>${TERRAIN_NAMES[t]}</span>${n && !n.ok && (n.known || !n.basic) ? `<em>${n.have}/${n.want}</em>` : ''}</button>` }
+  return { show, html: `<button class="tab ${g.paint === null ? '' : 'held'} ${next !== undefined && g.paint === null && !g.land ? 'hint' : ''}" data-act="land" aria-expanded="${g.land}">${icon(g.paint === null ? 'shovel' : `t${g.paint}`)}<span>${g.paint === null ? 'Landscape' : TERRAIN_NAMES[g.paint]}</span></button><div class="lands">${TERRAINS.map(pick).join('')}</div>` }
+}
+
 function idle(g: Game): string {
+  if (g.paint !== null) return landscape(g, g.paint)
   const z = g.z, may = g.guide
   const canBuy = researchOpen(z) && RESEARCH.some((n) => canResearch(z, n.id) === 'ready' && researchCost(z, n.id) <= z.coins)
   return `${wishRow(g)}<div class="row tools">
@@ -67,19 +82,27 @@ function fitsText(g: Game, tiles: number): string {
   if (!list.length) return 'Too small for a family yet'
   return `Room for ${list.slice(0, 3).map((s) => s.plural).join(', ')}${list.length > 3 ? ` +${list.length - 3}` : ''}`
 }
-const PENS = { move: ['Drag to move it', 'Move'], draw: ['Slide over tiles to add them', 'Draw'], trim: ['Slide over tiles to take them away', 'Trim'] } as const
+const PENS = { move: 'Move', draw: 'Draw', trim: 'Trim' } as const
+const more = (n: number, what: string) => `Add <b>${n} ${n === 1 ? 'tile' : 'tiles'}</b> for ${what}`
 function fence(g: Game): string {
   const family = g.leaving
   const tiles = [...g.outline], n = tiles.length, e = g.reshaping ? g.z.exhibits.find((x) => x.id === g.ex) : null, i = e && g.d.byId[e.id]
   const problem = g.fenceTrouble()
   const s = e?.species ? SPECIES_BY_ID[e.species] : null
-  // Friends share the space, so there is room for this many of each.
-  const each = e ? familiesOf(e).map((f) => `${Math.max(f.animals.length, sleeps({ ...e, tiles }, f.species))} ${SPECIES_BY_ID[f.species].plural}`).join(' and ') : ''
-  const room = family ? `Room for ${Math.floor(n / family.space)} ${family.plural}. They need 2` : s ? (g.pen === 'move' ? 'Everything inside comes along' : `Room for ${each}`) : fitsText(g, n)
-  const b = boxOf(tiles), pens = (['move', 'draw', 'trim'] as const).map((p) => tool(`pen:${p}`, p, PENS[p][1], { on: g.pen === p })).join('')
-  // While a home is being moved, its guests are counted live.
-  const chip = s && i ? `<span class="visit">${icon('guest')}<b>${i.guests}</b><small>a day</small></span>` : `<span class="chip ${problem ? 'miss' : 'ok'}">${icon('space')}<b>${n}</b></span>`
-  return `<div class="ctx tip">${icon(e ? 'reshape' : family ? 'send' : 'newFence')}<p class="${problem ? 'bad' : ''}">${problem ?? (family ? `A new home for ${esc(family.name)}` : PENS[g.pen][0])}<small>${room}</small></p>${chip}</div>
+  // What fits now, and how much more it takes to fit one more.
+  let fits: string, next = ''
+  if (e && s) {
+    const now = { ...e, tiles }, kinds = familiesOf(e).map((f) => `${sleeps(now, f.species)} ${SPECIES_BY_ID[f.species].plural}`), up = nextFit(now)!
+    fits = `${kinds.length > 1 ? 'Fits' : 'Room for'} ${kinds.join(', ')}`
+    next = n + up.more > maxFence(g.z) ? 'As big as a home can get' : more(up.more, `another ${SPECIES_BY_ID[up.species].name.toLowerCase()}`)
+  } else if (family) { fits = `A new home for ${esc(family.name)}`; next = `Room for ${Math.floor(n / family.space)}. ${more(n < family.space * 2 ? family.space * 2 - n : family.space - (n % family.space), n < family.space * 2 ? 'a pair' : 'another')}` }
+  else {
+    fits = fitsText(g, n)
+    const up = SPECIES.filter((k) => available(g.z, k) && k.herd * k.space > n).sort((a, b) => a.herd * a.space - b.herd * b.space)[0]
+    if (up) next = more(up.herd * up.space - n, up.plural)
+  }
+  const b = boxOf(tiles), pens = (['move', 'draw', 'trim'] as const).map((p) => tool(`pen:${p}`, p, PENS[p], { on: g.pen === p })).join('')
+  return `<div class="ctx tip fit"><span class="area ${problem ? 'bad' : ''}"><b>${n}</b><small>${n === 1 ? 'tile' : 'tiles'}</small></span><p class="${problem ? 'bad' : ''}">${problem ?? fits}<small>${problem ? fits : next}</small></p>${s && i ? `<span class="visit">${icon('guest')}<b>${i.guests}</b><small>a day</small></span>` : ''}</div>
   <div class="row pens">${pens}${e ? tool('demolish', 'trash', 'Remove') : ''}</div>
   ${e ? '' : `<div class="row sizes">${SIZES.map((z) => `<button class="size ${b.x1 - b.x0 + 1 === z.w && b.y1 - b.y0 + 1 === z.h && n === z.w * z.h ? 'on' : ''}" data-act="size:${z.id}"><i class="pen" style="--w:${z.w};--h:${z.h}"></i><span>${z.name}</span></button>`).join('')}</div>`}`
 }
@@ -150,7 +173,7 @@ function exhibit(g: Game): string {
     // One more animal only draws more guests if there is path left for them to stand on.
     const one = Math.ceil((info.best + s.extra) * BAL.crowd[info.face as 'green']) - info.draw, more = Math.min(i.draw + one, i.room) - i.guests
     if (hasRoom(e, f)) {
-      const worth = more > 0 ? `+${more} ${more === 1 ? 'guest' : 'guests'}` : !i.spots ? 'no path yet' : i.draw + one > i.guests ? 'path is full' : info.face === 'red' ? 'paint first' : 'no more guests'
+      const worth = more > 0 ? `+${more} ${more === 1 ? 'guest' : 'guests'}` : !i.spots ? 'no path yet' : i.draw + one > i.guests ? 'path is full' : info.face === 'red' ? 'not happy yet' : 'no more guests'
       return small ? `<button class="act add" data-act="adopt:${s.id}" aria-label="Add one: ${s.name}"><img src="${thumb(s.id)}" alt=""><span>Add one</span>${price(cost, z)}</button>`
         : `<button class="act wide" data-act="adopt:${s.id}"><img src="${thumb(s.id)}" alt=""><span>Add one<small>${worth}</small></span>${price(cost, z)}</button>`
     }
@@ -163,7 +186,7 @@ function exhibit(g: Game): string {
   const need = (t: number) => i.needs.find((n) => n.kind === t)
   const count = (have: number, want: number, ok = have >= want) => `<em class="${ok ? 'ok' : 'miss'}">${ok ? icon('check') : `${have}/${want}`}</em>`
   const next = nextPaint(z, e)?.paint, on = g.paint === null ? undefined : need(g.paint)
-  const doing = g.paint === null || g.paint === a.paint ? a.text : on?.loved && on.known && !on.ok ? HABITATS[on.kind].how : `Slide over tiles to ${['paint grass', 'paint sand', 'paint snow', 'paint water', 'plant trees', 'place rocks'][g.paint]}`
+  const doing = g.paint === null || g.paint === a.paint ? a.text : on?.loved && on.known && !on.ok ? HABITATS[on.kind].how : `Slide over tiles to ${WORK[g.paint]}`
   const title = `<b class="${nameOf.length > 18 ? 'long' : ''}">${nameOf}</b>`
   // A favorite that is still to be learned leads to Research.
   const says = a.learn && g.paint === null && g.guide.allows('research') ? `<button class="says" data-act="learn:${a.learn}">${title}<small>${a.text}${icon('go')}</small></button>` : `<p>${title}<small>${doing}</small></p>`
@@ -175,17 +198,17 @@ function exhibit(g: Game): string {
   // The first invitation is pointed out. After that, it is up to the player.
   const first = a.fix === 'friends' && !z.exhibits.some((x) => x.friend)
   return `<div class="ctx who">${faceIcon(i.face)}${says}<button class="visit draws ${i.guests < i.best ? 'less' : ''}" data-act="sheet:why" aria-label="Why ${i.guests} guests?">${icon('guest')}<b>${i.guests}</b><small>${i.guests < i.best ? `could be ${i.best}` : 'guests a day'}</small>${icon('info', 'why')}</button></div>
-  <div class="row paints">${TERRAINS.map(paint).join('')}</div>
+  <div class="row paints">${TERRAINS.filter(need).map(paint).join('')}</div>
   <div class="row acts">${families.map((f, k) => slot(f, i.families[k])).join('')}${canInvite ? `<button class="act ${first ? 'hint' : i.face === 'green' ? '' : 'off'}" data-act="invite">${icon('friends')}<span>Friends</span>${a.fix === 'friends' ? '<em class="plain">+</em>' : ''}</button>` : ''}
     <button class="act ${a.fix === 'toy' && !z.exhibits.some((x) => x.toy) ? 'hint' : ''}" data-act="sheet:family">${icon(hasNest(z, e.id) ? 'nest' : 'heart')}<span>Family</span><em class="plain">${everyone(e).length}</em></button>
-    <button class="act ${a.fix === 'room' ? 'hint' : ''}" data-act="reshape">${icon('fence')}<span>${small ? 'Fence' : 'Edit fence'}</span></button>
+    <button class="act ${a.fix === 'room' ? 'hint' : ''}" data-act="reshape">${icon('fence')}<span>${small ? 'Fence' : 'Edit fence'}</span><em class="plain" aria-label="${e.tiles.length} tiles">${e.tiles.length}</em></button>
     <button class="act ${a.fix === 'path' ? 'hint' : ''}" data-act="watch">${icon('path')}<span>Path</span>${i.draw ? count(i.spots, i.spotsWanted) : ''}</button></div>`
 }
 
 /** The big button on the right always finishes what you are doing. */
 function finish(g: Game): string {
   if (g.running) return `<button class="open ${g.shot && g.shot.step !== 'ready' ? 'off' : ''}" data-act="open">${icon('skip')}<span>Skip</span></button>`
-  if (g.mode === 'idle') {
+  if (g.mode === 'idle' && g.paint === null) {
     const last = g.z.phase === 'build' && g.z.day === BAL.daysPerSeason
     return `<button class="open ${g.guide.allows('open') ? '' : 'off'}" data-act="open">${icon('gate')}<span>${last ? 'Final day' : 'Open gates'}</span></button>`
   }
@@ -214,7 +237,7 @@ export function dock(g: Game): string {
 export function coach(g: Game): string {
   const c = g.guide.cue()
   if (c) return `<div class="say">${`<img src="${thumb('penguin')}" alt="">`}<p>${esc(c.text)}</p>${c.next ? `<button class="next" data-act="coach">${c.next}</button>` : ''}${g.guide.on ? `<button class="quit" data-act="quitGuide" aria-label="Skip the guide">${icon('close')}</button>` : ''}</div>`
-  if (g.running || g.sheet || g.mode !== 'idle' || g.guide.on || g.z.phase === 'finale') return ''
+  if (g.running || g.sheet || g.mode !== 'idle' || g.paint !== null || g.guide.on || g.z.phase === 'finale') return ''
   const todo = g.attention()
   if (!todo.length) {
     const land = g.cutOff(), z = g.z, { guests, plazas } = g.d, note = (act: string, ic: string, text: string, gain = '') => `<button class="alert" data-act="${act}">${icon(ic)}<span>${text}</span>${gain}${icon('go')}</button>`

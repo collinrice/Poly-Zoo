@@ -15,6 +15,8 @@ for (const seed of [first]) {
     same = key === last ? same + 1 : 0; last = key
     if (same > 3 || n > 90) throw new Error(`stuck at step ${c.step}: ${key}`)
     if (pics && c.step !== far) { far = c.step; await t.shot(`guide-${size}-${String(far).padStart(2, '0')}`) }
+    // The way out of the guide stays clear of the drawer's handle.
+    if (await p.evaluate(() => { const q = document.querySelector('.say .quit')?.getBoundingClientRect(), h = document.querySelector('#side.show .tab')?.getBoundingClientRect(); return q && h && q.left < h.right && h.left < q.right && q.top < h.bottom && h.top < q.bottom })) throw new Error(`step ${c.step}: the handle covers the way out`)
     if (c.next) { await t.act('coach'); continue }
     if (c.tap) {
       // The hand must point at a button that is on screen and big enough.

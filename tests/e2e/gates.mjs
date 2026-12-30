@@ -6,7 +6,7 @@ let t = await phone(process.argv[2], size), { p, act } = t
 const ready = async (z, quiet = 0) => { await t.open(z); await p.evaluate((q) => { game.sheet = null; game.occasion = q ? Object.getPrototypeOf(game).occasion : () => null; game.quiet = q; render() }, quiet); await t.still() }
 const done = () => p.waitForFunction(() => game.sheet === 'day' && !game.running, null, { timeout: 25000 })
 const view = () => p.evaluate(() => { const s = game.stage; return { x: s.x, z: s.z, zoom: s.zoom } })
-await t.begin(); await p.evaluate(() => { game.guide.finish(); profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great'] })
+await t.begin(); await p.evaluate(() => { game.guide.finish(); profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great', 'landscape'] })
 
 // Coarse pictures without shadows, so that a busy computer keeps up with the clock. The camera moves the same.
 const rough = (on) => p.evaluate((o) => { const s = game.stage; s.renderer.shadowMap.enabled = !o; s.scene.traverse((m) => { if (m.material) m.material.needsUpdate = true }); s.resize(); if (o) { s.renderer.setPixelRatio(0.25); s.renderer.setSize(s.w, s.h, false) } }, on)

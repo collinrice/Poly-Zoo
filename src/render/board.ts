@@ -8,15 +8,17 @@ import { CELLS, GATE, GW, N4, PLOT, SLOTS, xOf, yOf } from '../sim/grid.ts'
 import type { Exhibit, Terrain, Zoo } from '../sim/types.ts'
 import { reducedMotion } from './stage.ts'
 import { MOVES } from './animals.ts'
-import { DOORWAY, POSTER, beachGeometry, denGeometry, domeGeometry, doorGeometry, easelGeometry, eggGeometry, fallsGeometry, gateGeometry, glowGeometry, iceGeometry, lanternGeometry, lookoutGeometry, nestGeometry, plazaGeometry, plinthGeometry, postGeometry, railGeometry, reedsGeometry, stoneColor, stoneOf, ribGeometry, rockGeometry, slideGeometry, treeGeometry, tuftGeometry, underGeometry, vaultGeometry } from './scenery.ts'
+import { DOORWAY, POSTER, beachGeometry, denGeometry, domeGeometry, doorGeometry, easelGeometry, eggGeometry, fallsGeometry, gateGeometry, glowGeometry, iceGeometry, lanternGeometry, lookoutGeometry, nestGeometry, paverGeometry, plazaGeometry, plinthGeometry, postGeometry, railGeometry, reedsGeometry, stoneColor, stoneOf, ribGeometry, rockGeometry, slideGeometry, treeGeometry, tuftGeometry, underGeometry, vaultGeometry } from './scenery.ts'
 
 export const FACE_COLOR = { green: 0x7ddc4a, yellow: 0xffcb2e, red: 0xf0614a, none: 0xfff3d2 } as const
 
-const TOPS: Record<number, [number, number]> = { 0: [0x7fae4e, 0x77a647], 1: [0xe3c583, 0xdcbc77], 2: [0xf1f5f4, 0xe6eeef], 3: [0x3fa3c9, 0x3b9cc3], 4: [0x6a9b43, 0x64943e], 5: [0xa9a48e, 0xa29d87] }
+const TOPS: Record<number, [number, number]> = { 0: [0x7fae4e, 0x77a647], 1: [0xeccb77, 0xe6c36c], 2: [0xf1f5f4, 0xe6eeef], 3: [0x3fa3c9, 0x3b9cc3], 4: [0x6a9b43, 0x64943e], 5: [0xa9a48e, 0xa29d87] }
 const GRASS: Partial<Record<BiomeId, [number, number]>> = { rainforest: [0x5f9c4a, 0x589444], savanna: [0xaeb552, 0xa7ae4b], bamboo: [0x86b066, 0x7ea95e], wetlands: [0x7a9c50, 0x739549], outback: [0xa3a95a, 0x9ca253], arctic: [0xa9c08a, 0xa2b983] }
 /** The same ground once it has turned into its special form. Rock keeps its color. */
 const RICH: Partial<Record<Terrain, [number, number]>> = { 0: [0x5c9147, 0x568a42], 1: [0xf2dca8, 0xedd69f], 2: [0xc3e6f2, 0xbae0ee], 3: [0x2b7fae, 0x2878a6], 4: [0x4d8235, 0x487c31] }
-const SAND: Partial<Record<BiomeId, [number, number]>> = { outback: [0xd98a55, 0xd2824d] }
+/** Paths are paved with brick, so they never look like sand. Those that do not reach the gate are still bare dirt. */
+const PAVE = { joint: 0xa0604e, slab: [0xd39a86, 0xca8f7b], plaza: [0xe6b9a5, 0xdfaf9b], dirt: 0x7d6248, trail: [0x96785a, 0x8e7154], wood: 0x8a5a34, plank: [0xad7644, 0xb67f4c] }
+const SAND: Partial<Record<BiomeId, [number, number]>> = { outback: [0xe59a4c, 0xde9144] }
 
 /** Paved square outside the gate, where guests come and go. */
 export const FORECOURT = { x: xOf(GATE) + 0.5, z: yOf(GATE) + 1.92, d: 1.8 }
@@ -149,6 +151,7 @@ export class Board {
       this.pools[`rock-${k}`] = new Pool(g, rockGeometry(k), this.painted, most, { cast: true, receive: true })
       this.pools[`den-${k}`] = new Pool(g, denGeometry(k), this.painted, most, { cast: true, receive: true })
     }
+    this.pools.paver = new Pool(g, paverGeometry(), this.painted, CELLS, { receive: true })
     this.pools.reeds = new Pool(g, reedsGeometry(), this.painted, CELLS / 2, { cast: true, receive: true })
     this.pools.beach = new Pool(g, beachGeometry(), this.painted, CELLS / 2, { receive: true })
     this.pools.ice = new Pool(g, iceGeometry(), this.painted, CELLS / 2, { cast: true, receive: true })
@@ -225,9 +228,9 @@ export class Board {
     const wide = 0.78, lip = (1 - wide) / 2
     const [left, right] = forecourtSides(z), mid = FORECOURT.x + (right - left) / 2
     this.dirt.add(mid, -0.95, FORECOURT.z, 0x9a6b41, 0, left + right, 0.75, FORECOURT.d)
-    this.path.add(mid, -0.2, FORECOURT.z, 0xd9bd8c, 0, left + right, 0.2, FORECOURT.d)
+    this.path.add(mid, -0.2, FORECOURT.z, PAVE.slab[1], 0, left + right, 0.2, FORECOURT.d)
     // A lighter walk leads from the edge to the doors.
-    this.path.add(FORECOURT.x, -0.19, FORECOURT.z, 0xecd09a, 0, DOORWAY * 2, 0.2, FORECOURT.d)
+    this.path.add(FORECOURT.x, -0.19, FORECOURT.z, PAVE.plaza[0], 0, DOORWAY * 2, 0.2, FORECOURT.d)
     this.pools.gate.add(FORECOURT.x, 0, GATE_Z)
     // Paving joins up under a plaza. The stands take turns with their corners, so no two in a row look the same.
     const paved = new Set(d.plazas.flatMap((t) => [t, t + 1, t + GW, t + GW + 1]))
@@ -286,7 +289,7 @@ export class Board {
           }
           if (!straight) this.pools.dome.add(x, 0.03, y, 0xd8f4fc, 0, 1, risen, 1)
         }
-        const base = !linked ? 0x9a958a : wet ? 0x8a5a34 : 0xc79a5e, top = !linked ? (odd ? 0xb9b4a8 : 0xb1aca0) : wet ? (odd ? 0xb67f4c : 0xad7644) : odd ? 0xecd09a : 0xe6c88f
+        const base = !linked ? PAVE.dirt : wet ? PAVE.wood : PAVE.joint, top = (!linked ? PAVE.trail : wet ? PAVE.plank : PAVE.slab)[odd]
         if (wet) {
           this.path.add(x, -0.12, y, base, 0, 1, 0.13, 1)
           for (const o of [-0.34, 0, 0.34]) this.path.add(x + o, 0.01, y, top, 0, 0.27, 0.035, 0.96)
@@ -294,7 +297,8 @@ export class Board {
           this.path.add(x, 0, y, base, 0, 1, 0.03, 1)
           // The pale middle joins up with neighboring path tiles.
           const full = paved.has(i)
-          this.path.add(x, 0.025, y, full ? (odd ? 0xf6e0ae : 0xf1d8a2) : top, 0, full ? 1 : wide, 0.03, full ? 1 : wide)
+          if (linked) this.pools.paver.add(x, 0.025, y, full ? PAVE.plaza[odd] : top, 0, full ? 1 : wide, 1, full ? 1 : wide)
+          else this.path.add(x, 0.025, y, top, 0, wide, 0.03, wide)
           if (full) continue
           for (const n of N4[i]) if (z.over[n] === 1) {
             const dx = xOf(n) - xOf(i), dy = yOf(n) - yOf(i)
@@ -305,6 +309,8 @@ export class Board {
       }
       // Whatever stands here needs the ground to itself.
       if (nests.has(i)) continue
+      // The wind draws ripples in dry sand.
+      if (t === 1 && !rich) for (const [k, s] of [[-1, 0.42], [1, 0.3]]) this.path.add(x + (noise(i, 11 + k) - 0.5) * 0.4, lift, y + k * 0.2 + (noise(i, 14 + k) - 0.5) * 0.16, tone[0] - 0x18170f, 0.25, s * grow, 0.014, 0.05)
       // Special ground springs up a little too big, then settles.
       const turn = noise(i, 5) * 6.28, up = grow * (bloom < 1 ? 0.35 + 0.65 * bloom + Math.sin(Math.min(1, Math.max(0, bloom)) * Math.PI) * 0.35 : 1)
       if (rich && t < 3) { this.pools[['reeds', 'beach', 'ice'][t]].add(x, lift, y, 0xffffff, t === 2 ? Math.floor(noise(i, 5) * 4) * (Math.PI / 2) : turn, up); continue }

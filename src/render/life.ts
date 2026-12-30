@@ -371,9 +371,11 @@ export class Life {
     const homes = d.list.filter((e) => e.guests).length, share = Math.min(1, Math.max(0, MAX_GUESTS - homes) / Math.max(1, d.guests - homes)), far = Math.max(1, ...d.list.filter((e) => e.guests).map((e) => way(e.spotTiles[0]).length))
     // A walk takes longer the farther it goes, but nobody has to wait long in a big zoo.
     const time = (steps: number) => (reducedMotion() ? 0.1 : star ? Math.min(steps / 4.4, 1.5 + (2.4 * steps) / far) : Math.min(steps / 6.5, 0.5 + steps / far)), spreadOut = (0.2 + 0.35 * Math.min(1, d.guests / 60)) * (star ? 1.6 : 1)
-    let k = 0
+    let k = 0, owed = 0
     for (const e of d.list) {
-      const n = e.guests ? 1 + Math.floor((e.guests - 1) * share + 1e-6) : 0
+      // What rounding leaves over goes to the next home.
+      const part = e.guests ? (e.guests - 1) * share + owed + 1e-6 : 0, n = e.guests ? 1 + Math.floor(part) : 0
+      if (e.guests) owed = part % 1
       for (let i = 0; i < n && this.guests.length < MAX_GUESTS; i++, k++) {
         const seed = k + z.day * 31, r = (c: number) => noise(seed, 30 + c)
         // Every third visitor is a child, walking beside the grown-up just ahead.

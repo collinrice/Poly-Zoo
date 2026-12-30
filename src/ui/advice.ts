@@ -1,6 +1,6 @@
 /** Says in plain words how an exhibit is doing, what would help most and what that is worth. */
 import { BAL } from '../data/balance.ts'
-import { HABITATS } from '../data/habitats.ts'
+import { HABITATS, VERB } from '../data/habitats.ts'
 import { SPECIES_BY_ID } from '../data/species.ts'
 import { familiesOf, greatSize, kindsOf, knows, linkedPaths, mover, sharedSpace, type ExhibitInfo } from '../sim/derive.ts'
 import { N4 } from '../sim/grid.ts'
@@ -50,10 +50,10 @@ export function advise(e: Exhibit, i: ExhibitInfo, z: Zoo): Advice {
   if (p && n) {
     const soft = i.needs.find((x) => x.loved && x.known && !x.ok && x.kind < 3), gain = then()
     // Water that only makes room for reeds, a beach or ice.
-    if (n.ok && soft) return { text: `Add water, so ${HABITATS[soft.kind].name.toLowerCase()} can grow`, short: `need water for ${HABITATS[soft.kind].a}`, fix: 'paint', paint: p.paint, gain }
-    if (n.loved && n.known) return { text: `${['Paint', 'Paint', 'Paint', 'Paint', 'Plant', 'Put'][n.kind]} ${n.want} ${TERRAIN_NAMES[n.kind]}${n.kind > 3 ? 's' : ''} ${n.kind < 3 ? 'beside water' : 'together'}`, short: `need ${n.have ? HABITATS[n.kind].more : HABITATS[n.kind].a}`, fix: 'paint', paint: p.paint, gain }
+    if (n.ok && soft) return { text: `Dig water, so ${HABITATS[soft.kind].name.toLowerCase()} can grow`, short: `need water for ${HABITATS[soft.kind].a}`, fix: 'paint', paint: p.paint, gain }
+    if (n.loved && n.known) return { text: `${VERB[n.kind]} ${n.want} ${TERRAIN_NAMES[n.kind]}${n.kind > 3 ? 's' : ''} ${n.kind < 3 ? 'beside water' : 'together'}`, short: `need ${n.have ? HABITATS[n.kind].more : HABITATS[n.kind].a}`, fix: 'paint', paint: p.paint, gain }
     const k = n.want - n.have, name = TERRAIN_NAMES[n.kind], many = k > 1 && n.kind > 3 ? `${name}s` : name
-    return { text: `Paint ${k} more ${many}`, short: `need ${k === 1 && n.kind > 3 ? `a ${name}` : `more ${n.kind > 3 ? `${name}s` : name}`}`, fix: 'paint', paint: p.paint, gain }
+    return { text: `${VERB[n.kind]} ${k} more ${many}`, short: `need ${k === 1 && n.kind > 3 ? `a ${name}` : `more ${n.kind > 3 ? `${name}s` : name}`}`, fix: 'paint', paint: p.paint, gain }
   }
   const wish = i.needs.find((x) => x.loved && !x.known)
   if (wish) return { text: `They would love ${HABITATS[wish.kind].a}`, short: `would love ${HABITATS[wish.kind].a}`, fix: 'learn', learn: HABITATS[wish.kind].id, gain: then(wish.kind) }

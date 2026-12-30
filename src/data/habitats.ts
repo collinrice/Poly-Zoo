@@ -16,11 +16,15 @@ export interface Habitat {
 }
 /** In the order of the paints they grow from. */
 export const HABITATS: Habitat[] = [
-  { id: 'reeds', paint: 0, name: 'Reeds', a: 'reeds', more: 'more reeds', how: 'Paint grass beside water' },
-  { id: 'beach', paint: 1, name: 'Beach', a: 'a beach', more: 'more beach', how: 'Paint sand beside water' },
-  { id: 'ice', paint: 2, name: 'Ice', a: 'ice', more: 'more ice', how: 'Paint snow beside water' },
-  { id: 'deep', paint: 3, name: 'Deep', a: 'deep water', more: 'more deep water', how: 'Put water together, 3 or more' },
+  { id: 'reeds', paint: 0, name: 'Reeds', a: 'reeds', more: 'more reeds', how: 'Sow grass beside water' },
+  { id: 'beach', paint: 1, name: 'Beach', a: 'a beach', more: 'more beach', how: 'Spread sand beside water' },
+  { id: 'ice', paint: 2, name: 'Ice', a: 'ice', more: 'more ice', how: 'Spread snow beside water' },
+  { id: 'deep', paint: 3, name: 'Deep', a: 'deep water', more: 'more deep water', how: 'Dig water together, 3 or more' },
   { id: 'forest', paint: 4, name: 'Forest', a: 'a forest', more: 'more forest', how: 'Plant trees together, 3 or more' },
-  { id: 'den', paint: 5, name: 'Den', a: 'a den', more: 'a bigger den', how: 'Put rocks together, 3 or more' },
+  { id: 'den', paint: 5, name: 'Den', a: 'a den', more: 'a bigger den', how: 'Place rocks together, 3 or more' },
 ]
 export const HABITAT_BY_ID: Record<string, Habitat> = Object.fromEntries(HABITATS.map((h) => [h.id, h]))
+
+/** What landscaping is called for each kind of ground: the verb alone, and what you do while you slide. */
+export const VERB = ['Sow', 'Spread', 'Spread', 'Dig', 'Plant', 'Place']
+export const WORK = ['sow grass', 'spread sand', 'spread snow', 'dig water', 'plant trees', 'place rocks']

@@ -34,7 +34,21 @@ export class Overlay {
     this.grip.className = 'grip'; this.grip.innerHTML = icon('stretch'); this.grip.hidden = true
     this.hand.className = 'hand'; this.hand.innerHTML = icon('hand'); this.hand.hidden = true
     this.lens.className = 'lens'; this.lens.innerHTML = `<span>${icon('camera')}</span>`; this.lens.hidden = true
-    root.append(this.grip, this.lens); root.after(this.hand)
+    this.size.className = 'size-tag'; this.size.hidden = true
+    root.append(this.grip, this.lens, this.size); root.after(this.hand)
+  }
+  /** Says how many tiles an outline covers, above its far corner where no thumb hides it. */
+  private size = document.createElement('div')
+  private sizeAt: [number, number] | null = null
+  /** The size stands in for the tag of the home whose fence is being changed. */
+  setSize(tiles: number[], bad: boolean, own = 0) {
+    for (const [id, b] of this.badges) b.el.hidden = id === own
+    this.size.hidden = !tiles.length
+    this.sizeAt = tiles.length ? tiles.reduce<[number, number]>((a, t) => (xOf(t) + yOf(t) < a[0] + a[1] ? [xOf(t), yOf(t)] : a), [99, 99]) : null
+    const html = tiles.length ? `${icon('space')}<b>${tiles.length}</b> ${tiles.length === 1 ? 'tile' : 'tiles'}` : ''
+    if (this.size.innerHTML !== html) this.size.innerHTML = html
+    this.size.classList.toggle('bad', bad)
+    this.place()
   }
   private lens = document.createElement('div')
   private lensAt: Anchor | null = null
@@ -103,6 +117,7 @@ export class Overlay {
   place() {
     const grip = this.gripPoint()
     if (grip) this.grip.style.transform = `translate(${grip[0].toFixed(1)}px,${grip[1].toFixed(1)}px)`
+    if (this.sizeAt) { const [x, y] = this.stage.screen(this.sizeAt[0], 0, this.sizeAt[1]); this.size.style.transform = `translate(${x.toFixed(1)}px,${Math.max(this.stage.top + 24, y - 22).toFixed(1)}px) translate(-50%,-50%)` }
     const lens = this.cameraPoint()
     if (lens) { this.lens.style.transform = `translate(${lens[0].toFixed(1)}px,${lens[1].toFixed(1)}px)`; this.onMove() }
     this.moveHand(performance.now())

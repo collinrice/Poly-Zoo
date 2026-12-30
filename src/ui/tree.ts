@@ -14,7 +14,7 @@ import { icon } from './icons.ts'
 
 type Point = [number, number]
 const ANGLE: Record<ArmId, number> = { habitat: -90, family: 150, paths: 30 }
-const ARM: Record<ArmId, [string, string]> = { habitat: ['brush', 'Paint'], family: ['heart', 'Family'], paths: ['path', 'Paths'] }
+const ARM: Record<ArmId, [string, string]> = { habitat: ['shovel', 'Landscape'], family: ['heart', 'Family'], paths: ['path', 'Paths'] }
 /** Where the big names stand once the whole map is in view. */
 const OUT: Record<ArmId, [number, number]> = { habitat: [-90, 490], family: [133, 640], paths: [48, 490] }
 /** How far each step lies from the hub, and how far its choices fan out. The map is squeezed sideways to suit a tall phone. */

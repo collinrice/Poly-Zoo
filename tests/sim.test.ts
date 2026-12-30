@@ -5,7 +5,7 @@ import { HABITATS } from '../src/data/habitats.ts'
 import { RESEARCH } from '../src/data/research.ts'
 import { PAIRS, friendsOf } from '../src/data/friends.ts'
 import { SPECIES, SPECIES_BY_ID } from '../src/data/species.ts'
-import { derive, everyone, hasRoom, isSpecial, kindsOf, needsOf, plazasWanted, sharedSpace, wayOf } from '../src/sim/derive.ts'
+import { derive, everyone, hasRoom, isSpecial, kindsOf, needsOf, nextFit, plazasWanted, sharedSpace, wayOf } from '../src/sim/derive.ts'
 import { GATE, GW, at, slotTiles } from '../src/sim/grid.ts'
 import { mainPart } from '../src/sim/plan.ts'
 import { lanternCost, lanternGuests, newZoo, priceOf, reduce, researchCost, starsFor, starTargets } from '../src/sim/reduce.ts'
@@ -61,6 +61,20 @@ describe('fencing', () => {
   })
 })
 
+describe('landscaping', () => {
+  it('works on any land, inside a fence or not, for a coin a tile', () => {
+    const z = flat(), out = [at(46, 25), at(46, 26)], r = run(z, { type: 'paint', tiles: [...out, -1, 0], terrain: 3 })
+    expect(out.map((t) => r.ground[t])).toEqual([3, 3]); expect(r.coins).toBe(z.coins - 2 * BAL.tileCost); expect(r.ground[0]).toBe(z.ground[0])
+    expect(why(r, { type: 'paint', tiles: out, terrain: 3 })).toMatch(/Nothing/)
+  })
+  it('leaves paths alone, and water outside a fence still makes a shore', () => {
+    const z = zebras(), lane = z.over.findIndex((o) => o === 1)
+    expect(why(z, { type: 'paint', tiles: [lane], terrain: 3 })).toMatch(/path/)
+    const beside = PEN[2] + 1, wet = run(z, { type: 'paint', tiles: [beside], terrain: 3 })
+    expect(z.owner[beside]).toBe(0); expect(isSpecial({ ...wet, research: ['reeds'] }, PEN[2])).toBe(true); expect(isSpecial({ ...z, research: ['reeds'] }, PEN[2])).toBe(false)
+  })
+})
+
 describe('homes', () => {
   it('goes green when the ground is right, and nothing else matters', () => {
     expect(info(zebras()).face).toBe('green')
@@ -78,6 +92,15 @@ describe('homes', () => {
     const wet = run(pen, { type: 'paint', tiles: tiles.slice(0, 3), terrain: 3 })
     expect(face(wet)).toEqual(['yellow', 3, false])
     expect(face({ ...wet, research: ['reeds'] })).toEqual(['green', 5, true])
+  })
+  it('says how many more tiles the next animal takes', () => {
+    const z = zebras(), e = z.exhibits[0], size = (n: number) => nextFit({ ...e, tiles: Array.from({ length: n }, (_, i) => i) })
+    for (let n = 1; n < 40; n++) {
+      const up = size(n)!, holds = (k: number) => Math.floor(k / SPECIES_BY_ID.zebra.space)
+      expect(up.species).toBe('zebra'); expect(up.more).toBeGreaterThan(0)
+      expect(holds(n + up.more)).toBe(holds(n) + 1); expect(holds(n + up.more - 1)).toBe(holds(n))
+    }
+    expect(nextFit({ ...e, species: null, animals: [] })).toBeUndefined()
   })
   it('keeps kinds apart that are no friends', () => {
     const z = zebras()

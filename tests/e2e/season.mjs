@@ -38,7 +38,7 @@ check((await t.z()).exhibits[0].animals.length === 2, 'one tap welcomes the whol
 // The glowing button, then the glowing tiles, until nothing glows.
 for (let n = 0; n < 5 && await p.locator('#dock .paint.hint').count(); n++) {
   await p.locator('#dock .paint.hint').tap(); const lit = await p.evaluate(() => game.wanted(game.paint)); await t.stroke(lit); await t.wait(80)
-  if (await p.evaluate(() => game.paint !== null)) await act(`paint:${await p.evaluate(() => game.paint)}`)
+  if (await p.evaluate(() => game.paint !== null)) await act('cancel')
 }
 check((await p.evaluate(() => game.d.list[0].face)) === 'green', 'painting turns the face green')
 

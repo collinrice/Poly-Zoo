@@ -18,7 +18,7 @@ export interface ResearchNode {
 }
 
 /**
- * Three arms, one for each thing you do: paint, look after families and lay paths. Each makes a button you already use do more.
+ * Three arms, one for each thing you do: landscape, look after families and lay paths. Each makes a button you already use do more.
  * The first upgrade of an arm opens the others.
  */
 export const RESEARCH: ResearchNode[] = [

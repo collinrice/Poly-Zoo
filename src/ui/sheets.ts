@@ -195,7 +195,7 @@ export const isInstalled = () => matchMedia('(display-mode: standalone)').matche
 export const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 function title(): string {
   return `<div class="logo"><span>${GAME_NAME}</span></div><div class="friends">${['flamingo', 'zebra', 'dolphin', 'otter'].map((s, i) => `<img src="${thumb(s)}" style="animation-delay:${i * 0.12}s" alt="">`).join('')}</div>
-    <p class="lead mid">${startedOver ? 'Your zoo just got bigger! There are new habitats to paint and learn, so everyone starts a fresh zoo. Your album and records are safe.' : 'Build happy homes. Meet the babies. Open the gates.'}</p><button class="big go full" data-act="begin">${icon('gate')}<span>Start your zoo</span></button>`
+    <p class="lead mid">${startedOver ? 'Your zoo just got bigger! There are new habitats to grow and learn, so everyone starts a fresh zoo. Your album and records are safe.' : 'Build happy homes. Meet the babies. Open the gates.'}</p><button class="big go full" data-act="begin">${icon('gate')}<span>Start your zoo</span></button>`
 }
 function install(): string {
   return `${head('Put it on your Home Screen')}<p class="lead mid">Do this before you start. The installed game keeps its own save, plays full screen and works offline.</p>

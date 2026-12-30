@@ -12,7 +12,7 @@ const says = (text) => p.waitForFunction((x) => document.querySelector('#toast')
 const count = (kind) => p.evaluate((k) => game.board.pools[k].n, kind)
 zoo.morning = zoo.today = null; zoo.wish = null; zoo.coins = 5000; zoo.research = ['reeds', 'deep', 'forest', 'den', 'beach', 'ice']; zoo.nests = []; zoo.lanterns = false
 // One path tile is over water, so boardwalks have somewhere to grow.
-await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great'] })
+await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great', 'landscape'] })
 zoo.exhibits = zoo.exhibits.slice(0, 5); zoo.owner = zoo.owner.map((o) => (zoo.exhibits.some((e) => e.id === o) ? o : 0)); await t.open(zoo)
 const wet = await p.evaluate(() => [...game.d.linked].find((x) => x % 48 < 47 && game.z.over[x] && !(x === 1721))); await p.evaluate((x) => { const z = structuredClone(game.z); z.ground[x] = 3; game.z = z; game.refresh() }, wet)
 

@@ -5,7 +5,7 @@ const size = process.argv[3] ?? 'iphone', t = await phone(process.argv[2], size)
 const text = (sel) => p.locator(sel).first().textContent(), one = () => p.evaluate(() => { const e = game.z.exhibits.find((x) => x.id === home), i = game.d.byId[home]; return { host: e.species, friend: e.friend?.species ?? null, n: [e.animals.length, e.friend?.animals.length ?? 0], face: i.face, guests: i.guests, draw: i.draw, best: i.best, faces: i.families.map((f) => f.face) } })
 zoo.morning = zoo.today = null; zoo.wish = null; zoo.coins = 5000; zoo.lanterns = false; zoo.research = ['reeds', 'deep', 'forest', 'den', 'beach', 'ice', 'nest']
 for (const e of zoo.exhibits) delete e.friend
-await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great'] }); await t.open(zoo)
+await t.begin(); await p.evaluate(() => { profile().tips = ['trait', 'baby', 'land', 'full', 'again', 'shape', 'why', 'love', 'share', 'friends', 'poster', 'toys', 'great', 'landscape'] }); await t.open(zoo)
 
 // Zebras in 18 tiles of their own ground, with a trail along the fence. Giraffes, emus and lions are their friends.
 await p.evaluate(() => {
