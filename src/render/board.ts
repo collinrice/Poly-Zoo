@@ -32,6 +32,8 @@ const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3
 const UP = new THREE.Vector3(0, 1, 0)
 /** How far neighboring pieces of path overlap, so that nothing dark shines through between them. */
 const HAIR = 0.012
+/** How far inside its own land a fence stands. */
+const INSET = 0.075
 /** How long one tile takes to turn into its special form. */
 const GROW = 480
 /** Stable pseudo-random value per tile. */
@@ -109,7 +111,7 @@ export class Board {
   dusk = 0
   private hung = false
   private flew = 0
-  private dirt: Pool; private tops: Pool; private water: Pool; private path: Pool; private dash: Pool; private hint: Pool; private frame: Pool; private glint: Pool; private tuft: Pool; private ghost: Pool; private door: Pool
+  private dirt: Pool; private tops: Pool; private water: Pool; private path: Pool; private wood: Pool; private rail: Pool; private hint: Pool; private frame: Pool; private glint: Pool; private tuft: Pool; private ghost: Pool; private door: Pool
   /** The picture on this season's poster, beside the gate. */
   private paper: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   /** Where water runs down in front of a waterfall, and the way it faces. */
@@ -136,7 +138,8 @@ export class Board {
     this.tops = new Pool(g, cube, this.flat, CELLS, { receive: true })
     this.water = new Pool(g, cube, this.flat, CELLS, { receive: true })
     this.path = new Pool(g, cube, this.flat, CELLS * 3, { receive: true, cast: false })
-    this.dash = new Pool(g, cube, this.bright, 3000)
+    this.wood = new Pool(g, cube, this.flat, 9000, { cast: true })
+    this.rail = new Pool(g, cube, this.bright, 3000)
     this.hint = new Pool(g, cube, this.glass, CELLS)
     this.frame = new Pool(g, cube, this.bright, 240)
     this.ghost = new Pool(g, cube, this.bright, 120)
@@ -192,8 +195,8 @@ export class Board {
   }
 
   setHints(h: Hint[]) { this.hints = h; this.drawHints() }
-  /** Takes the dashed lines out of view, which are for the player and not part of the zoo. */
-  candid(on: boolean) { this.dash.mesh.visible = !on && this.dash.n > 0; this.ghost.mesh.visible = !on && this.ghost.n > 0 }
+  /** Takes the outline of land for sale out of view, which is for the player and not part of the zoo. */
+  candid(on: boolean) { this.ghost.mesh.visible = !on && this.ghost.n > 0 }
   setSelected(id: number) { if (id !== this.selected) { this.selected = id; this.drawFences() } }
   showGhostPlot(slot: number) { this.ghostSlot = slot; this.drawGhost() }
   drop(tiles: number[], now: number) { tiles.forEach((t, i) => this.drops.set(t, now + i * 25)) }
@@ -342,30 +345,45 @@ export class Board {
     this.lantern.end(); this.glow.end()
   }
 
-  private edges(tiles: Set<number>, f: (x: number, z: number, alongX: boolean) => void) {
-    // A fence opens where a tunnel goes through.
-    const over = this.zoo?.over ?? [], open = (t: number, n: number) => over[t] === 1 && over[n] === 1
-    for (const t of tiles) {
-      const x = xOf(t), y = yOf(t)
-      if ((!tiles.has(t - 1) || x === 0) && !open(t, t - 1)) f(x, y + 0.5, false)
-      if ((!tiles.has(t + 1) || x === GW - 1) && !open(t, t + 1)) f(x + 1, y + 0.5, false)
-      if (!tiles.has(t - GW) && !open(t, t - GW)) f(x + 0.5, y, true)
-      if (!tiles.has(t + GW) && !open(t, t + GW)) f(x + 0.5, y + 1, true)
+  /**
+   * A wooden fence along the inside of a home, with a top rail in the color of the face. Homes that touch each have their own.
+   * `bold` makes it bigger, for the home that is open and for an outline that is still being drawn.
+   */
+  private fence(tiles: Set<number>, color: number, bold: boolean) {
+    const wood = this.wood
+    const over = this.zoo?.over ?? [], has = (x: number, y: number) => x >= 0 && x < GW && tiles.has(y * GW + x), posts = new Map<string, [number, number]>()
+    const high = bold ? 0.4 : 0.33, thick = (bold ? 0.15 : 0.11) + (this.far ? 0.06 : 0), stout = bold ? 0.13 : 0.1
+    const post = (x: number, z: number) => posts.set(`${x.toFixed(2)},${z.toFixed(2)}`, [x, z])
+    for (const t of tiles) for (const [nx, ny] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = xOf(t), y = yOf(t), n = t + nx + ny * GW
+      // A fence opens where a tunnel goes through.
+      if (has(x + nx, y + ny) || (over[t] === 1 && over[n] === 1)) continue
+      // Each end stops short at a corner that points out, and runs on into one that points in, so that rails always meet at a post.
+      const [ax, ay] = [Math.abs(ny), Math.abs(nx)], reach = (s: number) => 0.5 + (!has(x + ax * s, y + ay * s) ? -INSET : has(x + ax * s + nx, y + ay * s + ny) ? INSET : 0)
+      const a = reach(-1), b = reach(1), cx = x + 0.5 + nx * (0.5 - INSET), cz = y + 0.5 + ny * (0.5 - INSET), mid = (b - a) / 2, long = a + b
+      post(cx - ax * a, cz - ay * a); post(cx + ax * b, cz + ay * b)
+      // The sides of the top rail take light and shade, and its top is as bright as the tag.
+      wood.add(cx + ax * mid, high - 0.1, cz + ay * mid, color, 0, ax ? long : thick, 0.1, ay ? long : thick)
+      this.rail.add(cx + ax * mid, high, cz + ay * mid, color, 0, ax ? long : thick, 0.012, ay ? long : thick)
+      wood.add(cx + ax * mid, high - 0.23, cz + ay * mid, 0x9a6b41, 0, ax ? long : 0.045, 0.055, ay ? long : 0.045)
     }
+    // Posts reach down into water.
+    for (const [x, z] of posts.values()) { wood.add(x, -0.22, z, 0x8a5a34, 0, stout, high + 0.26, stout); wood.add(x, high + 0.04, z, 0xf6e2b4, 0, stout + 0.03, 0.035, stout + 0.03) }
   }
-  private dashes(p: Pool, tiles: Set<number>, color: number, h: number, w: number, y = 0.02) {
-    this.edges(tiles, (x, z, along) => {
-      for (const o of [-0.25, 0.25]) p.add(x + (along ? o : 0), y, z + (along ? 0 : o), color, 0, along ? 0.3 : w, h, along ? w : 0.3)
-    })
-  }
+  /** From far away, the rails are drawn thicker so that they stay easy to see. */
+  private far = false
+  distance(zoom: number) { const far = zoom < 26; if (far !== this.far) { this.far = far; this.drawFences() } }
+  /** The outline of a home that is being drawn, which stands in for its fence. */
+  private plan: { tiles: Set<number>; color: number } | null = null
   private drawFences() {
     if (!this.zoo) return
-    this.dash.start()
+    this.wood.start(); this.rail.start()
     for (const e of this.zoo.exhibits) {
       const on = e.id === this.selected
-      this.dashes(this.dash, new Set(e.tiles), FACE_COLOR[this.d!.byId[e.id]?.face ?? 'none'], on ? 0.2 : 0.15, on ? 0.12 : 0.085)
+      if (!on || !this.plan) this.fence(new Set(e.tiles), FACE_COLOR[this.d!.byId[e.id]?.face ?? 'none'], on)
     }
-    this.dash.end()
+    if (this.plan) this.fence(this.plan.tiles, this.plan.color, true)
+    this.wood.end(); this.rail.end()
   }
   private drawHints() {
     this.hint.start(); this.frame.start()
@@ -376,14 +394,8 @@ export class Board {
     }
     this.hint.end(); this.frame.end()
   }
-  /** Outline of a tile set that is still being drawn. */
-  outline(tiles: Set<number>, color: number) {
-    this.drawFences()
-    if (!tiles.size) return
-    this.dash.n = this.dash.mesh.count
-    this.dashes(this.dash, tiles, color, 0.2, 0.12)
-    this.dash.end()
-  }
+  /** Outline of a tile set that is still being drawn, or nothing. */
+  outline(tiles: Set<number> | null, color = 0) { if (!tiles && !this.plan) return; this.plan = tiles?.size ? { tiles, color } : null; this.drawFences() }
   private drawGhost() {
     this.ghost.start()
     const at = this.ghostSlot

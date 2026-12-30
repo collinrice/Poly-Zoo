@@ -88,7 +88,7 @@ Nostalgia in the colors, modern in the shapes.
 - True 3D, flat-shaded, low-poly, fixed isometric camera, one warm light, soft shadows.
 - Grassy greens, wooden brown panels, cream paper, the rounded Fredoka typeface. Water, faces, coins and babies are the only very bright things.
 - Every kind of ground is told apart at a glance. Paths are one **smooth, seamless** pale walkway with a slim darker edge; plazas are a shade lighter; sand is yellow with ripples.
-- Fences are dashed lines in the color of the face. Faces differ in shape as well as color.
+- Fences are wood: a post at every tile, and a top rail painted in the color of the face, as bright as the tag. From far away the rail gets thicker. Homes that touch each keep their own fence. Faces differ in shape as well as color.
 - Whole numbers pop up over what earned them, and never overlap.
 - Things built on the map are **small**. A plaza is three tiny stands, each about as tall as a guest, not a building.
 - Motion explains: bouncing babies, habitats that bloom outward from the gate, guests who cheer. No audio.

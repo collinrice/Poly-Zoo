@@ -7,6 +7,7 @@ Each of these came from people playing on a real phone, in December 2026.
 
 | Change | Why |
 |---|---|
+| **Wooden fences** (Dec 30) | Dashed lines read well but looked like a drawing app. A painted rail reads just as fast. Two posts a tile were tried and made a full zoo too busy |
 | **Regulars** (Dec 30): named guests who bring a story and nothing else | In season 1, the second story of the report was filler on 7 or 8 of 10 days. They are kept out of the rules, so nobody has to please them |
 | **Slim dock** (Dec 30): one row of tools in place of two, needs moved to a tab on its edge, about a quarter lower | The bar took nearly a third of the screen. The needs row had also become a second copy of the Landscape drawer |
 | **Smooth paths** (Dec 30) | Brick slabs and stone slabs were both tried. Any pattern that starts over on each tile looks wrong where tiles meet |
@@ -55,4 +56,4 @@ Discussed and liked, not built:
 - A second currency, or more buttons on the main screen.
 - Families whose needs grow with every few animals: a chore with 30 homes.
 - Double-tap-and-slide zoom: pinch is enough.
-- Being a copy of another strategy game. The dashed borders, bold colors and number popups are borrowed for how fast they read, not for the genre.
+- Being a copy of another strategy game. The bold borders and number popups are borrowed for how fast they read, not for the genre.

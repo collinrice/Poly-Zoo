@@ -25,7 +25,7 @@ The one controller. It holds what is not saved: the mode (`idle`, `fence`, `path
 
 ## The picture: `src/render`
 - `stage.ts`: renderer, camera and frame loop, which slows down when nothing moves. `drive` lets the film steer the camera.
-- `board.ts`: ground, paths, fences and scenery in instanced pools, so a full zoo stays cheap.
+- `board.ts`: ground, paths, fences and scenery in instanced pools, so a full zoo stays cheap. `fence` draws both finished fences and the outline of one that is being changed.
 - `life.ts`, `people.ts`, `animals.ts`: everything that moves. At most 90 guests are drawn, shared out so that every open home gets one.
 - `film.ts`: camera work of a day. `scenery.ts`, `geo.ts`: models built from code. `thumbs.ts`: renders each model once into a picture for cards and tags.
 

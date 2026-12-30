@@ -97,7 +97,7 @@ export class Game {
     this.stage.frame = (dt, now) => { this.shine(dt); this.board.tick(now); this.life.tick(dt, now) }
     let near = false
     let filming = false
-    this.stage.moved = () => { this.over.place(); const close = !!this.film?.close; if (close !== filming) document.body.classList.toggle('film', (filming = close)); if (near !== this.zoomedIn) { near = this.zoomedIn; this.onChange() } }
+    this.stage.moved = () => { this.over.place(); this.board.distance(this.stage.zoom); const close = !!this.film?.close; if (close !== filming) document.body.classList.toggle('film', (filming = close)); if (near !== this.zoomedIn) { near = this.zoomedIn; this.onChange() } }
     attachGestures(canvas, {
       drawing: (x, y) => this.drawsAt(x, y), tap: (x, y) => this.tap(x, y),
       drawStart: (x, y) => this.drawStart(x, y), draw: (x, y) => this.draw(x, y), drawEnd: () => this.drawEnd(), drawCancel: () => this.drawCancel(),
@@ -166,7 +166,7 @@ export class Game {
     if (this.mode === 'exhibit') h.push({ tiles: this.guide.glow().filter((t) => !lit.has(t)), color: 0xffd21f, frame: true })
     this.board.setSelected(this.mode === 'exhibit' || this.reshaping ? this.ex : 0)
     this.board.setHints(h)
-    if (this.mode === 'fence') this.board.outline(this.outline, problem ? 0xf0533f : 0xffd84f)
+    this.board.outline(this.mode === 'fence' ? this.outline : null, problem ? 0xf0533f : 0xffd84f)
     const b = this.mode === 'fence' && this.pen === 'move' && this.outline.size ? boxOf(this.outline) : null
     this.over.setGrip(b ? [b.x1 + 1, b.y1 + 1] : null)
     this.over.setSize(this.mode === 'fence' ? [...this.outline] : [], !!problem, this.mode === 'fence' && this.reshaping ? this.ex : 0)
