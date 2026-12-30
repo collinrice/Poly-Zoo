@@ -30,7 +30,12 @@ export async function phone(url, size = 'iphone', extra = {}) {
     shot: (n) => p.screenshot({ path: `${SHOTS}${n}.png` }),
     async open(zoo) { await p.evaluate((z) => game.open(z, 0), zoo); await t.still() },
     /** Opens the gates, skips ahead and turns the page to the next morning. */
-    async day() { await t.act('open'); await p.waitForTimeout(60); await t.act('open'); await t.morning() },
+    async day() {
+      await t.act('open'); await p.waitForTimeout(60)
+      // On a busy computer the day can be over before the tap that skips it gets through. That is fine, as long as it is over.
+      await t.act('open').catch(async (e) => { if (await p.evaluate(() => game.running || game.sheet !== 'day')) throw e })
+      await t.morning()
+    },
     async morning() { await p.waitForFunction(() => !game.running); if (await p.evaluate(() => game.sheet === 'day')) { const cards = await p.evaluate(() => !!game.z.morning); await p.waitForTimeout(cards ? 480 : 60); await t.act(cards ? 'pick:0' : 'close'); await p.waitForFunction(() => !game.sheet) } },
     async begin() { await t.act('begin'); await t.act('skipInstall'); await t.still() },
   }

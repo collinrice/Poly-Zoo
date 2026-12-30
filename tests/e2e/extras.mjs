@@ -49,7 +49,9 @@ await p.evaluate((id) => game.select(id), gang); await t.still(); await t.wait(3
 
 /* posters */
 await t.open(JSON.parse(readFileSync(`${SHOTS}zoos/end3.json`))); await t.wait(400); await act('sheet:plot'); await t.wait(400); await act(`plot:${(await t.z()).offer[0]}`)
-check(await p.evaluate(() => game.sheet === 'poster' && !document.querySelector('#sheet .x')) && await p.locator('.posters button').count() === 2, 'new land comes with two posters'); await p.locator('.posters button').first().dispatchEvent('click'); check(!(await t.z()).poster, 'a hasty tap does not choose one')
+// All in one go, because a tap only counts as hasty in the first 450 ms.
+const dealt = await p.evaluate(() => { const b = document.querySelectorAll('.posters button'), ok = game.sheet === 'poster' && !document.querySelector('#sheet .x') && b.length === 2; b[0]?.click(); return { ok, poster: game.z.poster } })
+check(dealt.ok, 'new land comes with two posters'); check(!dealt.poster, 'a hasty tap does not choose one')
 await p.touchscreen.tap(200, 60); await p.keyboard.press('Escape'); await t.wait(120); check(await p.evaluate(() => game.sheet === 'poster'), 'it cannot be brushed aside')
 await p.evaluate(() => saved()); await p.reload(); await p.waitForFunction('window.game'); await t.wait(900); check(await p.evaluate(() => game.sheet === 'poster' && [...document.querySelectorAll('.posters img')].every((i) => i.complete && i.naturalWidth > 300)), 'and waits through a reload'); await t.shot(`${size}-poster-choose`)
 const pick = (await t.z()).posters[1]; await act('poster:1'); await t.still(); check((await t.z()).poster === pick && !(await t.z()).posters, 'one tap hangs it up'); await t.wait(1500); await t.shot(`${size}-poster-up`)

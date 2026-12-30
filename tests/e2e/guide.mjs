@@ -11,7 +11,8 @@ for (const seed of [first]) {
     if (await p.evaluate(() => !!game.sheet)) { const on = await p.evaluate(() => game.sheet); if (on === 'day') await t.morning(); else if (on === 'research' && !(await t.z()).research.length) { if (pics) await t.shot(`guide-${size}-learn`); await t.act('research:reeds'); await t.wait(300); await t.act('close') } else await t.act('close'); await t.wait(350); continue }
     const c = await cue()
     if (!c) break
-    const key = JSON.stringify(c)
+    // The same hint again is fine as long as the outline gets somewhere.
+    const key = JSON.stringify({ ...c, outline: await p.evaluate(() => [...game.outline].join()) })
     same = key === last ? same + 1 : 0; last = key
     if (same > 3 || n > 90) throw new Error(`stuck at step ${c.step}: ${key}`)
     if (pics && c.step !== far) { far = c.step; await t.shot(`guide-${size}-${String(far).padStart(2, '0')}`) }
