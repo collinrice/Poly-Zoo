@@ -47,6 +47,30 @@ Discussed and liked, not built:
 - **Seasons that look different:** autumn leaves, snow.
 - **Rare sightings** to tap if you notice: a shooting star, a wild fox.
 
+## A later game: the zoo on foot
+An idea for a **separate, standalone game**, once Poly Zoo is dialed in. Nothing is built. It does not loosen any rule of Poly Zoo, where chores stay turned down.
+
+**What it is:** split-screen co-op for two on a couch, on PC with two controllers, closer to Stardew Valley. You walk around the zoo as a person. In one line: look after your animals, show them off, and use what you earn to give them better homes and more friends.
+
+**A day**
+1. **Before opening:** feed, brush, clean up, check on babies.
+2. **Gates open:** guests arrive. Feeding time is a small show that draws a crowd, so care is also how the zoo earns.
+3. **After closing:** empty the bins, spend the day's money on building and planting, end the day together.
+
+**Leanings, not yet tested**
+- Chores fit here because two people share them side by side. Care for the animals is the heart of it.
+- Feeding and brushing build a bond with an animal that has a name and a trait. Waste and trash are only upkeep: quick, satisfying, sometimes with a small find.
+- Chores must shrink as the zoo grows. Upgrades or keepers take over the upkeep, never the affection.
+- Skipping a day never hurts. An animal that was cared for does something extra.
+- Shared money, and either player can do anything, so nobody ends up with only the chores.
+- Also raised: befriending new animals out in wild lands instead of buying them, and jobs that are nicer with two.
+
+**What carries over:** the rules in `src/sim`, which know nothing about the screen, much of `src/data`, and the models. **What does not:** `game.ts` and `src/ui`, built for one player and one thumb, and the 12×12 lands, which are small on foot.
+
+**First prototype:** one home, three animals, two controllers, one full day. Go on only if both players want a second day.
+
+**Open questions:** which part of animal care matters most (petting, collecting, naming, a full barn), and whether the day has a clock or ends when both players choose.
+
 ## Turned down
 - Hunger, cleaning, sickness, staff to hire, loans, price sliders, breakouts: chores and stress.
 - Daily streaks, energy, waiting on timers, ads, accounts.
